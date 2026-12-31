@@ -194,9 +194,11 @@ use std::sync::Arc;
 use mapdata::NodeId;
 use mapdata::Vec3;
 use mapdata::World;
+use survarium::v026g::arms_race::Gun as RungGun;
 use survarium::v026g::loadouts::BotRole;
 use survarium::v026g::maps::Sides;
 use survarium::v026g::match_msgs::PlayerInput;
+use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
@@ -220,6 +222,7 @@ use encode::Decision;
 use encode::Encoder;
 use features::BotFeatures;
 use features::MatchFeatures;
+use guns::ArmError;
 use know::DangerSpot;
 use know::LookSpot;
 use know::Loss;
@@ -250,6 +253,7 @@ use plays::Step;
 use plays::goals::goal_shut;
 use reflex::Reflex;
 use rng::Rng;
+use root::maker::BotMaker;
 use route_end::RouteEnd;
 use route_filter::RouteFilter;
 use search::NO_WAY_KEEP_MS;
@@ -555,10 +559,17 @@ pub(super) struct Bots {
     /// anew with them.
     memo: plays::memo::Memo,
     /// [crossing prewarm] Each place's kits' armours against zones ([`Self::set_kit_armours`]): what its crossings can be
-    /// asked with all match, made at map load ([`Self::crossing_asks`]).
+    /// asked with all match. Those of the bots of the start are made at map load ([`Self::crossing_asks`]).
     kit_armours: Vec<Vec<std::sync::Arc<zone_cost::ZoneArmour>>>,
+    /// [crossing prewarm] In a match that starts without a bot, the armours of the bots it may get, by their side
+    /// ([`Self::set_coming_armours`]): made at map load in the place of those of bots that are not there.
+    coming_armours: Vec<(Side, std::sync::Arc<zone_cost::ZoneArmour>)>,
     /// What each side's bots share, and each crew's, with the tuning each plays by ([`SideStates`]).
     sides: SideStates,
+    /// What the match knows of every bot it makes.
+    maker: BotMaker,
+    /// The profiles the match armed its bots by, by place ([`Self::with_issued_kits`]); none: they hold their roles' kits.
+    issued: Option<Vec<MatchProfile>>,
     bots: Vec<Option<Bot>>,
     trace: Trace,
     /// The map's layers told before the map is built ([`layers`]).
@@ -613,17 +624,24 @@ impl Bots {
         self.bots.get(place).is_some_and(Option::is_some)
     }
 
+    /// TEST ONLY: [`Self::is_bot`], for the match server's tests.
+    #[cfg(test)]
+    pub(super) fn has_bot(&self, place: Place) -> bool {
+        self.is_bot(place)
+    }
+
     pub(super) fn any(&self) -> bool {
         self.bots.iter().any(Option::is_some)
     }
 
     /// The place entered (`time` its 0xE9) or left.
     ///
-    /// A bot that left gave its place up to a late joiner (`game/driven.rs`)
-    /// and never comes back (its place is not used again): it is forgotten,
-    /// so it makes no input, holds no play, is nobody's partner and is in
-    /// no commander's count. Whoever leaves, a bot's memory of it and its
-    /// team's callouts about it go: nobody is to be hunted where it stood.
+    /// A bot that left gave its place up to a human (`game/late_join`): it is
+    /// forgotten, so it makes no input, holds no play, is nobody's partner and
+    /// is in no commander's count; if it comes back it is made anew
+    /// ([`Self::come_back`]), before its entry is told here. Whoever leaves, a
+    /// bot's memory of it and its team's callouts about it go: nobody is to be
+    /// hunted where it stood.
     pub(super) fn entered(&mut self, place: Place, entered: bool, time: u32) {
         self.tracker.entered(place, entered);
         if entered {
@@ -648,6 +666,65 @@ impl Bots {
         for state in self.sides.iter_mut() {
             state.knowledge.forget(place);
         }
+    }
+
+    /// The bot of `place`, which left the match and enters it again at `time`, made again of `role` and armed as the match
+    /// armed it: in kit `kit`, the one it left in (the games give its place that kit back, patch 425), with the gun of rung
+    /// `rung` of Arms Race's ladder where it held one, and with its crew's present skill; no dial is made anew. What the match
+    /// tells the bots by place has stayed through its absence. Where every player is alone its side is its own, which plays
+    /// as from a round's start. Made before its entry is told ([`Self::entered`]).
+    pub(super) fn come_back(
+        &mut self,
+        place: Place,
+        role: Option<BotRole>,
+        kit: u8,
+        rung: Option<RungGun>,
+        time: u32,
+    ) -> Result<Vec<Note>, ArmError> {
+        let (mut bot, profile) = self.made_for(place, role)?;
+        let slot = self.sides.slot_of(bot.side);
+        bot.features.crossing.armour = Arc::new(zone_cost::ZoneArmour::of_profile(profile, usize::from(kit)));
+        self.trace.line(serde_json::json!({
+            "t": time, "bot": place, "team": bot.side.byte(), "back": true,
+        }));
+        self.bots[place] = Some(bot);
+        let mut notes = self.worn_kit(place, kit, time);
+        if let Some(rung) = rung {
+            notes.extend(self.hold_rung(place, rung, None, time));
+        }
+        if self.sides.shape() == Sides::Own {
+            self.sides.side_mut(slot).round_began();
+        }
+        Ok(notes)
+    }
+
+    /// TEST ONLY: how many armours of bots to come the match told ([`Self::set_coming_armours`]).
+    #[cfg(test)]
+    pub(crate) fn coming_armours_count(&self) -> usize {
+        self.coming_armours.len()
+    }
+
+    /// The new bot of `place`, a place added to the match, of `role`, made before its entry is told ([`Self::entered`]) as
+    /// the match armed it, with its crew's present skill; no dial is made anew. Where every player is alone its side gets
+    /// its state.
+    pub(super) fn join(&mut self, place: Place, role: Option<BotRole>, time: u32) -> Result<(), ArmError> {
+        let side = self.tracker.side_of(place).ok_or(ArmError::NoProfile)?;
+        self.sides.add_lone(side);
+        let (bot, _) = self.made_for(place, role)?;
+        self.trace.line(serde_json::json!({
+            "t": time, "bot": place, "team": bot.side.byte(), "new": true,
+        }));
+        self.bots[place] = Some(bot);
+        Ok(())
+    }
+
+    /// A bot for `place` of `role`, armed by the kits the match issued the place, and those kits.
+    fn made_for(&self, place: Place, role: Option<BotRole>) -> Result<(Bot, &MatchProfile), ArmError> {
+        let (Some(side), Some(profile)) = (self.tracker.side_of(place), self.issued.as_ref().and_then(|all| all.get(place))) else {
+            return Err(ArmError::NoProfile);
+        };
+        let bot = self.maker.make_armed(place, self.sides.slot_of(side), role, profile, &self.sides)?;
+        Ok((bot, profile))
     }
 
     /// Whether a bot waits to see its body in a world (just entered, or

@@ -148,12 +148,14 @@ mod kit_choices;
 mod late_join;
 mod late_watch;
 mod live;
+mod places;
 mod reentry;
 mod rejoin_window;
 mod round_lives;
 mod start;
 use desync_capture::{Captures, ReportLags};
-use late_join::{Admission, LoadingProfile, RetireOrder};
+use late_join::{Admission, BotAsks, LatePlace, LoadingProfile, RetireOrder};
+use places::Places;
 use round_lives::RoundLives;
 
 /// A tick is final this long after it: the server's event horizon.
@@ -1290,7 +1292,8 @@ pub(crate) struct Game {
     settings: Settings,
     created: Instant,
     peers: Vec<Option<Peer>>,
-    admissions: Vec<Option<Admission>>,
+    admissions: Vec<Option<LatePlace>>,
+    bot_asks: BotAsks,
     /// Registry seats at the current admission check, including reconnects.
     held_places: u32,
     next_proposal: u32,
@@ -1357,8 +1360,8 @@ pub(crate) struct Game {
     pings_logged_at: u32,
     /// Since when a match with test bots has had no real client connected.
     bots_alone_since: Option<Instant>,
-    /// By place: what drives the server's own place ([`driven`]): a script, or a shooting range's target.
-    drives: Vec<Option<driven::PlaceDriver>>,
+    /// By place: whose it is; a server's place with what drives it ([`driven`]), a script or a shooting range's target.
+    places: Places,
     /// A shooting range's targets (`MatchKind::ShootingRange`): what its target places do. None in any other match.
     range: Option<super::range_targets::RangeTargets>,
     /// A shooting range's weapon desk ([`desk`]): its state as the commits made so far leave it. None in any
@@ -1407,7 +1410,7 @@ impl Game {
             formed.kind,
         );
         log_unread_kits(&formed, 0);
-        let (drives, range) = Self::new_drives(&formed);
+        let (places, range) = Self::new_places(&formed);
         Self {
             id: formed.match_id,
             port,
@@ -1415,6 +1418,7 @@ impl Game {
             created: now,
             peers: (0..players).map(|_| None).collect(),
             admissions: (0..players).map(|_| None).collect(),
+            bot_asks: BotAsks::NEW,
             held_places: 0,
             next_proposal: 0,
             clock_start: None,
@@ -1462,7 +1466,7 @@ impl Game {
             stand_ins: Vec::new(),
             recording: None,
             afk,
-            drives,
+            places,
             range,
             desk: desk::Desk::of(formed.played.match_map().map()),
             walkers,
@@ -1726,6 +1730,8 @@ impl Game {
         if self.peers[index].is_some() {
             self.leave(index, now);
         }
+        let clock = self.clock(now);
+        self.places.connected(index, clock, self.rule.match_started_at());
         // A place it left before, from this address (it left by its own
         // word and came again as a new place): that link is done with, and
         // the address is this place's.
@@ -2456,9 +2462,7 @@ impl Game {
         // one of them, 2026-10-14). With one game simulating its own word
         // is all there is.
         let recent = self.recent.as_ref().filter(|recent| {
-            self.admissions[index]
-                .as_ref()
-                .is_none_or(Admission::entered)
+            self.newcomer(index).is_none_or(Admission::entered)
                 && (self.live() <= 1
                     || self.vouchers(recent.time, snapshot::crc(&recent.body)) >= 2)
         });
@@ -2624,7 +2628,7 @@ impl Game {
         } else {
             self.after_stand_ins(at)
         };
-        if entered && let Some(admission) = &mut self.admissions[index] {
+        if entered && let Some(LatePlace::Player(admission)) = &mut self.admissions[index] {
             admission.enter();
         }
         let tick = tick_byte(at);
@@ -2696,6 +2700,19 @@ impl Game {
             }
         }
         self.events.push((at, index, entered));
+        // A place is in, and out, by its own roster changes; a stand-in's are not its player's.
+        if !stand_in {
+            if !entered {
+                self.places.left(index, at);
+            } else if self.places.entered(index, at).is_err() {
+                log::error!(
+                    "Match {:#x}: an entry of player {index} (the server's bot) was sent at {at} ms, but its place is \
+                     out and nothing was bringing it back: nothing drives it",
+                    self.id
+                );
+                debug_assert!(false, "an entry of a server's place that is out");
+            }
+        }
         if entered && !stand_in {
             let counted = self.round_starts();
             self.round_lives.came_in(index, counted);
@@ -6077,6 +6094,7 @@ impl Game {
                         }
                     }
                 }
+                let on_roster_at_end = entered_at.is_some();
                 if let Some(since) = entered_at {
                     in_match += clock.saturating_sub(since);
                 }
@@ -6096,6 +6114,7 @@ impl Game {
                     entered: self.came_in(index),
                     present_at_end: present.get(index).copied().unwrap_or(false),
                     left,
+                    on_roster_at_end,
                     time_in_match_ms: in_match,
                     statistics: own.cloned(),
                     pay_statistics: payment
@@ -6449,9 +6468,7 @@ impl Game {
                             self.begin_timing(index, &snapshot, entering, now);
                         }
                     } else if waited >= SNAPSHOT_GIVE_UP
-                        && self.admissions[index]
-                            .as_ref()
-                            .is_none_or(Admission::entered)
+                        && self.newcomer(index).is_none_or(Admission::entered)
                         && let Some(snapshot) = self
                             .newest_snapshot()
                             .filter(|snapshot| self.after_preparation(index, snapshot.time))
@@ -7952,6 +7969,7 @@ pub(crate) fn result_note(result: &MatchResult) -> serde_json::Value {
                 "team": player.team,
                 "entered": player.entered,
                 "present_at_end": player.present_at_end,
+                "on_roster_at_end": player.on_roster_at_end,
                 "left": player.left,
                 "time_in_match_ms": player.time_in_match_ms,
                 "score": player.score,

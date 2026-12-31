@@ -14,11 +14,13 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use survarium::v026g::loadouts::BotEquipment;
 use survarium::v026g::lobby::rooms::rules;
 use survarium::v026g::maps::{self, GameMode, MapId, MapMode, MatchMap, Sides};
 use survarium::v026g::twist::{self, Pick, Played, Twist, Version};
 
 use super::match_kind::{BotsFrom, Entry};
+use crate::matchmaking_policy::BotFill;
 
 /// Each project belongs to exactly one group. Every member points directly
 /// at the first project, including the first itself. No chains or cycles.
@@ -42,6 +44,15 @@ static PROJECTS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
 /// retain the selected map. Unlisted projects used in local runs stand alone.
 pub fn bot_project(map: &MapMode) -> &'static str {
     PROJECTS.get(map.project).copied().unwrap_or(map.project)
+}
+
+/// The server's bots of a match: how many players they fill it to, and what one of them wears. The lobby says it of a match it
+/// makes; a match that has it has bots now or may get some while it is played, one that has none gets none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MatchBots {
+    pub fill: BotFill,
+    /// Its tier is the one the bots' skill starts at, also in a match that starts with no bot.
+    pub equipment: BotEquipment,
 }
 
 /// A match the server's bots play, and where players can make it.

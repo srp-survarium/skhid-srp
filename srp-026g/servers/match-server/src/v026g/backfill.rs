@@ -677,6 +677,7 @@ mod tests {
                     entered: true,
                     present_at_end: present,
                     left,
+                    on_roster_at_end: present,
                     time_in_match_ms: time,
                     statistics: None,
                     pay_statistics: None,

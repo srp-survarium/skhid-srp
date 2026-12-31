@@ -467,7 +467,9 @@ Bots and late joiners: a roster place is never reused, so a joiner cannot
 take the bot's own place; the bot leaves (0xEA) and the joiner comes on a
 new place. Every place ever used counts toward the 20 of a match, so bots
 should fill a match to a modest size: with 20 places used, a bot leaving
-lets nobody in.
+lets nobody in. A human who leaves a room's match with bots gets a bot
+again (`match.md` section 39): the bot that left comes back to its own
+place, which no one else ever has, and a new bot takes a new one.
 
 **Giving way** (built 2026-10-14; `SRP_BOTS_GIVE_WAY`, match server;
 **removed 2026-10-17** with the server's bots in PvP matches: a match
@@ -722,7 +724,10 @@ rooms' New room with bots chosen, and the match is that room's (`rooms.md`,
   The search arrays are the match thread's, one set however many matches
   run (sized to the largest grid searched, about 11 MB on level_06), and
   a match adds about 3 MB of its own (§ "On host-like limits" of
-  `player_bots_mapdata.md`).
+  `player_bots_mapdata.md`). A room's match with bots is one of them from
+  its start, also when it starts full of players, while `SRP_BOT_REFILL_S`
+  is on: it holds its map, as a bot may come into it (`match.md` section
+  39).
 - **What a map costs** (2026-10-16, the Linux release build in WSL, the
   built files read as the server reads them: `bots::maps` test
   `pvb_maps_held_at_once`): resident memory 33-71 MB a map, 53 MB a map

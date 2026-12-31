@@ -486,7 +486,7 @@ fn every_round_starts_with_the_bots_needed_for_eight_a_side() {
         room_match_starts(&mut world, &players, if count == 1 { LONE_START } else { QUICK_START });
         let made = world.host.made.locked();
         let setup = &made[0].1;
-        assert_eq!(setup.bot_fill, Some(BotFill::Teams(TeamFill { a_side: size })));
+        assert_eq!(setup.bots.map(|bots| bots.fill), Some(BotFill::Teams(TeamFill { a_side: size })));
         assert_eq!(setup.players.iter().filter(|p| p.driven).count(), 2 * size - count);
         for side in [0, 1] {
             assert_eq!(setup.players.iter().filter(|p| p.profile.team == side).count(), size, "{count} members, side {side}");
@@ -589,7 +589,8 @@ fn solo_start_four_replacements_then_queue_for_next_map() {
         assert!(humans[0].abs_diff(humans[1]) <= 1);
         let bot = running
             .server_bots
-            .clone()
+            .iter()
+            .copied()
             .find(|&i| present >> i & 1 != 0 && running.seats[i].1 == team)
             .unwrap();
         present &= !(1 << bot);

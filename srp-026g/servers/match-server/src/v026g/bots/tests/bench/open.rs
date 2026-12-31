@@ -143,7 +143,9 @@ fn set_speed_levels(roster: &BenchRoster, bots: &mut Bots, game: &mut Game) {
     if standin_level::enabled() {
         let levels = standin_level::levels(&roster.upgrades, bots.bench_human);
         game.set_speed_levels(&levels);
-        bots.set_speed_levels(&levels);
+        for (place, &level) in levels.iter().enumerate() {
+            bots.set_speed_level(place, level);
+        }
         // [A331] The kit's computed speed factors, as the server hands them (`game/driven.rs`); the stand-in human has its own.
         for (place, profile) in roster.profiles.iter().enumerate() {
             if Some(place) != bots.bench_human

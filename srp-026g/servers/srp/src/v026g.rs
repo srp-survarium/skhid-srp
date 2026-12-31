@@ -37,6 +37,7 @@ use login_server::offline_sync::Profile;
 use login_server::v026g::{self as login, Endpoint, RevisionGate};
 use match_server::v026g::{self as matches, MatchRegistry};
 use session::SessionStore;
+use session::matchmaking_policy::BotRefill;
 use session::v026g::range_desk::RangeDesk;
 use session::v026g::replays::{ReplaySettings, Replays};
 use session::v026g::rewards::{self, Results, Terms};
@@ -152,6 +153,17 @@ impl web_server::MatchCounter for RegistryHost {
     }
 }
 
+/// The lobby's roster place as the match server takes it: each field moved over.
+fn match_player(player: lobby::MatchPlayer) -> matches::MatchPlayer {
+    matches::MatchPlayer {
+        session_id: player.session_id,
+        account_id: player.account_id,
+        profile: player.profile,
+        bot: player.bot,
+        driven: player.driven,
+    }
+}
+
 /// The lobby's match as the match server takes it, and the pool (the dialect) it is made in: each
 /// field moved over. What [`RegistryHost`] makes, and what a shooting range's local host makes of
 /// `lobby_server::v026g::range_match` (`docs/notes/shooting-range.md`).
@@ -160,22 +172,12 @@ pub fn match_setup(setup: lobby::MatchSetup) -> (session::QueuePool, matches::Ma
     let setup = matches::MatchSetup {
         played: setup.played,
         match_level: setup.match_level,
-        players: setup
-            .players
-            .into_iter()
-            .map(|player| matches::MatchPlayer {
-                session_id: player.session_id,
-                account_id: player.account_id,
-                profile: player.profile,
-                bot: player.bot,
-                driven: player.driven,
-            })
-            .collect(),
+        players: setup.players.into_iter().map(match_player).collect(),
         // The game's own weights: the ones the rewards are counted
         // with (`rewards::Terms::at`).
         score_weights: None,
         kind: setup.kind,
-        bot_fill: setup.bot_fill,
+        bots: setup.bots,
         room_minimum: setup.room_minimum,
     };
     (pool, setup)
@@ -197,17 +199,16 @@ impl MatchHost for RegistryHost {
     }
 
     fn join_running(&self, match_id: u32, players: Vec<lobby::MatchPlayer>) -> bool {
-        let players = players
-            .into_iter()
-            .map(|player| matches::MatchPlayer {
-                session_id: player.session_id,
-                account_id: player.account_id,
-                profile: player.profile,
-                bot: player.bot,
-                driven: player.driven,
-            })
-            .collect();
+        let players = players.into_iter().map(match_player).collect();
         self.0.join_running_group(match_id, players).is_ok()
+    }
+
+    fn wanted_bots(&self, match_id: u32, now: std::time::Instant) -> Option<session::matchmaking_policy::BotSeats> {
+        self.0.wanted_bots(match_id, now)
+    }
+
+    fn add_bot(&self, match_id: u32, bot: lobby::MatchPlayer) -> bool {
+        self.0.add_bot(match_id, match_player(bot)).is_ok()
     }
 
     fn admits(&self, match_id: u32, now: std::time::Instant) -> bool {
@@ -534,6 +535,11 @@ pub struct Options {
     /// The folders the match server reads its bots' maps from and writes its snapshots and recordings in
     /// (`SRP_MAPDATA_DIR`, `SRP_MAPDATA_BUILT`, `SRP_SNAPSHOT_DIR`, `SRP_RECORD_DIR`).
     pub match_folders: matches::Folders,
+    /// Whether a match takes a bot again for a player who left it, and the
+    /// places its new bots leave for players (`SRP_BOT_REFILL_S`,
+    /// `SRP_BOT_REFILL_KEEP`, [`BotRefill`]), for the match server and the
+    /// lobby.
+    pub bot_refill: BotRefill,
     /// The login server's key of the sign-in cipher, or why there is none
     /// (`SRP_SIGN_IN_KEY`): without one the servers do not start.
     pub sign_in_key: Result<ServerKey, String>,
@@ -570,6 +576,10 @@ impl Options {
             match_bind: config.match_server.bind_addr(),
             match_public_host: config.match_server.public_host.clone(),
             match_folders: matches::Folders::from_env(),
+            bot_refill: bot_refill_of(
+                std::env::var("SRP_BOT_REFILL_S").ok().as_deref(),
+                std::env::var("SRP_BOT_REFILL_KEEP").ok().as_deref(),
+            ),
             sign_in_key: login_server::sealed::key_from_env(),
             bots: session::v026g::bots::from_env(),
             replays: ReplaySettings::from_env(),
@@ -589,6 +599,7 @@ impl Options {
             match_bind: "127.0.0.1:0".to_owned(),
             match_public_host: "127.0.0.1".to_owned(),
             match_folders: matches::Folders::from_env(),
+            bot_refill: BotRefill::default(),
             sign_in_key: Ok(login_server::sealed::test_key()),
             bots: Vec::new(),
             replays: None,
@@ -597,6 +608,26 @@ impl Options {
             profile: Arc::new(Profile::Online),
         }
     }
+}
+
+/// The setting of the texts of `SRP_BOT_REFILL_S` (`wait`) and `SRP_BOT_REFILL_KEEP` (`keep`): a wrong text is an ERROR
+/// line and that one's default.
+fn bot_refill_of(wait: Option<&str>, keep: Option<&str>) -> BotRefill {
+    let waits = BotRefill::parse(wait).unwrap_or_else(|| {
+        log::error!(
+            "SRP_BOT_REFILL_S is `{}`; it must be a number of seconds or `off`",
+            wait.unwrap_or_default()
+        );
+        BotRefill::default()
+    });
+    waits.keeping(keep).unwrap_or_else(|| {
+        log::error!(
+            "SRP_BOT_REFILL_KEEP is `{}`; it must be a number of places from 0 to {}",
+            keep.unwrap_or_default(),
+            session::MAX_PLAYERS_PER_MATCH
+        );
+        waits
+    })
 }
 
 /// The running 0.26g servers.
@@ -768,6 +799,8 @@ impl Stack {
             Profile::Online => lobby::Profile::Online,
             Profile::Offline(_) => lobby::Profile::Offline,
         };
+        let bot_refill = options.bot_refill;
+        options.lobby.bot_refill = bot_refill;
         let first_lobby = bind_lobby(options.lobby.clone())?;
         let lobby_addr = first_lobby.local_addr()?;
         // Started again, it is on the address it got.
@@ -844,6 +877,7 @@ impl Stack {
                     Some(replays.clone()),
                     bot_tuning.clone(),
                     folders.clone(),
+                    bot_refill,
                 )
             }));
         }
@@ -1037,4 +1071,19 @@ fn bot_data_files(
     files.sort();
     files.dedup();
     files
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A wrong text of one of the two leaves the other as it was set, and the rule off when it is off.
+    #[test]
+    fn a_wrong_text_of_the_refill_is_that_ones_default() {
+        let set = |wait, keep: &str| BotRefill::parse(Some(wait)).unwrap().keeping(Some(keep)).unwrap();
+        assert_eq!(bot_refill_of(None, None), set("30", "2"));
+        assert_eq!(bot_refill_of(Some("soon"), Some("0")), set("30", "0"));
+        assert_eq!(bot_refill_of(Some("45"), Some("21")), set("45", "2"));
+        assert_eq!(bot_refill_of(Some("off"), Some("21")), BotRefill::Off);
+    }
 }

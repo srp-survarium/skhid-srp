@@ -23,14 +23,16 @@
 //! once the client state sent just before it ("match found") is acked: the
 //! ordered channel delivers in order, so every earlier state is then read.
 
+use std::cmp::Ordering;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
 use udp_transport::relay::Peer;
 
-use session::matchmaking_policy::{self as policy, BotFill, BotSeats, LateRule, Worth};
+use session::matchmaking_policy::{self as policy, BotRefill, BotSeats, LateRule, Worth};
 use session::v026g::level_stats;
 use session::v026g::match_kind::{BotsFrom, MatchKind};
+use session::v026g::pvb::MatchBots;
 use session::v026g::{Account, matchmaking, quests, rules, wire};
 use session::{Level, LockExt, MAX_PLAYERS_PER_MATCH, QueuePool, QueueState, Strength};
 use survarium::v026g::equipment_level::EquipmentLevel;
@@ -74,6 +76,15 @@ pub trait MatchHost: Send + Sync {
     fn create(&self, setup: MatchSetup) -> Result<MatchTicket, String>;
     /// Atomically reserve an entire party; false leaves it in the lobby.
     fn join_running(&self, _match_id: u32, _players: Vec<MatchPlayer>) -> bool {
+        false
+    }
+    /// The server's bots the match asks for now, by side; `None`: it takes nobody now.
+    fn wanted_bots(&self, _match_id: u32, _now: Instant) -> Option<policy::BotSeats> {
+        None
+    }
+    /// Give the match one of the server's bots it asks for ([`Self::wanted_bots`]): `bot`'s place is added after its last.
+    /// False leaves the match as it was.
+    fn add_bot(&self, _match_id: u32, _bot: MatchPlayer) -> bool {
         false
     }
     /// Whether the match takes a late joiner now: in play and to its end,
@@ -201,6 +212,29 @@ fn server_bot_teams(teams: &[u8], counts: [f64; 2], count: usize) -> Vec<u8> {
         .collect()
 }
 
+/// The roles of the server's bots on `teams`, in the order they are made, where players stand as `sides` say: dealt a
+/// team in turn; where every player is alone as one list, not a list a side of the seating.
+fn server_bot_roles(sides: maps::Sides, teams: &[u8]) -> Vec<BotRole> {
+    match sides {
+        maps::Sides::Teams => loadouts::bot_roles(teams),
+        maps::Sides::Own => (0..teams.len()).map(BotRole::nth).collect(),
+    }
+}
+
+/// The team of the bot a match being played gets next, of those it asks for in `wanted`: the side that asks for more,
+/// the weaker side (`counts`, what the sides count for) on a tie. Where every player is alone the team is only the
+/// lobby's seating: listed as the bots of a match's start are, `teams` its roster's by place ([`server_bot_teams`]).
+fn next_bot_team(wanted: BotSeats, teams: &[u8], counts: [f64; 2]) -> Option<u8> {
+    match wanted {
+        BotSeats::Teams([first, second]) => Some(match first.cmp(&second) {
+            Ordering::Greater => 0,
+            Ordering::Less => 1,
+            Ordering::Equal => u8::from(counts[1] < counts[0]),
+        }),
+        BotSeats::Own(_) => server_bot_teams(teams, counts, 1).first().copied(),
+    }
+}
+
 /// A match the lobby formed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MatchSetup {
@@ -214,9 +248,9 @@ pub struct MatchSetup {
     /// a PIN (it pays nothing: the owner's of 2026-10-20), or a normal one:
     /// the match server's `MatchSetup::kind`.
     pub kind: MatchKind,
-    /// How the server's bots make room for who comes while it is played (the
-    /// match server's `MatchSetup::bot_fill`).
-    pub bot_fill: Option<BotFill>,
+    /// The server's bots of a room's match with bots, which make room for who comes while it is played (the match
+    /// server's `MatchSetup::bots`).
+    pub bots: Option<MatchBots>,
     /// A room's match: the room's minimum of players (the match server's
     /// `MatchSetup::room_minimum`).
     pub room_minimum: Option<u8>,
@@ -255,9 +289,13 @@ pub(super) struct Running {
     pub names: Vec<String>,
     /// When the log last had what the sides count for.
     pub predicted_at: Option<Instant>,
-    /// The server's bots play in it (against bots, or a room's with bots):
-    /// one of `pvb::Config::max_matches`.
-    pub server_bots: std::ops::Range<usize>,
+    /// The places of the server's bots in its roster, in the order they were
+    /// made.
+    pub server_bots: Vec<usize>,
+    /// A room's match with bots, which may get more of them while it is
+    /// played ([`Core::add_server_bot`]). `None`: none comes, for it is no
+    /// such match or the rule is off (`Settings::bot_refill`).
+    pub new_bots: Option<NewBots>,
     /// Its all-chat's last lines, the oldest first (`room_chat::MATCH_KEPT`):
     /// its view, gone with it.
     pub chat: std::collections::VecDeque<super::room_chat::Line>,
@@ -265,6 +303,15 @@ pub(super) struct Running {
     /// (`room_chat`): a retry (the same token) is given none, so never the
     /// lines twice; a new hud (its game started anew) is given them again.
     pub hud_asks: std::collections::HashMap<u32, String>,
+}
+
+/// What the next of the server's bots of a match being played is made of, as those it started with.
+#[derive(Clone, Copy)]
+pub(super) struct NewBots {
+    /// What the match was made with ([`MatchSetup::bots`]).
+    pub bots: MatchBots,
+    /// The second the match was made (unix): its bots' faces go by it ([`Faces::bot_face`]).
+    pub made_at: u64,
 }
 
 /// The side a place of a match plays on, as the match itself has it (the
@@ -282,7 +329,7 @@ pub(super) enum Side {
 impl Running {
     pub(super) fn live_bots(&self, live: Option<&LiveView>) -> [usize; 2] {
         let mut bots = [0; 2];
-        for place in self.server_bots.clone() {
+        for &place in &self.server_bots {
             if live.is_none_or(|view| view.present >> place & 1 != 0) {
                 bots[usize::from(self.seats[place].1)] += 1;
             }
@@ -298,6 +345,33 @@ impl Running {
             maps::Sides::Own => Side::Alone(place),
             maps::Sides::Teams => Side::Team(team),
         })
+    }
+
+    /// The server's bots play in it, or may while it is played: it is one of
+    /// `pvb::Config::max_matches`, for the match server keeps the bots' map
+    /// for it from its start.
+    pub(super) fn has_or_may_get_bots(&self) -> bool {
+        !self.server_bots.is_empty() || self.new_bots.is_some()
+    }
+
+    /// A place more after the roster's last, in each of its lists by place: whose session it is (0: no client's), the
+    /// team it is seated on, what it counts for and the name the log has.
+    fn add_place(&mut self, session_id: u32, team: u8, strength: Strength, name: String) {
+        self.seats.push((session_id, team));
+        self.strengths.push(strength);
+        self.names.push(name);
+    }
+
+    /// The number of the server's next bot in this match (1 on): one more than it has places of them.
+    fn next_bot(&self) -> usize {
+        self.server_bots.len() + 1
+    }
+
+    /// [`Self::add_place`] for the server's next bot, on `team`: no client's, and counted as an average player.
+    fn add_bot_place(&mut self, team: u8) {
+        let name = server_bot_name(self.next_bot());
+        self.server_bots.push(self.seats.len());
+        self.add_place(0, team, level_stats::BOT_STRENGTH, name);
     }
 }
 
@@ -702,8 +776,6 @@ impl Core<'_> {
         }
         let mut said = Vec::new();
         for &(player, team, strength) in joined {
-            running.seats.push((player.session_id, team));
-            running.strengths.push(strength);
             let mut name = String::new();
             if let Some(account) = self.accounts.get(player.account_id) {
                 let mut account = account.locked();
@@ -730,7 +802,7 @@ impl Core<'_> {
                     self.accounts.mark_dirty(player.account_id);
                 }
             }
-            running.names.push(name);
+            running.add_place(player.session_id, team, strength, name);
         }
         log::info!(
             "Match {ticket:#x} late join: {}; with them team 0 counts {:.2} ({} in, lead \
@@ -744,6 +816,48 @@ impl Core<'_> {
             counted[1].2.as_kd(),
             placement.apart_before.as_kd()
         );
+    }
+
+    /// Gives the running match `id` one more of the server's bots, of those it asks for in `wanted`
+    /// ([`MatchHost::wanted_bots`]), made as those it started with: the next number, name and face, the match's
+    /// equipment and the role next in turn. Its place is added to the store's roster and the match server's, and then
+    /// to [`Running`]'s lists, or to none of them. `false`: it gets none.
+    pub(super) fn add_server_bot(&mut self, id: u32, wanted: BotSeats, now: Instant) -> bool {
+        let Some(running) = self.matches.get(&id) else {
+            return false;
+        };
+        let Some(NewBots { bots, made_at }) = running.new_bots else {
+            return false;
+        };
+        let live = self.host.live(running.ticket.match_id, now);
+        let lead = self.lead_now(running, live.as_ref());
+        let counts = self.counted(Self::sides_now(running, live.as_ref()), lead).map(|(counts, ..)| counts.as_kd());
+        let seated: Vec<u8> = running.seats.iter().map(|&(_, team)| team).collect();
+        let Some(team) = next_bot_team(wanted, &seated, counts) else {
+            return false;
+        };
+        let number = running.next_bot();
+        let teams: Vec<u8> = running.server_bots.iter().map(|&place| running.seats[place].1).chain([team]).collect();
+        let Some(role) = server_bot_roles(running.map.mode().sides(), &teams).pop() else {
+            return false;
+        };
+        let bot = server_bot(number, team, role, bots.equipment, Faces::shared().bot_face(made_at, number));
+        let (place, ticket, host) = (running.seats.len(), running.ticket.match_id, self.host);
+        let added = self
+            .store
+            .matchmaking()
+            .append_bot_place(id, |next| next == place && host.add_bot(ticket, bot));
+        if !added {
+            return false;
+        }
+        if let Some(running) = self.matches.get_mut(&id) {
+            running.add_bot_place(team);
+        }
+        log::info!(
+            "Match {ticket:#x}: {} ({role}) is new in it, on team {team}, place {place}",
+            server_bot_name(number)
+        );
+        true
     }
 
     /// The account's level (its gear's, `matchmaking::level`); the lowest
@@ -1168,11 +1282,7 @@ impl Core<'_> {
             (None, Some(played)) => played.mode().sides(),
             (None, None) => maps::Sides::Teams,
         };
-        let bot_roles: Vec<BotRole> = match bot_sides {
-            maps::Sides::Teams => survarium::v026g::loadouts::bot_roles(&bot_teams),
-            // Each alone: dealt as one list, not a list a side of the seating.
-            maps::Sides::Own => (0..bots).map(BotRole::nth).collect(),
-        };
+        let bot_roles = server_bot_roles(bot_sides, &bot_teams);
         // TEST ONLY: a client test may choose the roles (`client_test.rs`).
         #[cfg(feature = "client-test")]
         let bot_roles = super::client_test::roles(
@@ -1197,6 +1307,7 @@ impl Core<'_> {
                 bot_equipment.rusher.name()
             );
         }
+        let match_bots = bot_fill.map(|fill| MatchBots { fill, equipment: bot_equipment });
         // Their faces: fixed for the match, by the second it is made.
         let faces = Faces::shared();
         let players = players.map(|mut players| {
@@ -1261,7 +1372,7 @@ impl Core<'_> {
                     match_level,
                     players,
                     kind,
-                    bot_fill,
+                    bots: match_bots,
                     room_minimum: room.map(|room| room.minimum),
                 })
                 .map(|ticket| (ticket, played)),
@@ -1362,7 +1473,10 @@ impl Core<'_> {
                             .collect(),
                         reticles: Vec::new(),
                         predicted_at: None,
-                        server_bots: formed.seats.len()..formed.seats.len() + bots,
+                        server_bots: (formed.seats.len()..formed.seats.len() + bots).collect(),
+                        new_bots: match_bots
+                            .filter(|_| self.settings.bot_refill != BotRefill::Off)
+                            .map(|bots| NewBots { bots, made_at: unix }),
                         chat: Default::default(),
                         hud_asks: Default::default(),
                     },

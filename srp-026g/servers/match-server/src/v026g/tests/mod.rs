@@ -29,6 +29,8 @@ mod sockets;
 mod start;
 mod units;
 
+use session::matchmaking_policy::{BotFill, BotSeats, Closed};
+use session::v026g::pvb::MatchBots;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -41,6 +43,7 @@ use survarium::v026g::dictionary::{Dictionary, MapId};
 use survarium::v026g::match_msgs::static_info::{MatchItem, MatchKit, NO_PROTECTION};
 
 use super::game::Game;
+use super::registry::Open;
 use super::server::{Server, serve};
 use super::{
     IdleRemoved, MatchPlayer, MatchProfile, MatchRegistry, MatchResult, MatchSetup, ResultsSink,
@@ -97,7 +100,7 @@ pub fn setup(players: usize, map_id: MapId) -> MatchSetup {
             .collect(),
         score_weights: None,
         kind: session::v026g::match_kind::MatchKind::Normal,
-        bot_fill: None,
+        bots: None,
         room_minimum: None,
     }
 }
@@ -129,6 +132,17 @@ pub fn seat_bots(setup: &mut MatchSetup, driven: &[usize]) {
         (player.driven, player.session_id, player.account_id) = (true, 0, 0);
         player.profile = bot_profile(place, player.profile.team, BotRole::nth(place), BotEquipment::of(BotTier::Low, RusherKits::default()));
     }
+}
+
+/// The bots of a match that holds its sides to `fill`, in the lowest tier's gear.
+pub fn match_bots(fill: BotFill) -> MatchBots {
+    use survarium::v026g::loadouts::{BotEquipment, BotTier, RusherKits};
+    MatchBots { fill, equipment: BotEquipment::of(BotTier::Low, RusherKits::default()) }
+}
+
+/// An admission open until `until` that asks for no bot.
+pub fn open_until(until: Instant) -> Result<Open, Closed> {
+    Ok(Open { until, wants: BotSeats::NONE })
 }
 
 /// The bench's sink: the results, and the players removed as idle.

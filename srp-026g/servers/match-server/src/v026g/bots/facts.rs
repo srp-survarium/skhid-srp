@@ -415,7 +415,9 @@ impl Bots {
                 _ => {}
             }
         }
-        // The held time gained since the last world, for the dial of a mode that is won by it, and whether a person leads by it.
+        // The held time gained since the last world, for the dial of a mode that is won by it, and whether a person leads by it
+        // (by the whole match's time, as is meant also against a bot that came later).
+        // The dial takes it only while the match has a bot: a bot that comes later did not play the minutes before it.
         if after.objective().dial_reads() == DialReads::HeldTime {
             let held_ms = |view: &MatchView, place| view.objective().progress(view, place).map_or(0, |progress| progress.done);
             let longest = |bot: bool| {
@@ -424,7 +426,8 @@ impl Bots {
             };
             let person_leads = longest(false) > longest(true);
             self.sides.crews_mut().for_each(|crew| crew.dial.person_leads = person_leads);
-            for body in &after.places {
+            let any_bot = self.any();
+            for body in after.places.iter().filter(|_| any_bot) {
                 let ms = held_ms(&after, body.place).saturating_sub(held_ms(&before, body.place));
                 if ms > 0 {
                     let gain = Gain { time, place: body.place, bot: is_bot(body), ms };
@@ -900,8 +903,8 @@ mod tests {
     #[test]
     fn the_held_time_is_booked_where_the_match_is_won_by_it() {
         use crate::v026g::bots::view::LoneShown;
-        let dial_after = |mode| {
-            let mut bots = Bots::new(0x7A1, mode, 0, &LONE, &[false, true, true, true], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
+        let dial_after = |mode, driven: [bool; 4]| {
+            let mut bots = Bots::new(0x7A1, mode, 0, &LONE, &driven, &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
             for place in 0..4 {
                 bots.entered(place, true, 100);
             }
@@ -914,13 +917,17 @@ mod tests {
                 bots.facts(WorldFacts { kills, lone: Some(lone), ..stats(time, vec![(0, u32::from(time >= 60_000), 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)]) });
             }
             let tuning = Tuning::default().skill;
-            let look = bots.sides.crew_of_mut(bots.sides.slot_of(LONE[1])).dial.balance(120_000, &tuning);
-            (look, duels(&bots, LONE[1]))
+            let look = bots.sides.crews_mut().next().expect("a crew").dial.balance(120_000, &tuning);
+            (look, bots)
         };
-        let (look, duels) = dial_after(survarium::v026g::maps::RuleMode::CatchTheBattery);
+        let bots = [false, true, true, true];
+        let (look, after) = dial_after(survarium::v026g::maps::RuleMode::CatchTheBattery, bots);
         assert!(matches!(look, Some(Balance::Stepped { read: 2.0, new_events: 3, .. })), "{look:?}");
-        assert_eq!(duels, 0);
-        assert_eq!(dial_after(survarium::v026g::maps::RuleMode::FreeForAll), (None, 1), "one kill is too little to go by");
+        assert_eq!(duels(&after, LONE[1]), 0);
+        let (look, after) = dial_after(survarium::v026g::maps::RuleMode::FreeForAll, bots);
+        assert_eq!((look, duels(&after, LONE[1])), (None, 1), "one kill is too little to go by");
+        let no_bot = dial_after(survarium::v026g::maps::RuleMode::CatchTheBattery, [false; 4]);
+        assert_eq!(no_bot.0, None, "the minutes no bot played move no dial");
     }
 
     /// A person leads while he has held longer than every bot in the match so far. One who has left does not count, nor does a match

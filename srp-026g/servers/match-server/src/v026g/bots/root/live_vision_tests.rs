@@ -146,7 +146,7 @@ fn worn_kit_syncs_pantry_to_new_kit() {
         dictionary,
         1,
     );
-    bots.set_pantries(vec![stock::Pantry::of_profile(&profile)]);
+    bots.set_pantry(0, stock::Pantry::of_profile(&profile));
     assert!(bots.pantry_of(0).unwrap().in_hand(stock::Drug::Medkit) > 0);
     assert_eq!(bots.pantry_of(0).unwrap().in_hand(stock::Drug::Bandages), 0);
 

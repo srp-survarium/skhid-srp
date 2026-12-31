@@ -9,6 +9,7 @@
 //! is left of it (the owner's of 2026-10-17: the queue's late joins, their
 //! scoring across matches and their patience went with the queue).
 
+use std::num::NonZeroUsize;
 use std::time::Duration;
 
 use crate::Strength;
@@ -239,7 +240,96 @@ impl BotFill {
     }
 }
 
-/// The server's bots a match starts with ([`BotFill::bots_to_start`]).
+/// Whether a match with bots takes a bot again for a human who left it (`SRP_BOT_REFILL_S`): a bot that left for a
+/// human comes back to its place, and where none of the side's is out, a new one gets a new place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BotRefill {
+    Off,
+    On {
+        /// A human's place is held this long for him to come back before a bot takes his part.
+        wait: Duration,
+        /// The places of a match's roster that new bots leave for players who come (`SRP_BOT_REFILL_KEEP`).
+        keep: usize,
+    },
+}
+
+impl BotRefill {
+    const DEFAULT_WAIT_S: u64 = 30;
+    const LONGEST_WAIT_S: u64 = 300;
+    const DEFAULT_KEEP: usize = 2;
+
+    /// What the setting's text says: the seconds to wait, 300 at most; `0`, or `off` in any
+    /// case, for off; unset or empty, 30. `None`: it is neither.
+    pub fn parse(text: Option<&str>) -> Option<Self> {
+        let seconds = match text.map(str::trim) {
+            None | Some("") => Self::DEFAULT_WAIT_S,
+            Some(text) if text.eq_ignore_ascii_case("off") => 0,
+            Some(text) => text.parse::<u64>().ok()?,
+        };
+        Some(match seconds.min(Self::LONGEST_WAIT_S) {
+            0 => Self::Off,
+            seconds => Self::On {
+                wait: Duration::from_secs(seconds),
+                keep: Self::DEFAULT_KEEP,
+            },
+        })
+    }
+
+    /// The same with the places kept for players as `SRP_BOT_REFILL_KEEP`'s text says them: a number up to the places
+    /// of a match; unset or empty, 2. `None`: it is neither. Off stays off.
+    pub fn keeping(self, text: Option<&str>) -> Option<Self> {
+        let keep = match text.map(str::trim) {
+            None | Some("") => Self::DEFAULT_KEEP,
+            Some(text) => text.parse().ok().filter(|&keep| keep <= crate::MAX_PLAYERS_PER_MATCH)?,
+        };
+        Some(match self {
+            Self::Off => Self::Off,
+            Self::On { wait, .. } => Self::On { wait, keep },
+        })
+    }
+
+    /// Whether a match that has given `taken` places of its roster may give one more to a new bot: those left after it
+    /// are the ones kept for players at least, and one for each of the `held` players let in on a place they have not
+    /// taken yet (who are among those it is kept for). Off: never.
+    pub fn may_add_bot(self, taken: usize, held: usize) -> bool {
+        match self {
+            Self::Off => false,
+            Self::On { keep, .. } => taken + 1 + keep.max(held) <= crate::MAX_PLAYERS_PER_MATCH,
+        }
+    }
+}
+
+impl Default for BotRefill {
+    fn default() -> Self {
+        Self::On {
+            wait: Duration::from_secs(Self::DEFAULT_WAIT_S),
+            keep: Self::DEFAULT_KEEP,
+        }
+    }
+}
+
+/// How those in a match or to come stand against the players its fill wants of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FillGap {
+    /// It lacks this many.
+    Short(NonZeroUsize),
+    Whole,
+    /// They are this many past it.
+    Over(NonZeroUsize),
+}
+
+impl FillGap {
+    fn of(expected: usize, wanted: usize) -> Self {
+        match NonZeroUsize::new(wanted.abs_diff(expected)) {
+            None => Self::Whole,
+            Some(by) if expected < wanted => Self::Short(by),
+            Some(by) => Self::Over(by),
+        }
+    }
+}
+
+/// A number of the server's bots by side: those a match starts with ([`BotFill::bots_to_start`]), and those a match being
+/// played asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BotSeats {
     /// Of each team.
@@ -249,6 +339,17 @@ pub enum BotSeats {
 }
 
 impl BotSeats {
+    /// No bot.
+    pub const NONE: Self = Self::Teams([0, 0]);
+
+    /// Whether one of them is for a player of the team byte `team`; where every player is alone, for any.
+    pub fn has_one_for(self, team: u8) -> bool {
+        match self {
+            Self::Teams(teams) => teams.get(usize::from(team)).is_some_and(|&count| count > 0),
+            Self::Own(count) => count > 0,
+        }
+    }
+
     pub fn count(self) -> usize {
         match self {
             Self::Teams(teams) => teams.iter().sum(),
@@ -274,6 +375,18 @@ impl TeamFill {
         let excess = total.map(|n| n.saturating_sub(self.a_side));
         (excess[0] <= bots[0] && excess[1] <= bots[1]).then_some(excess)
     }
+
+    /// How each side stands against the size, where `expected` are there or to come.
+    pub fn gaps(self, expected: [usize; 2]) -> [FillGap; 2] {
+        expected.map(|n| FillGap::of(n, self.a_side))
+    }
+
+    /// The bots of each side that are past the size, where `total` play there (`bots` of them the
+    /// server's). Each side by itself: a side with fewer bots than it is past does not hold up
+    /// the other.
+    pub fn over(self, total: [usize; 2], bots: [usize; 2]) -> [usize; 2] {
+        std::array::from_fn(|side| total[side].saturating_sub(self.a_side).min(bots[side]))
+    }
 }
 
 /// [`BotFill`] of a match where every player is alone: counted in all.
@@ -292,6 +405,16 @@ impl OwnFill {
     pub fn retire_bots(self, humans: usize, bots: usize) -> Option<usize> {
         let excess = (humans + bots).saturating_sub(self.start_in_all);
         (humans <= self.cap_in_all).then_some(excess.min(bots))
+    }
+
+    /// How the match stands against the fill, where `expected` are in it or to come.
+    pub fn gap(self, expected: usize) -> FillGap {
+        FillGap::of(expected, self.start_in_all)
+    }
+
+    /// The bots past the fill, where `total` play (`bots` of them the server's).
+    pub fn over(self, total: usize, bots: usize) -> usize {
+        total.saturating_sub(self.start_in_all).min(bots)
     }
 }
 
@@ -487,6 +610,126 @@ mod tests {
         assert_eq!(fill.retire_bots(11, 1), Some(1));
         assert_eq!(fill.retire_bots(12, 0), Some(0));
         assert_eq!(fill.retire_bots(13, 0), None);
+    }
+
+    #[test]
+    fn the_bot_refill_setting_is_a_wait_in_seconds_or_off() {
+        let on = |seconds| {
+            Some(BotRefill::On {
+                wait: Duration::from_secs(seconds),
+                keep: 2,
+            })
+        };
+        assert_eq!(BotRefill::parse(None), on(30));
+        assert_eq!(BotRefill::parse(Some("")), on(30));
+        assert_eq!(BotRefill::parse(Some(" 45 ")), on(45));
+        assert_eq!(BotRefill::parse(Some("0")), Some(BotRefill::Off));
+        assert_eq!(BotRefill::parse(Some("301")), on(300));
+        for off in ["off", "OFF", " Off "] {
+            assert_eq!(BotRefill::parse(Some(off)), Some(BotRefill::Off), "{off}");
+        }
+        assert_eq!(BotRefill::parse(Some("no")), None);
+        assert_eq!(BotRefill::parse(Some("-1")), None);
+        assert_eq!(Some(BotRefill::default()), BotRefill::parse(None));
+    }
+
+    #[test]
+    fn the_places_kept_from_new_bots_are_a_number_up_to_the_places_of_a_match() {
+        let keeping = |text| BotRefill::default().keeping(text);
+        let kept = |keep| {
+            Some(BotRefill::On {
+                wait: Duration::from_secs(30),
+                keep,
+            })
+        };
+        assert_eq!(keeping(None), kept(2));
+        assert_eq!(keeping(Some("")), kept(2));
+        assert_eq!(keeping(Some(" 0 ")), kept(0));
+        assert_eq!(keeping(Some("20")), kept(20));
+        for wrong in ["21", "-1", "two", "off", "2.5"] {
+            assert_eq!(keeping(Some(wrong)), None, "{wrong}");
+        }
+        // The wait is its own, and off stays off.
+        let waits = BotRefill::parse(Some("45")).unwrap().keeping(Some("3")).unwrap();
+        assert_eq!(waits, BotRefill::On { wait: Duration::from_secs(45), keep: 3 });
+        assert_eq!(BotRefill::Off.keeping(Some("3")), Some(BotRefill::Off));
+    }
+
+    /// The last place a new bot takes leaves exactly the ones kept for players; with the rule off it takes none.
+    #[test]
+    fn a_new_bot_leaves_the_places_kept_for_players() {
+        let keeps = |keep: &str| BotRefill::default().keeping(Some(keep)).unwrap();
+        assert!(keeps("2").may_add_bot(17, 0));
+        assert!(!keeps("2").may_add_bot(18, 0));
+        assert!(keeps("0").may_add_bot(19, 0));
+        assert!(!keeps("0").may_add_bot(20, 0));
+        assert!(!keeps("20").may_add_bot(0, 0));
+        assert!(!BotRefill::Off.may_add_bot(0, 0));
+        // Players who hold a place are among those the places are kept for.
+        assert!(keeps("2").may_add_bot(17, 2));
+        assert!(!keeps("2").may_add_bot(17, 3));
+        assert!(keeps("0").may_add_bot(18, 1));
+        assert!(!keeps("0").may_add_bot(19, 1));
+    }
+
+    /// What a fill of bots lacks and what it has past its size.
+    #[test]
+    fn a_side_is_short_of_the_expected_and_over_by_those_who_play() {
+        let by = |n| NonZeroUsize::new(n).expect("some");
+        let (short, over) = (|n| FillGap::Short(by(n)), |n| FillGap::Over(by(n)));
+        let teams = TeamFill { a_side: 4 };
+        assert_eq!(teams.gaps([4, 2]), [FillGap::Whole, short(2)]);
+        assert_eq!(teams.gaps([5, 0]), [over(1), short(4)]);
+        assert_eq!(teams.over([5, 4], [2, 2]), [1, 0]);
+        // One side has no bot left to send: the other's still goes.
+        assert_eq!(teams.over([6, 5], [0, 2]), [0, 1]);
+        assert_eq!(teams.over([7, 3], [2, 2]), [2, 0]);
+        let own = OwnFill { start_in_all: 10, cap_in_all: 16 };
+        assert_eq!(own.gap(8), short(2));
+        assert_eq!(own.gap(10), FillGap::Whole);
+        assert_eq!(own.gap(12), over(2));
+        assert_eq!(own.over(11, 5), 1);
+        assert_eq!(own.over(13, 2), 2);
+        assert_eq!(own.over(9, 9), 0);
+    }
+
+    /// The lobby's forecast of the bots that leave counts the kept places, though a match counts
+    /// a side over only by those who play: it forecasts the bots that leave once everyone who may
+    /// return is back. Without them side 0 would need no bot to leave and take the newcomer, and
+    /// it would be 3 humans against 1 once the kept one returned.
+    #[test]
+    fn the_forecast_counts_the_places_kept_for_those_away() {
+        let fill = TeamFill { a_side: 4 };
+        let rule = LateRule {
+            capacity: 4,
+            room: 10,
+            kept: [side(1, 0), Worth::default()],
+            ..rule()
+        };
+        // Side 0: 1 human, 2 bots and 1 human kept. Side 1: 1 human and 3 bots.
+        let sides = [side(3, 0), side(4, 0)];
+        let placed = place_with_bots(sides, [2, 3], side(1, 0), None, GoesTo::Either, fill, &rule);
+        assert_eq!(placed.map(|p| p.assignments[0].1), Some(1));
+    }
+
+    /// The place of a player away stays his though a bot plays his part: 7 of 8 humans in, one
+    /// away with a bot in for him, and the side takes no newcomer, who would leave no place for
+    /// the one who returns.
+    #[test]
+    fn a_side_with_a_bot_in_for_a_player_away_takes_no_newcomer() {
+        let fill = TeamFill { a_side: 8 };
+        let rule = LateRule {
+            capacity: 8,
+            room: 5,
+            kept: [side(1, 0), Worth::default()],
+            ..rule()
+        };
+        let join = |to| {
+            let sides = [side(8, 0), side(8, 0)];
+            place_with_bots(sides, [1, 5], side(1, 0), None, to, fill, &rule).map(|p| p.assignments[0].1)
+        };
+        assert_eq!(join(GoesTo::Beside(0)), None);
+        assert_eq!(join(GoesTo::Either), Some(1));
     }
 
     #[test]

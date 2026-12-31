@@ -108,6 +108,13 @@
 //!   that player's place held, so that its game, started anew, comes back
 //!   to it (the lobby sends a player with a place back to it on Play);
 //!   nobody back by then, it is over as before (deserted);
+//! - `SRP_BOT_REFILL_S` (default 30, 0 to 300; 0 or `off` is off): in a match the
+//!   server's bots fill, a bot that left for a human comes back to its
+//!   place once a human leaves, and a side with none out asks the lobby for
+//!   a new one, on a new place; a human's place is waited for this long
+//!   first ([`session::matchmaking_policy::BotRefill`]). Read by srp, which
+//!   hands it to [`run_on_with_replays`]; the places new bots leave for
+//!   players (`SRP_BOT_REFILL_KEEP`) are the lobby's;
 //! - `SRP_PVB_WORLD_MS` (default 2000, 250 to 2000): while the server's
 //!   bots play, a world is asked for this often (a client-test play sets
 //!   it lower so its recording carries denser worlds for the drift lab).
@@ -200,6 +207,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use session::matchmaking_policy::BotRefill;
 use udp_transport::{Config, Table};
 
 pub use registry::{
@@ -244,6 +252,8 @@ pub enum LateInputs {
 /// The waits a test may want shorter. The defaults are the 0.21d server's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Timing {
+    /// Whether the match takes a bot again for a human who left it (`SRP_BOT_REFILL_S`).
+    pub bot_refill: BotRefill,
     /// A playing client that sends nothing for this long is gone.
     pub client_timeout: Duration,
     /// A client loading its level sends and acks nothing; it gets longer.
@@ -309,6 +319,7 @@ impl Default for Timing {
             entry_state: Duration::from_secs(4),
             pvb_stall: Duration::from_secs(DEFAULT_PVB_STALL_S),
             pvb_rejoin: Duration::from_secs(DEFAULT_PVB_REJOIN_S),
+            bot_refill: BotRefill::default(),
             pvb_world: Duration::from_millis(u64::from(DEFAULT_PVB_WORLD_MS)),
         }
     }

@@ -249,7 +249,10 @@ fn the_bench_reads_every_bodys_pockets_from_its_profile() {
         assert_eq!(throws.frags_left(), Some((grenades_in(first) - smokes) as u16), "place {place} {role:?}");
     }
     let mut bots = facing_bots(Tuning::default(), Tuning::default(), 0x5E10);
-    bots.set_throws(crate::v026g::bots::tests::bench::bench_throws(&bench_roster(&Seat::of_teams(&[0, 0, 1, 1]), equipment, &tunings), &tunings));
+    let throws = crate::v026g::bots::tests::bench::bench_throws(&bench_roster(&Seat::of_teams(&[0, 0, 1, 1]), equipment, &tunings), &tunings);
+    for (place, throws) in throws.into_iter().enumerate() {
+        bots.set_throws(place, throws);
+    }
     assert!((0..4).all(|place| bots.tracker.frags_left(place).is_some()));
     // The bench's own poll tells each bot's grenade logic what its kit holds, as `Bots::poll` does (it did not:
     // the bench's bots rolled frags their kit did not hold).
@@ -287,7 +290,9 @@ fn grenade_probe(throws: impl Fn() -> crate::v026g::bots::live_grenades::Throws)
     use crate::v026g::bots::live_grenades::Phase;
     use crate::v026g::drive::key;
     let (mut bots, mut now) = after_one_poll(Tuning::default(), Tuning::default());
-    bots.set_throws((0..4).map(|_| throws()).collect());
+    for place in 0..4 {
+        bots.set_throws(place, throws());
+    }
     let fix = |time: u32, feet: Vec3, keys: u32| Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         time,
         alive: true,
@@ -354,7 +359,9 @@ fn the_frags_a_kit_holds_reach_the_reflex_of_each_bot() {
     let (mut bots, now) = after_one_poll(Tuning::default(), Tuning::default());
     let medkit = || Throws::Bot(Pockets::new([Some((Pocketed::Other, 1)), None, None, None, None, None]).into());
     let frags = || Throws::Bot(Pockets::new([None, Some((Pocketed::Frag, 2)), None, None, None, None]).into());
-    bots.set_throws(vec![medkit(), frags(), medkit(), Throws::GrenadeKeyIsFrag]);
+    for (place, throws) in [medkit(), frags(), medkit(), Throws::GrenadeKeyIsFrag].into_iter().enumerate() {
+        bots.set_throws(place, throws);
+    }
     bots.poll(Clock { clock: now + 100, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     let held: Vec<_> = (0..4).map(|place| bots.bots[place].as_ref().unwrap().reflex.frags_left()).collect();
     assert_eq!(held, [Some(0), Some(2), Some(0), None]);

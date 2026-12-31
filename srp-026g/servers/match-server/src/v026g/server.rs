@@ -12,6 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use session::SessionStore;
+use session::matchmaking_policy::BotRefill;
 use session::v026g::replays::Replays;
 use survarium::v026g::match_msgs::{ClientMessage, id, parse_client};
 use udp_transport::relay::Peer;
@@ -166,6 +167,7 @@ pub fn run_on(
         None,
         bot_tuning_from_env()?,
         super::Folders::from_env(),
+        BotRefill::default(),
     )
 }
 
@@ -198,8 +200,9 @@ pub fn bot_tuning_from_env() -> io::Result<Arc<LiveTuning>> {
 /// relays whose tunnel addresses may say a datagram's own address
 /// (`SRP_RELAYS`, parsed once by the caller). `bot_tuning` is what the
 /// matches' bots run on ([`bot_tuning_from_env`]): parsed by the caller, so that a
-/// restart of this server keeps the store the admin page changes.
-// main's `relays` beside the bots' `bot_tuning`: each parsed once by the caller, srp.
+/// restart of this server keeps the store the admin page changes. `bot_refill`: whether a
+/// bot takes a human's part again once he left (`SRP_BOT_REFILL_S`, parsed once by the caller).
+// Each of `relays`, `bot_tuning`, `folders` and `bot_refill` is parsed once by the caller, srp.
 #[allow(clippy::too_many_arguments)]
 pub fn run_on_with_replays(
     socket: &UdpSocket,
@@ -211,8 +214,10 @@ pub fn run_on_with_replays(
     replays: Option<Arc<Replays>>,
     bot_tuning: Arc<LiveTuning>,
     folders: super::Folders,
+    bot_refill: BotRefill,
 ) -> io::Result<()> {
     let mut settings = Settings::with_folders(bot_tuning, folders);
+    settings.timing.bot_refill = bot_refill;
     if let Some(record) = settings.record.as_mut() {
         record.replays = replays.map(Desk);
     }
@@ -1201,7 +1206,7 @@ impl Server {
                 self.pending.insert(addr, transport);
                 return;
             };
-            if formed.places.iter().any(|place| place.driven) {
+            if formed.has_or_may_get_bots(self.settings.timing.bot_refill) {
                 if formed.growing_roster != growing {
                     transport.disconnect(now);
                     self.pending.insert(addr, transport);
@@ -1514,6 +1519,7 @@ impl Server {
                             entered: false,
                             present_at_end: false,
                             left: false,
+                            on_roster_at_end: false,
                             time_in_match_ms: 0,
                             statistics: None,
                             pay_statistics: None,

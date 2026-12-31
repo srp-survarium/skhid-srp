@@ -280,7 +280,7 @@ pub(crate) fn models_line(settings: &BenchSettings) -> String {
 /// was off by default before, so a run that did not set them knew nothing of the enemy's weapon, let bodies pass through
 /// each other, drew every weapon in 800 ms, took no enemy for a human and moved every body at the nominal speed; the phase-end
 /// sweep set the first four itself.
-/// - `SRP_BENCH_WEAPONS`: PROVEN, the server gives every bot its weapon class (`game/driven.rs`, `set_weapons`).
+/// - `SRP_BENCH_WEAPONS`: PROVEN, the server gives every bot its weapon class (`game/driven.rs`, `set_weapon`).
 /// - `SRP_BENCH_BODY_BLOCK_M`: PROVEN, 0.76 m from the J0 matches' bodies files (`standin.rs`).
 /// - `SRP_BENCH_DRAW_TIME`: PROVEN, the weapons' own `show_time` in the configs (`standin.rs`).
 /// - `SRP_BENCH_ENEMY_HUMAN_LANES`: PROVEN that in a live Player vs Bots match only team 1's bots meet a human (`team1`,

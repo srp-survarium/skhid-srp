@@ -61,10 +61,12 @@
 //! | Setting | Default | What | Read by |
 //! |---|---|---|---|
 //! | `SRP_PVB` | on | `off`: the mode is not offered | the lobby, the match server |
-//! | `SRP_PVB_MAX_MATCHES` | 5 | the most matches against bots at once (private rooms' with bots too, `rooms`), 1 to 20; the match server keeps up to that many bots' maps in memory | the lobby, the match server |
+//! | `SRP_PVB_MAX_MATCHES` | 5 | the most matches against bots at once (rooms' with bots too, `rooms`, also one that started full of players while it may still get a bot), 1 to 20; the match server keeps up to that many bots' maps in memory | the lobby, the match server |
 //! | `SRP_PVB_MAX_TEAM_SIZE` | 8 | upper cap on players per side offered for Player vs Bots (and private rooms with bots), filtering `rooms.options`'s `pvb/sizes` (`6`, `8`); Free for All's sizes (`pvb/ffa_sizes`, players in all) are not cut | the lobby |
 //! | `SRP_PVB_RUSHER_KIT` | `9-10=alt,13-15=smg` | what the rusher bots of tiers 9-10 and 13-15 wear: the owner's `9-10=alt,13-15=smg` when unset; `control` (the old kit: the SPAS-12 with buckshot), `smg` (the tier's SMG: `sr2m`, `fn_p90`), `alt` (`ump45`, `kriss_vector`), `slug` / `helmet` (the SPAS-12 with slugs / buckshot and the SMG kit's helmet); one word for both tiers or `9-10=alt,13-15=smg`; a kit whose items the game data lacks is the old kit (`loadouts::RusherKit`) | the lobby |
 //! | `SRP_PVB_STALL_S` | 60 | a match whose only player uploads no world it is asked for this long is over, 10 to 3600 | the match server |
+//! | `SRP_BOT_REFILL_S` | 30 | a room's match with bots takes one again for a player who left it: this long after his link was lost, 0 to 300 s; at once when he left by himself; `0` or `off`: never | the lobby, the match server |
+//! | `SRP_BOT_REFILL_KEEP` | 2 | the places of a match's 20 that new bots leave for players who come, 0 to 20 (a bot that comes back takes its own place) | the lobby |
 //! | `SRP_PVB_WORLD_MS` | 2000 | while the bots play, a world is asked for this often, ms, 250 to 2000 (client-test plays: denser worlds in the recording) | the match server |
 //!
 //! Paid matches use the same level-15 rates as PvP.
@@ -595,11 +597,12 @@ fn why(code: PvbCode) -> &'static str {
 
 impl Core<'_> {
     /// The matches the server's bots play in running now (made, and not
-    /// over at the match server): against bots, and rooms' with bots.
+    /// over at the match server): against bots, and rooms' with bots, also
+    /// one that started full of players while it may still get a bot.
     pub(super) fn pvb_running(&self) -> usize {
         self.matches
             .values()
-            .filter(|running| !running.server_bots.is_empty() && self.host.is_open(running.ticket.match_id))
+            .filter(|running| running.has_or_may_get_bots() && self.host.is_open(running.ticket.match_id))
             .count()
     }
 

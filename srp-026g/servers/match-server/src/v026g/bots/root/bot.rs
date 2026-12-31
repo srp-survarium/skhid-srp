@@ -1,6 +1,8 @@
 //! One bot's own state: made ([`Bot::new`]), given its kits, armed and worn, its ammunition and the next kit, its play's end,
 //! the arming of an unstick replay, and what a new life starts from.
 
+use std::sync::Arc;
+
 use crate::v026g::drive::key;
 use mapdata::Vec3;
 use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
@@ -31,7 +33,9 @@ use super::super::stuck::Stuck;
 use super::super::tactics::Tactics;
 use super::super::tuning::Tuning;
 use super::super::view::{Place, PlayNow};
-use super::super::{Bot, Bots, Note, Unstick, UnstickKind, UnstickPress, bot_state, guns, reflex, stamina, stuck, traps, tuning};
+use super::super::{
+    Bot, Bots, Note, Unstick, UnstickKind, UnstickPress, bot_state, guns, reflex, stamina, stock, stuck, traps, tuning, zone_cost,
+};
 #[cfg(test)]
 use super::super::{bench_probe, hold_trace, tests};
 
@@ -145,8 +149,9 @@ impl Bot {
     }
 
     /// Its kits are those the match issued its place (`registry::Equipment::arm`), by their numbers there, each full; its first
-    /// life is in the lowest the match loads, on each rung of Arms Race's `ladder` too, if the match has one. Its role still makes
-    /// its personality. For a bot made before its life begins.
+    /// life is in the lowest the match loads, on each rung of Arms Race's `ladder` too, if the match has one. It holds the drugs
+    /// the profile gives it and wears that kit's armour against zones. Its role still makes its personality. For a bot made before
+    /// its life begins.
     pub(super) fn arm_issued(&mut self, profile: &MatchProfile, ladder: Option<&Ladder>) -> Result<(), guns::ArmError> {
         // The bench's upgrades for one team only (`SRP_BENCH_UPGRADES_ONLY`): the team that has none gets its arms as if they were off.
         #[cfg(test)]
@@ -161,6 +166,8 @@ impl Bot {
         self.gear.technical = technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default();
         self.hits.fall_scale = Some(fall_scale(modifiers));
         self.features.traps.habit = traps::Habit::issued(profile);
+        self.features.stock.pantry = stock::Pantry::of_profile(profile);
+        self.features.crossing.armour = Arc::new(zone_cost::ZoneArmour::of_profile(profile, first));
         self.start_in(first, kits);
         Ok(())
     }

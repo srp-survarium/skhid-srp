@@ -26,7 +26,7 @@
 //! - **The skill band** is the bot's skill at the world (`Bot::skill`, set at each spawn), in steps of 0.05.
 //! - **The check**: at the end, each bot place's counted bullets and hits beside its last world's events 22/23. Counted
 //!   above them means a rise was counted twice (a world rolled back and rose again); below, bullets of the place before
-//!   its first world or of an entry before the bot's. A place that changed hands (its bot left and a late joiner took it,
+//!   its first world or of an entry before the bot's. A place that changed hands (its bot left, also if it came back,
 //!   or another team's) is marked and not compared: its counts are the bot's, its last events the last entry's.
 //!
 //! Known limits: the hit split weighs damage, not bullets (a mixed world's hits split by pain); a row's hits can come
@@ -229,8 +229,8 @@ pub(super) struct Accuracy {
     rows: BTreeMap<(Place, &'static str, u32), Row>,
     /// By bot place: its side at its last counted world, and its bullets and hits under dict id 0.
     sides: BTreeMap<Place, Side>,
-    /// Counted bot places that changed hands since (a bot that left gives its place to a late joiner and never comes
-    /// back, `Bots::entered`; or another team's): their counts are several entries', their last events the last one's.
+    /// Counted bot places that changed hands since (a bot that left for a human is made anew if it comes back,
+    /// `Bots::come_back`; or another team's): their counts are several entries', their last events the last one's.
     changed: BTreeSet<Place>,
     no_weapon: BTreeMap<Place, Tally>,
     /// Bullets split by the bot's share of the match (no press taken with their world).

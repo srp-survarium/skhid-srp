@@ -225,7 +225,8 @@ struct Inner {
     next_match_id: u32,
     queue: Vec<QueuedGroup>,
     /// One entry per lifetime match place. Only accounts hold a seat.
-    /// A server bot reserves its index even after it leaves.
+    /// A server bot reserves its index even after it leaves; one added to a match being played takes the next
+    /// ([`Matchmaking::append_bot_place`]).
     matches: HashMap<u32, Vec<Option<Seat>>>,
     match_pools: HashMap<u32, QueuePool>,
     fixed_teams: HashSet<u32>,
@@ -374,6 +375,26 @@ impl Matchmaking {
             .get_mut(&match_id)
             .expect("match checked under lock")
             .extend(seats.into_iter().map(Some));
+        true
+    }
+
+    /// A place more in a match being played, for one of the server's bots: no account has a seat on it, as on those of
+    /// the bots the match started with. The match takes it as it takes players ([`Self::append_players`]): growing
+    /// rosters, no fixed teams, a place left. `reserve` is given the place's index and runs under the lock, as theirs
+    /// does: the place is kept only if it says yes.
+    pub fn append_bot_place(&self, match_id: u32, reserve: impl FnOnce(usize) -> bool) -> bool {
+        let mut inner = self.inner.locked();
+        let Some(place) = inner.next_place(match_id, 1) else {
+            return false;
+        };
+        if !reserve(place) {
+            return false;
+        }
+        inner
+            .matches
+            .get_mut(&match_id)
+            .expect("match checked under lock")
+            .push(None);
         true
     }
 
@@ -759,12 +780,24 @@ impl Inner {
         self.queue.iter().map(|group| group.players.len()).sum()
     }
 
+    /// The index the first of `more` places added to a match being played would have; `None` when it takes not all of
+    /// them: it is no match of growing rosters, its teams are fixed, or there are not places enough.
+    fn next_place(&self, match_id: u32, more: usize) -> Option<usize> {
+        if self.fixed_teams.contains(&match_id)
+            || self.match_pools.get(&match_id) != Some(&QueuePool::GrowingRoster)
+        {
+            return None;
+        }
+        let first = self.matches.get(&match_id)?.len();
+        (first + more <= MAX_PLAYERS_PER_MATCH).then_some(first)
+    }
+
     /// The roster place `player` would take on `team` in a match being
     /// played, and the first's index; `None` when the match takes not all
-    /// of them: it is no match of growing rosters, its teams are fixed, a
-    /// `team` is over 1, a player has a place in a match (one it gave up
-    /// aside: it comes again as a new place) or comes twice, or there are
-    /// not places enough. Their squad: [`Matchmaking::append_players`].
+    /// of them: it has no places for them ([`Self::next_place`]), a
+    /// `team` is over 1, or a player has a place in a match (one it gave up
+    /// aside: it comes again as a new place) or comes twice. Their squad:
+    /// [`Matchmaking::append_players`].
     fn late_seats(
         &self,
         match_id: u32,
@@ -777,19 +810,14 @@ impl Inner {
             .collect();
         if players.is_empty()
             || accounts.len() != players.len()
-            || self.fixed_teams.contains(&match_id)
-            || self.match_pools.get(&match_id) != Some(&QueuePool::GrowingRoster)
             || players.iter().any(|(player, team)| {
                 *team > 1 || self.live_seat_of_account(player.account_id).is_some()
             })
         {
             return None;
         }
-        let roster = self.matches.get(&match_id)?;
-        let first = roster.len();
-        if first + players.len() > MAX_PLAYERS_PER_MATCH {
-            return None;
-        }
+        let first = self.next_place(match_id, players.len())?;
+        let roster = &self.matches[&match_id];
         // Their own squad: the smallest id no place of the match has (a
         // place given up keeps its own).
         let own = || {
@@ -1055,6 +1083,39 @@ mod tests {
         assert!(mm.append_players(id, &[(player(2), 1)], None, |place, _| place == 7));
         mm.end_match(id);
         assert!(mm.busy_sessions().is_empty());
+    }
+
+    #[test]
+    fn a_bot_added_to_a_match_takes_the_next_place_or_none() {
+        let mm = Matchmaking::new(Duration::ZERO);
+        let now = Instant::now();
+        let pool = QueuePool::GrowingRoster;
+        let room = |mm: &Matchmaking, one: u32, bots: usize| {
+            mm.seat_room([&[player(one)], &[]], now, pool, &|_| 0, bots)
+                .expect("seated")
+        };
+        let id = room(&mm, 1, 2);
+        // The host refuses: the next place is still the same one.
+        assert!(!mm.append_bot_place(id, |place| {
+            assert_eq!(place, 3);
+            false
+        }));
+        assert!(mm.append_bot_place(id, |place| place == 3));
+        // It is nobody's seat, and the next player's place is behind it.
+        assert_eq!(mm.held_places(id), [(0, player(1).account_id)]);
+        assert_eq!(mm.formed_match(id).unwrap().seats.len(), 1);
+        assert!(mm.append_player(id, player(2), 1, |place, _| place == 4));
+        // Up to the places of a match.
+        for place in 5..MAX_PLAYERS_PER_MATCH {
+            assert!(mm.append_bot_place(id, |next| next == place), "place {place}");
+        }
+        assert!(!mm.append_bot_place(id, |_| panic!("full")));
+        // None in a match of fixed teams, nor of a roster that does not grow, nor in no match.
+        let fixed = mm.seat_teams_in_pool([&[player(3)], &[player(4)]], now, pool).expect("a clan match");
+        let standard = mm.seat_sides_in_pool([&[player(5)], &[]], now, QueuePool::Standard, &|_| 0).expect("seated");
+        for match_id in [fixed, standard, standard + 1] {
+            assert!(!mm.append_bot_place(match_id, |_| panic!("no place to give")), "{match_id}");
+        }
     }
 
     #[test]

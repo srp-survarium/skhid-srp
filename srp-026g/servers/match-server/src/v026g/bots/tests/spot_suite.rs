@@ -1141,8 +1141,10 @@ fn walk(world: &Arc<World>, project: &str, leg: &Leg, limit_ms: u32, seed: u32, 
         .with_issued_kits(&roster.identities, &roster.profiles, None)
         .expect("a bot can use every issued kit")
         .with_client_sway(bench_client_sway());
-    bots.set_pantries(roster.profiles.iter().map(super::stock::Pantry::of_profile).collect());
-    bots.set_throws(throws);
+    for (place, (profile, throws)) in roster.profiles.iter().zip(throws).enumerate() {
+        bots.set_pantry(place, super::stock::Pantry::of_profile(profile));
+        bots.set_throws(place, throws);
+    }
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, u64::from(seed), None, None);
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
@@ -1157,7 +1159,9 @@ fn walk(world: &Arc<World>, project: &str, leg: &Leg, limit_ms: u32, seed: u32, 
     if super::standin_level::enabled() {
         let levels = super::standin_level::levels(&roster.upgrades, None);
         game.set_speed_levels(&levels);
-        bots.set_speed_levels(&levels);
+        for (place, &level) in levels.iter().enumerate() {
+            bots.set_speed_level(place, level);
+        }
         for (place, profile) in roster.profiles.iter().enumerate() {
             if let Some(candidates) = survarium::v026g::bot_skills::profile_movement_candidates(profile, 0) {
                 bots.set_speed_candidates(place, candidates);

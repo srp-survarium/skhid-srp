@@ -144,8 +144,9 @@ pub(super) struct SideStates {
     sides: Vec<SideState>,
     /// A crew's state by [`Crew::index`].
     crews: Vec<CrewState>,
-    /// The tuning of what exists once for the match: the first crew's ([`Self::match_wide`]).
-    match_wide: Arc<Tuning>,
+    /// What each crew plays by, for the sides made later ([`Self::add_lone`]) and what exists once for the match
+    /// ([`Self::match_wide`]).
+    tunings: CrewTunings,
 }
 
 impl SideStates {
@@ -159,11 +160,22 @@ impl SideStates {
             Sides::Own => places.iter().filter(|&&(_, bot)| bot).map(|&(side, _)| side).collect(),
         };
         let sides: Vec<SideState> = sides.into_iter().map(|side| SideState::new(side, tunings.crew_of(side))).collect();
-        // The crews up to the last one a side is of, whichever of them the first slot's is.
-        let count = sides.iter().map(|state| state.crew.index() + 1).max().unwrap_or(0);
+        // The crews up to the last one a side is of or may come to be of: a place with no bot yet may get one, and the crews
+        // stay as they are all match.
+        let of_places = places.iter().map(|&(side, _)| tunings.crew_of(side));
+        let count = sides.iter().map(|state| state.crew).chain(of_places).map(|crew| crew.index() + 1).max().unwrap_or(0);
         let crews = Crew::ALL[..count].iter().map(|&crew| CrewState::new(tunings.of(crew).clone(), shape)).collect();
         bench!(super::side::tell_columns(sides.iter().map(|state| (state.side, state.crew)).collect()));
-        Self { shape, sides, crews, match_wide: tunings.match_wide().clone() }
+        Self { shape, sides, crews, tunings }
+    }
+
+    /// Every player alone, a bot comes to `side`, a place added to the match: its side gets a state, in a slot after those
+    /// there are. Nothing to do for a team, which has its state from the start.
+    pub(super) fn add_lone(&mut self, side: Side) {
+        if self.shape == Sides::Own && self.slot(side).is_none() {
+            self.sides.push(SideState::new(side, self.tunings.crew_of(side)));
+            bench!(super::side::tell_columns(self.sides.iter().map(|state| (state.side, state.crew)).collect()));
+        }
     }
 
     /// Every crew's dial made anew: of bots of `tier`, by what the match's mode has it read (`ObjectiveMap::dial_reads`).
@@ -313,6 +325,11 @@ impl SideStates {
         &self.crew_of(slot).tuning
     }
 
+    /// The tuning `side`'s bots will play by, also before it has a state.
+    pub(super) fn tuning_to_come(&self, side: Side) -> &Arc<Tuning> {
+        self.tunings.of(self.tunings.crew_of(side))
+    }
+
     /// [`Self::tuning`] of a side that has a state ([`Self::slot_of`]).
     pub(super) fn tuning_of(&self, side: Side) -> &Arc<Tuning> {
         self.tuning(self.slot_of(side))
@@ -322,7 +339,7 @@ impl SideStates {
     /// the board of live zones and the use ray the tactics and the tracker count with. These cannot differ by crew (a one-sided
     /// run has the first crew's for them), so no decision of a bot or a side reads this: that is [`Self::tuning`].
     pub(super) fn match_wide(&self) -> &Tuning {
-        &self.match_wide
+        self.tunings.match_wide()
     }
 }
 
@@ -433,6 +450,23 @@ mod tests {
     fn a_side_with_no_state_stops_the_match_where_one_is_needed() {
         let states = SideStates::new(&[(Side::Lone(1), true), (Side::Lone(3), false)], tunings());
         states.slot_of(Side::Lone(3));
+    }
+
+    /// A lone bot that comes later gets the slot after the others', in the lone bots' crew, which is there also where no bot
+    /// was at the start; a team has its slot already.
+    #[test]
+    fn a_later_lone_bot_gets_a_slot_in_the_crew() {
+        let mut states = SideStates::new(&[(Side::Lone(0), false), (Side::Lone(1), false)], tunings());
+        assert_eq!((states.shape(), states.slots().count(), states.crews().count()), (Sides::Own, 0, 1));
+        states.add_lone(Side::Lone(2));
+        states.add_lone(Side::Lone(3));
+        states.add_lone(Side::Lone(2));
+        assert_eq!(states.iter().map(|state| state.side).collect::<Vec<_>>(), [Side::Lone(2), Side::Lone(3)]);
+        assert_eq!(states.slot_of(Side::Lone(3)), SideSlot(1));
+        assert!(Arc::ptr_eq(states.tuning_of(Side::Lone(3)), states.tunings.match_wide()));
+        let mut teams = SideStates::new(&[(Side::FIRST, false)], tunings());
+        teams.add_lone(Side::SECOND);
+        assert_eq!(teams.slots().count(), 2);
     }
 
     /// The crew's limit counts the traps of every side of it: a team's own alone, every bot's where all are alone.

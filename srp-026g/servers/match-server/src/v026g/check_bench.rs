@@ -42,7 +42,7 @@ impl Match {
                 }
             },
             // It takes nobody: a recording's uploads alone.
-            bot_fill: None,
+            bots: None,
             room_minimum: None,
             // Keeper's draw gives a late joiner's kits (registry::Formed::keeper); the bench only
             // checks uploads, whose profiles carry the match's draw already.

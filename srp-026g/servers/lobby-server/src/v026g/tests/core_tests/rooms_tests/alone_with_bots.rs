@@ -12,7 +12,7 @@ use super::*;
 use crate::v026g::MatchSetup;
 
 /// The size the bots fill a room's match to.
-fn size() -> usize {
+pub(super) fn size() -> usize {
     usize::from(rules().pvb.ffa.as_ref().expect("the test data's sizes").default())
 }
 
@@ -25,14 +25,14 @@ pub(super) fn world_of_bots_alone() -> World {
 }
 
 /// The match made last, `ticket`'s, of a card of room `key` with bots.
-fn made(world: &World, ticket: u32) -> MatchSetup {
+pub(super) fn made(world: &World, ticket: u32) -> MatchSetup {
     let (id, setup) = world.host.made.locked().last().expect("a match").clone();
     assert_eq!((id, setup.played.mode().sides()), (ticket, maps::Sides::Own));
     setup
 }
 
 /// Level room `key`'s `players`, all of its members, vote for its first card, one of its bots', and its match starts.
-fn vote_and_start(world: &mut World, key: u32, players: &[usize]) -> (u32, MatchSetup) {
+pub(super) fn vote_and_start(world: &mut World, key: u32, players: &[usize]) -> (u32, MatchSetup) {
     let card = world.core.rooms.get(key).unwrap().cards[0];
     assert!(card.bots());
     for &player in players {
@@ -49,7 +49,7 @@ fn vote_and_start(world: &mut World, key: u32, players: &[usize]) -> (u32, Match
 }
 
 /// `count` new players in level room `key`.
-fn members(world: &mut World, key: u32, count: usize) -> Vec<usize> {
+pub(super) fn members(world: &mut World, key: u32, count: usize) -> Vec<usize> {
     (0..count)
         .map(|n| {
             let member = world.connect(&format!("Member{n}"));
@@ -61,7 +61,7 @@ fn members(world: &mut World, key: u32, count: usize) -> Vec<usize> {
 }
 
 /// The setup's bots: how many, their roles one list and not one a side of the lobby's seating.
-fn bots(setup: &MatchSetup) -> usize {
+pub(super) fn bots(setup: &MatchSetup) -> usize {
     let bots: Vec<_> = setup.players.iter().filter(|player| player.driven).collect();
     let roles: Vec<BotRole> = bots.iter().map(|bot| bot_of(&bot.profile).expect("a bot's kit").1).collect();
     assert_eq!(roles, (0..bots.len()).map(BotRole::nth).collect::<Vec<_>>());
@@ -160,7 +160,7 @@ fn a_public_free_for_all_keeps_its_size_as_humans_take_the_bots_places() {
         assert_eq!(sent_to_match(&world.take(member)).map(|sent| sent.0), Some(ticket), "place {place}");
         let running = world.core.matches.values().next().expect("the match");
         assert_eq!(running.seats.len(), place + 1);
-        if let Some(bot) = running.server_bots.clone().find(|&bot| in_match >> bot & 1 != 0) {
+        if let Some(bot) = running.server_bots.iter().copied().find(|&bot| in_match >> bot & 1 != 0) {
             in_match &= !(1 << bot);
         }
         in_match |= 1 << place;

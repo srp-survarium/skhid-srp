@@ -1040,7 +1040,8 @@ mod tests {
             tracker.entered(place, true);
             tracker.fixed(place, fix(500, 10), Some(1.0), &kin, None);
         }
-        tracker.set_throws(vec![Throws::GrenadeKeyIsFrag, pockets.map_or(Throws::Unknown, |p| Throws::Human(p.into()))]);
+        tracker.set_throws(0, Throws::GrenadeKeyIsFrag);
+        tracker.set_throws(1, pockets.map_or(Throws::Unknown, |p| Throws::Human(p.into())));
         tracker
     }
 
@@ -1278,7 +1279,7 @@ mod tests {
     /// and its counts are kept there.
     fn with_places_to(tracker: &mut Tracker, last: Place, side: Side) {
         for _ in 2..=last {
-            tracker.push_place(side);
+            tracker.push_place(side, Player::Human);
         }
     }
 
@@ -1839,7 +1840,8 @@ mod tests {
             tracker.entered(place, true);
             tracker.fixed(place, fix(500, 10), Some(1.0), &kin, None);
         }
-        tracker.set_throws(vec![bot.map_or(Throws::GrenadeKeyIsFrag, |p| Throws::Bot(p.into())), human.map_or(Throws::Unknown, Throws::Human)]);
+        tracker.set_throws(0, bot.map_or(Throws::GrenadeKeyIsFrag, |p| Throws::Bot(p.into())));
+        tracker.set_throws(1, human.map_or(Throws::Unknown, Throws::Human));
         tracker
     }
 

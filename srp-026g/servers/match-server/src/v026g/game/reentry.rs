@@ -16,12 +16,15 @@
 //!   not do: the entry would come with its replay, before the world is loaded, while its history
 //!   still has the place in. A game that no other could give a world is waited for as long as it
 //!   takes: its world is the only one the player could start from, too.
+//! - **A bot's leave that is wanted** and waits for a game to play the bot's entry (`late_join`'s
+//!   `retire`) restarts such a game by the same rule; the leave itself still waits.
 
 use super::*;
 
-/// How long a loaded game waits for the others to play its place's leave. One that has not by then
-/// stands still: a leave is sent [`ROSTER_LEAD_MS`] ahead, and a game shows a tick half a second
-/// after it.
+/// How long a game is waited for that has not played a roster change something waits on: a place's
+/// leave, before the place is entered again, or a bot's entry, before the bot is sent out again. One
+/// that has not by then stands still: a change is sent [`ROSTER_LEAD_MS`] ahead, and a game shows a
+/// tick half a second after it.
 const ENTRY_WAIT_CAP: Duration = Duration::from_secs(2);
 
 /// Why the next entry of a place waits.
@@ -100,7 +103,7 @@ impl Game {
             Some(EntryWait::LeaveNotPlayed { behind }) => {
                 let waited = now.saturating_duration_since(since);
                 let at = self.entry_tick(index, now);
-                if !self.enter_past(&behind, waited, at, now) {
+                if !self.restart_behind(&behind, waited, at, "a place's last leave", now) {
                     return;
                 }
             }
@@ -117,17 +120,24 @@ impl Game {
         self.start_sync(index, true, now);
     }
 
-    /// Whether an entry at the tick `at` goes although the games `behind` have not played the
-    /// place's last leave: once they were waited for long enough, they are started again from a
-    /// world that has the entry. Not while one of them has nobody to give it a world.
-    pub(super) fn enter_past(&mut self, behind: &[usize], waited: Duration, at: u32, now: Instant) -> bool {
+    /// Starts the games `behind`, which have not played `what`, again from a world of the tick `at`
+    /// or later, once they were waited for long enough; whether it did (an entry then goes past
+    /// them). Not while one of them has nobody to give it a world.
+    pub(super) fn restart_behind(
+        &mut self,
+        behind: &[usize],
+        waited: Duration,
+        at: u32,
+        what: &str,
+        now: Instant,
+    ) -> bool {
         let another =
             |game: usize| self.possible_sources(game).iter().any(|source| !behind.contains(source));
         if waited < ENTRY_WAIT_CAP || !behind.iter().all(|&game| another(game)) {
             return false;
         }
         for &game in behind {
-            self.start_past(game, at, "a place's last leave", now);
+            self.start_past(game, at, what, now);
         }
         true
     }

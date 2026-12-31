@@ -153,7 +153,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 ### Team, root and the per-poll pipeline
 
 - `mod.rs`: the root: `Bots` (all the match sees of its bots) and its poll (`Bots::poll`), `Bot`, the module list.
-- `root/`: the methods of `Bots` and `Bot` by subject (`root/mod.rs` the list): `root/bot.rs` (one bot's own state, its kits and its new life), `root/setup.rs` (what the match gives its bots before it begins), `root/map_load.rs` (the map comes), `root/readings.rs` (a trusted world's word on one place), `root/world_objects.rs` (a world's anomalies, grenades and traps), `root/reports.rs` (the match-end lines); the unit tests `root/live_vision_tests.rs`.
+- `root/`: the methods of `Bots` and `Bot` by subject (`root/mod.rs` the list): `root/bot.rs` (one bot's own state, its kits and its new life), `root/setup.rs` (what the match gives its bots before it begins), `root/maker.rs` (the one place a bot of a place is put together, `BotMaker`), `root/map_load.rs` (the map comes), `root/readings.rs` (a trusted world's word on one place), `root/world_objects.rs` (a world's anomalies, grenades and traps), `root/reports.rs` (the match-end lines); the unit tests `root/live_vision_tests.rs`.
 - `bot_state.rs`: the sub-states of `Bot`, by what they are about (its route, its play, its reckoning, ...), each with its start (`new`) and its reset at a new life (`new_life`).
 - `fixed/`: `Bots::fixed`, a trusted world's word on one body, as ordered stages (`fixed/mod.rs` holds the list), one file a stage.
 - `side_states.rs`: what a match's bots keep by side and by crew, in one owner (`SideStates`): a side's knowledge, orders, signals, cheat and commander clocks (`SideState`), a crew's tuning, difficulty dial, the score's part of its skill and memory of bad ground (`CrewState`), each found by a `SideSlot`. See [Each side's state](#each-sides-state).
@@ -243,6 +243,12 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   (`ObjectiveMap::dial_reads`), each reading with a dead band of its own (`SkillTuning::dial_band`): the K/D against humans, by which
   a team is to be about even with them and the bots of a lone room to lose more duels than they win; in Catch the Artifact the best
   bot's held time over the best human's, and no kill. There it never steps down while a person leads by the whole match's held time.
+- **A bot that comes while the match runs** (`srp-026g/docs/notes/match.md` section 39). One that left for a human comes back to its
+  own place (`Bots::come_back`): made again of its role, in the kit and the Arms Race rung it left in. A new one's place is added
+  first (`Bots::push_place`) and its bot is made once every game has the place (`Bots::join`). Both are put together by
+  `BotMaker` at the crew's present skill, and no dial is made anew. What the match tells the bots by place stays through an
+  absence, and a new place is told what the places of the start were. Where every player is alone a new bot's side gets its state
+  then (`SideStates::add_lone`), and a returned bot's side plays as from a round's start.
 - **A life's skill** is made in one place (`CrewState::life_skill`) and taken at the spawn (`Bot::take_skill`): the dial's with the
   score's part (`score_skill.rs`; the commander's stage of that name looks at the score, two teams only). It is two numbers. A side
   behind gains in both; a side ahead loses in the first alone. `Bot::skill` is the aim's and the reactions' (the hit rate, the
@@ -506,7 +512,7 @@ next recipe).
 ### Add a lone mode
 
 A kit twist is no mode: it is `LoneMode::FreeForAll` with other kits, and nothing here changes for it. How its bots come to
-another kit for their next life is `Bots::with_twist` (`root/setup.rs`).
+another kit for their next life is `BotMaker::next_kit` (`root/maker.rs`).
 
 1. In `objective/rules.rs`: a `LoneMode` variant, its entries in `Mode::ALL` and `LoneMode::ALL`, its `RuleMode` out of the refused arm of
    `Mode::of_rules`, its arm in `Mode::rules()`. What wins it is a `LoneGoal`, read from the map in `LoneGoal::of`: an old variant, or

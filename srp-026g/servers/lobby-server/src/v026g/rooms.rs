@@ -1941,11 +1941,10 @@ impl Core<'_> {
         let whose = self
             .waiting_commander(who.account_id, room)
             .unwrap_or(who.account_id);
-        if let Some(ready) = self.room_ready(whose) {
-            let late = self.late_placement(whose, room, match_id, running, &ready, now);
-            if late.placement.is_none() {
-                return Err(JoinHold::Full);
-            }
+        if let Some(ready) = self.room_ready(whose)
+            && self.late_placement(whose, room, match_id, running, &ready, now).is_none()
+        {
+            return Err(JoinHold::Full);
         }
         Ok(Some(left()))
     }
@@ -2653,6 +2652,48 @@ impl Core<'_> {
                 self.room_late_join(account_id, now);
             }
         }
+        // The server's bots after the members: one who could go in has gone in.
+        self.room_new_bots(now);
+    }
+
+    /// One of the server's bots more, on a new place, for each room's match being played that asks for one and may have
+    /// it now ([`Self::new_bot_due`]): one a room a tick.
+    fn room_new_bots(&mut self, now: Instant) {
+        let playing: Vec<(u32, u32)> = self
+            .rooms
+            .all()
+            .filter_map(|room| match room.stage {
+                Stage::InMatch { match_id, .. } => Some((room.key, match_id)),
+                Stage::Waiting | Stage::Vote { .. } => None,
+            })
+            .collect();
+        for (key, match_id) in playing {
+            if let Some(wanted) = self.new_bot_due(key, match_id, now)
+                && self.add_server_bot(match_id, wanted, now)
+            {
+                self.rooms.bot_added(key);
+            }
+        }
+    }
+
+    /// The bots room `key`'s match (`match_id`) asks for, while one of them may come now: it takes someone, no
+    /// maintenance is near, the places kept for players and those its members hold stay (`BotRefill::may_add_bot`; with
+    /// the rule off no bot comes), and no member can go in now, for a player comes first. A member whose `late_join_wait` still runs is one
+    /// who can.
+    fn new_bot_due(&self, key: u32, match_id: u32, now: Instant) -> Option<BotSeats> {
+        let room = self.rooms.get(key)?;
+        let running = self.matches.get(&match_id)?;
+        if !self.settings.bot_refill.may_add_bot(running.seats.len(), room.held_places())
+            || !self.late_admission(running, now)
+            || self.maintenance_is_near()
+        {
+            return None;
+        }
+        let wanted = self.host.wanted_bots(running.ticket.match_id, now).filter(|wanted| wanted.count() > 0)?;
+        let player_comes = room.members.iter().any(|&member| {
+            !room.in_match.contains(&member) && self.late_entry(member, room, match_id, running, now).is_some()
+        });
+        (!player_comes).then_some(wanted)
     }
 
     /// Whether the member can play its room's next match as it is now: its
@@ -3087,20 +3128,12 @@ impl Core<'_> {
         // One that left this match by its own word comes again as a new
         // place, its state fresh; the place it left is gone for good
         // (`room_left_matches`). A place is never taken twice.
-        let Some(ready) = self.room_ready(account_id) else {
-            return;
-        };
-        // A soldier whose commander waits in the room to go in goes with
-        // it, by its commander's turn (`late_placement`).
-        if self.waiting_commander(account_id, room).is_some() {
-            return;
-        }
-        let Late {
+        let Some(Late {
             placement,
             lead,
             party,
-        } = self.late_placement(account_id, room, match_id, running, &ready, now);
-        let Some(placement) = placement else {
+        }) = self.late_entry(account_id, room, match_id, running, now)
+        else {
             return;
         };
         let team = placement.assignments.first().map_or(0, |(_, team)| *team);
@@ -3172,6 +3205,26 @@ impl Core<'_> {
         }
     }
 
+    /// The new place the member `account_id`, not in `room`'s match being played (`running`, `match_id`), would take in
+    /// it now by its own turn; `None`: none now. Whether the match takes anyone now is asked before
+    /// (`late_admission`).
+    fn late_entry(
+        &self,
+        account_id: u32,
+        room: &model::Room,
+        match_id: u32,
+        running: &Running,
+        now: Instant,
+    ) -> Option<Late> {
+        // A soldier whose commander waits in the room to go in goes with
+        // it, by its commander's turn (`late_placement`).
+        if self.waiting_commander(account_id, room).is_some() {
+            return None;
+        }
+        let ready = self.room_ready(account_id)?;
+        self.late_placement(account_id, room, match_id, running, &ready, now)
+    }
+
     /// Where the room's match being played (`running`, `match_id`) would
     /// take the member (`ready`) now (`room_late_join`): a private room's
     /// member back on the team its owner put it on; a squad on one side
@@ -3188,7 +3241,7 @@ impl Core<'_> {
         running: &Running,
         ready: &Ready,
         now: Instant,
-    ) -> Late {
+    ) -> Option<Late> {
         let live = self.host.live(running.ticket.match_id, now);
         let (sides, rule) = self.late_rule(
             match_id,
@@ -3254,11 +3307,11 @@ impl Core<'_> {
             (None, Some(side)) => GoesTo::Beside(side),
             (None, None) => GoesTo::Either,
         };
-        Late {
-            placement: late_side(room, sides, bots, worth, previous, to, &rule),
+        late_side(room, sides, bots, worth, previous, to, &rule).map(|placement| Late {
+            placement,
             lead: rule.lead,
             party,
-        }
+        })
     }
 }
 
@@ -3315,8 +3368,8 @@ struct Joiner {
 
 /// [`Core::late_placement`]'s answer.
 struct Late {
-    /// The side, or none now.
-    placement: Option<policy::LatePlacement>,
+    /// The side.
+    placement: policy::LatePlacement,
     lead: [Strength; 2],
     /// Who goes in: the member, and its squad mate waiting with it.
     party: Vec<Joiner>,

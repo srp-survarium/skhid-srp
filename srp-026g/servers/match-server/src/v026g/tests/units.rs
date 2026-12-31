@@ -5,7 +5,7 @@ use crate::v026g::{
     parse_snapshot_dir,
 };
 
-use super::{MAP_BATTERIES, session_of, setup};
+use super::{MAP_BATTERIES, open_until, session_of, setup};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::maps::{self, GameMode, MatchMap};
 use survarium::v026g::match_msgs::static_info::parse_options;
@@ -173,7 +173,7 @@ fn faction_wars_keeps_each_sides_supplied_kit_for_late_joiners() {
         assert_eq!(member.kits[0].slots[2], member.kits[1].slots[2]);
     }
     assert_ne!(first[0].kits[0].name, first[1].kits[0].name);
-    registry.set_admitting(id, 2, Ok(Instant::now() + Duration::from_secs(60)), LivePhase::Playing);
+    registry.set_admitting(id, 2, open_until(Instant::now() + Duration::from_secs(60)), LivePhase::Playing);
     registry.join_running_group(id, late).unwrap();
     let formed = registry.formed(id).unwrap();
     let options = parse_options(formed.info.options(), Dictionary::shared()).unwrap();

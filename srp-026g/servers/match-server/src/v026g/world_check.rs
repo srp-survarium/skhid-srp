@@ -15,15 +15,16 @@ use std::time::{Duration, Instant};
 
 use srp_validate::MAX_PLAYERS;
 use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::match_msgs::late_join::Prepare;
 use survarium::v026g::match_msgs::motion::Motion;
 use survarium::v026g::match_msgs::players::{self, ItemLeft, Supplies};
-use survarium::v026g::match_msgs::static_info::{self, MatchOptions};
+use survarium::v026g::match_msgs::static_info::{self, MatchOptions, MatchProfile};
 use survarium::v026g::match_msgs::upload::{Chunk, Pushed, Reassembler};
 use udp_transport::table::{Direction, Table};
 use udp_transport::wire;
 
 use super::record::{self, IN, NOTE, OUT};
-use super::sur_convert::{OptionsParts, mask_len};
+use super::sur_convert::{OptionsParts, mask_len, with_prepared};
 use super::world_validation::{self, Refused, Roster};
 
 /// One complete upload of a recording.
@@ -43,8 +44,9 @@ pub struct Recording {
     pub growing_roster: bool,
     /// The header's `initial_players`; else the first roster a 0xE4 gave.
     pub initial_players: Option<usize>,
-    /// The match options of the largest roster any place was sent: every
-    /// place a world can name.
+    /// The match options of the largest roster any place was sent, with the
+    /// places prepared after it (`sur_convert::with_prepared`): every place a
+    /// world can name.
     pub options: Option<MatchOptions>,
     /// 0xE4s whose options did not read: the parts of resends that share a
     /// unique id (seen in live recordings), or an item this server data
@@ -64,6 +66,7 @@ pub fn read_recording(path: &Path) -> io::Result<Recording> {
         ..Recording::default()
     };
     let mut first_roster = None;
+    let mut prepared: BTreeMap<u8, MatchProfile> = BTreeMap::new();
     let mut places: Vec<(u8, OptionsParts, Reassembler)> = Vec::new();
     record::read_each(path, |record| {
         if record.kind == NOTE {
@@ -132,6 +135,10 @@ pub fn read_recording(path: &Path) -> io::Result<Recording> {
             let Some(whole) = options.push(message) else {
                 continue;
             };
+            if let Ok(prepare) = Prepare::decode(&whole, dictionary) {
+                prepared.insert(prepare.proposal.place, prepare.profile);
+                continue;
+            }
             match static_info::parse_payload(&whole, dictionary) {
                 Ok((_, parsed)) => {
                     *roster = parsed.players.len() as u8;
@@ -150,6 +157,9 @@ pub fn read_recording(path: &Path) -> io::Result<Recording> {
     })?;
     if recording.initial_players.is_none() {
         recording.initial_players = first_roster;
+    }
+    if let Some(options) = recording.options.as_ref().and_then(|known| with_prepared(known, |place| prepared.get(&place))) {
+        recording.options = Some(options);
     }
     Ok(recording)
 }

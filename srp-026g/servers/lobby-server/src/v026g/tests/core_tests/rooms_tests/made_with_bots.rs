@@ -12,19 +12,19 @@ use super::*;
 const PIN: u16 = 1234;
 
 /// A room with bots of `size` a side, its match, and who is in that match now.
-struct Made {
-    world: World,
-    key: u32,
+pub(super) struct Made {
+    pub world: World,
+    pub key: u32,
     size: usize,
-    owner: usize,
+    pub owner: usize,
     /// The match being played: the match server's id and the lobby's.
-    playing: Option<(u32, u32)>,
+    pub playing: Option<(u32, u32)>,
     /// A bit a place.
-    present: u32,
+    pub present: u32,
 }
 
 impl Made {
-    fn new(size: u8) -> Self {
+    pub fn new(size: u8) -> Self {
         let mut world = with_maps();
         let owner = world.connect("Alice");
         let pool = (0..world.core.room_entries().len()).fold(PoolPick::default(), PoolPick::with);
@@ -35,7 +35,7 @@ impl Made {
     }
 
     /// A new player joins the room with its PIN.
-    fn comes(&mut self, name: &str) -> usize {
+    pub fn comes(&mut self, name: &str) -> usize {
         let member = self.world.connect(name);
         rows(&mut self.world, member, ROOM_PIN_BASE + u32::from(PIN), 1);
         rows(&mut self.world, member, ROOM_JOIN_BASE + self.key, 1);
@@ -45,12 +45,12 @@ impl Made {
     }
 
     /// The owner starts its match: `size` a side.
-    fn starts(&mut self) {
+    pub fn starts(&mut self) {
         let (ticket, _) = sent_to_match(&press_start(&mut self.world, self.owner)).expect("a match");
         let setup = self.world.host.made.locked().last().unwrap().1.clone();
         assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Room(Entry::Pin)));
         let fill = TeamFill { a_side: self.size };
-        assert_eq!(setup.bot_fill, Some(BotFill::Teams(fill)), "the match server takes the bots out by it");
+        assert_eq!(setup.bots.map(|bots| bots.fill), Some(BotFill::Teams(fill)), "the match server takes the bots out by it");
         for side in [0, 1] {
             let on = setup.players.iter().filter(|player| player.profile.team == side).count();
             assert_eq!(on, self.size, "team {side}");
@@ -61,12 +61,12 @@ impl Made {
         self.tells();
     }
 
-    fn running(&self) -> &crate::v026g::play::Running {
+    pub fn running(&self) -> &crate::v026g::play::Running {
         &self.world.core.matches[&self.playing.expect("a match").1]
     }
 
     /// The match server tells the lobby who is in the match, and that it takes players.
-    fn tells(&mut self) {
+    pub fn tells(&mut self) {
         let (ticket, _) = self.playing.expect("a match");
         let view = LiveView {
             present: self.present,
@@ -81,7 +81,7 @@ impl Made {
 
     /// Whether `member`, waiting in the room, is sent into the match within its 15 s, and on which team. It takes a new
     /// place, and a bot of its team leaves when that team is past the room's size.
-    fn goes_in(&mut self, member: usize) -> Option<u8> {
+    pub fn goes_in(&mut self, member: usize) -> Option<u8> {
         self.tells();
         self.world.advance(Duration::from_secs(17));
         let (ticket, id) = self.playing.expect("a match");
@@ -103,7 +103,7 @@ impl Made {
     }
 
     /// The places of `team` in the match now.
-    fn on(&self, team: u8) -> Vec<usize> {
+    pub fn on(&self, team: u8) -> Vec<usize> {
         let seats = self.running().seats.iter().enumerate();
         seats.filter(|&(place, seat)| self.present >> place & 1 != 0 && seat.1 == team).map(|(place, _)| place).collect()
     }
@@ -115,7 +115,7 @@ impl Made {
     }
 
     /// What the list says of the room: its members, its free places, and how many would play if they came now.
-    fn listed(&mut self) -> (usize, usize, usize) {
+    pub fn listed(&mut self) -> (usize, usize, usize) {
         let list = rows(&mut self.world, self.owner, ROOMS_LIST, 32);
         let row = list.iter().find(|row| row.starts_with(&format!("{};", self.key))).expect("its row");
         let fields: Vec<&str> = row.split(';').collect();

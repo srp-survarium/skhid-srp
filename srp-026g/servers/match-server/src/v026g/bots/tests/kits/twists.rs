@@ -164,8 +164,6 @@ fn a_saloon_bot_alone_fights_at_a_rifles_distance() {
         let read = Some(if side.team().is_none() { WeaponKind::IronSniper } else { WeaponKind::Sniper });
         bots.set_weapon(0, shown);
         assert_eq!(bots.features.weapons, [read], "{side:?}: to the others");
-        bots.set_weapons(vec![shown]);
-        assert_eq!(bots.features.weapons, [read], "{side:?}: to the others, at the start");
     }
     assert_eq!(bands.band(WeaponKind::IronSniper), bands.band_rifle);
     // Its own rifle, and a sniper's with a scope, are what they are.

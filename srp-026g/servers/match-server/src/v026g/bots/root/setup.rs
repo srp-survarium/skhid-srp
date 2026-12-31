@@ -12,7 +12,6 @@ use survarium::v026g::twist::Armed;
 
 use crate::v026g::registry::BotIdentity;
 
-use super::super::bot_state::NextKit;
 use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
 use super::super::guns::ArmError;
@@ -28,7 +27,8 @@ use super::super::trace::Trace;
 use super::super::tuning::Tuning;
 use super::super::view::Place;
 use super::super::view::Tracker;
-use super::super::{Bot, Bots, accuracy, hit_share, kin, leaves, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
+use super::maker::BotMaker;
+use super::super::{Bots, accuracy, hit_share, kin, leaves, live_grenades, recoil, reflex, routes, tuning, view, zone_cost};
 #[cfg(feature = "client-test")]
 use super::super::client_tests;
 #[cfg(feature = "jump-test")]
@@ -83,13 +83,14 @@ impl Bots {
         let places: Vec<(Side, bool)> = sides.iter().copied().zip(driven.iter().copied()).collect();
         let mut states = SideStates::new(&places, tunings);
         states.set_dials(BotTier::default(), rules.mode().objective().dial_reads());
+        let maker = BotMaker::new(match_id);
         let bots = sides
             .iter()
             .zip(driven)
             .enumerate()
             .map(|(place, (&side, &driven))| {
                 let role = identities.get(place).copied().flatten().map(|bot| bot.role);
-                driven.then(|| Bot::new(match_id, place, side, role, states.tuning_of(side)))
+                driven.then(|| maker.make(place, states.slot_of(side), role, &states))
             })
             .collect();
         Self {
@@ -117,7 +118,10 @@ impl Bots {
             shot_ends: 0,
             memo: Default::default(),
             kit_armours: Vec::new(),
+            coming_armours: Vec::new(),
             sides: states,
+            maker,
+            issued: None,
             bots,
             trace,
             #[cfg(test)]
@@ -159,67 +163,81 @@ impl Bots {
     /// [A241] Whether the clients sway the bots' aimed automatic shots ([`recoil::ClientSway`]): the live server's do; without
     /// it none, and the bots' counter holds.
     pub(crate) fn with_client_sway(mut self, sway: recoil::ClientSway) -> Self {
-        for bot in self.bots.iter_mut().flatten() {
-            bot.gear.client_sway = sway;
-        }
-        self
-    }
-
-    /// The bots' tier (the equipment band of the kits the lobby gave
-    /// them): each crew's skill starts at the tier's and keeps above its
-    /// floor ([`tuning::SkillTuning::of_tier`]). Without it, the 4-5 tier.
-    fn with_tier(mut self, tier: BotTier) -> Self {
-        self.sides.set_dials(tier, self.rules.mode().objective().dial_reads());
-        for bot in self.bots.iter_mut().flatten() {
-            bot.take_skill(self.sides.crew_of(self.sides.slot_of(bot.side)).life_skill());
-        }
-        self
+        self.maker.client_sway = sway;
+        self.made_again()
     }
 
     /// The bots armed by the kits the match issued them (`profiles[place]`, the ones the games were given): 1 to 3 kits, whatever they
-    /// hold. The skill starts at the tier of who they are (`identities[place]`, [`Bots::with_tier`]). With Arms Race's `ladder`, the one
-    /// the profiles were armed with, they have each gun of it they can come to hold too ([`Bots::hold_rung`]). Before play. An error is
-    /// the first place that cannot be armed and why.
+    /// hold. Each is made anew with them ([`BotMaker::make_armed`]), as is any made later ([`Self::come_back`]). The crews' skill starts at the tier of who they are
+    /// (`identities[place]`: the highest among them, as the lobby gives a match's bots one; a match whose bots are told
+    /// their tier sets it over this, [`Self::with_tier`]) and keeps above its floor ([`tuning::SkillTuning::of_tier`]);
+    /// without this, the 4-5 tier. With Arms Race's `ladder`, the one the profiles were armed with,
+    /// they have each gun of it they can come to hold too ([`Bots::hold_rung`]). A step of the building, before play and before the
+    /// bots are told anything one by one (`set_*`): a bot made anew keeps none of it. An error is the first place that cannot be
+    /// armed and why.
     pub(crate) fn with_issued_kits(
         mut self,
         identities: &[Option<BotIdentity>],
         profiles: &[MatchProfile],
         ladder: Option<&Ladder>,
     ) -> Result<Self, (Place, ArmError)> {
-        for bot in self.bots.iter_mut().flatten() {
-            let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_issued(profile, ladder));
-            armed.map_err(|why| (bot.place, why))?;
-        }
-        Ok(self.with_tier(tier_of(identities)))
+        // Before any bot is made: each takes its crew's skill.
+        self.sides.set_dials(tier_of(identities), self.rules.mode().objective().dial_reads());
+        self.maker.ladder = ladder.copied();
+        self.issued = Some(profiles.to_vec());
+        self.make_again()?;
+        Ok(self)
     }
 
-    /// How the bots change kits in a match of `twist` (`None`: of no twist). One that deals everyone the same kits has a bot draw
-    /// one of them for every life, as the players there do; a bot that kept the first until it was spent would hold one gun from
-    /// the match's start to its end, and so would every other.
-    pub(crate) fn with_twist(mut self, twist: Option<Armed>) -> Self {
-        for bot in self.bots.iter_mut().flatten() {
-            let kit = &self.sides.tuning_of(bot.side).kit;
-            bot.gear.next_kit = match twist {
-                Some(Armed::Roulette(_)) => NextKit::Drawn { shares: kit.roulette_shares, drawn: false },
-                Some(Armed::Pistols(_)) => NextKit::Drawn { shares: kit.pistols_shares, drawn: false },
-                Some(Armed::Racket(_) | Armed::Cowboy(_)) | None => NextKit::WhenSpent,
+    /// The crews' skill starts at `tier`'s ([`tuning::SkillTuning::of_tier`]): the one the match's bots wear, also where none
+    /// is in it yet. A step of the building, after [`Self::with_issued_kits`], over the tier of the bots of the start.
+    pub(crate) fn with_tier(mut self, tier: BotTier) -> Self {
+        self.sides.set_dials(tier, self.rules.mode().objective().dial_reads());
+        self.made_again()
+    }
+
+    /// Every bot made anew with all the maker knows now, armed by its place's issued kits once the match has given them. A step
+    /// of the building: a bot made anew keeps nothing told it one by one.
+    fn make_again(&mut self) -> Result<(), (Place, ArmError)> {
+        for (place, held) in self.bots.iter_mut().enumerate() {
+            let Some(bot) = held else { continue };
+            let (slot, role) = (self.sides.slot_of(bot.side), bot.role);
+            *bot = match &self.issued {
+                Some(profiles) => {
+                    let profile = profiles.get(place).ok_or((place, ArmError::NoProfile))?;
+                    self.maker.make_armed(place, slot, role, profile, &self.sides).map_err(|why| (place, why))?
+                }
+                None => self.maker.make(place, slot, role, &self.sides),
             };
         }
+        Ok(())
+    }
+
+    /// [`Self::make_again`] where only what the maker writes beside the kits changed: a bot armed once is armed again from the
+    /// same profile.
+    fn made_again(mut self) -> Self {
+        self.make_again().expect("every bot was armed by these kits before");
         self
+    }
+
+    /// How the bots change kits in a match of `twist` (`None`: of no twist; [`BotMaker::next_kit`]).
+    pub(crate) fn with_twist(mut self, twist: Option<Armed>) -> Self {
+        self.maker.twist = twist;
+        self.made_again()
     }
 
     /// Whether the bot at `place` draws a kit for every life ([`Self::with_twist`]).
     #[cfg(test)]
     pub(crate) fn draws_its_kits(&self, place: Place) -> bool {
         let bot = self.bots[place].as_ref().expect("a bot's place");
-        matches!(bot.gear.next_kit, NextKit::Drawn { .. })
+        matches!(bot.gear.next_kit, super::super::bot_state::NextKit::Drawn { .. })
     }
 
-    /// The speed level each place's profile gives, by place
-    /// (`survarium::v026g::bot_skills::profile_movement_level`): the bodies
-    /// move at it until a world shows a life's own.
-    pub(crate) fn set_speed_levels(&mut self, levels: &[Option<f32>]) {
-        self.tracker.set_prior_levels(levels);
+    /// The speed level `place`'s profile gives
+    /// (`survarium::v026g::bot_skills::profile_movement_level`): its body
+    /// moves at it until a world shows a life's own.
+    pub(crate) fn set_speed_level(&mut self, place: Place, level: Option<f32>) {
+        self.tracker.set_prior_level(place, level);
     }
 
     /// [A331] `place`'s kit in use's computed speed factors, for each weapon it could have in hands, the primary's first
@@ -243,26 +261,18 @@ impl Bots {
         self.tracker.set_quiet_steps(place, quiet_steps);
     }
 
-    /// What every place's throw keys throw, for the live list
+    /// What `place`'s throw keys throw, for the live list
     /// ([`live_grenades`]).
-    pub(crate) fn set_throws(&mut self, throws: Vec<live_grenades::Throws>) {
-        self.tracker.set_throws(throws);
+    pub(crate) fn set_throws(&mut self, place: Place, throws: live_grenades::Throws) {
+        self.tracker.set_throws(place, throws);
     }
 
-    /// Every bot's drugs as its own profile has them ([`stock::Pantry::of_profile`]): the store the profile was built
-    /// with is the prior of the count, until a world says.
-    pub(crate) fn set_pantries(&mut self, pantries: Vec<stock::Pantry>) {
-        for (place, pantry) in pantries.into_iter().enumerate() {
-            if let Some(Some(bot)) = self.bots.get_mut(place) {
-                bot.features.stock.pantry = pantry;
-            }
+    /// TEST ONLY: a bot's drugs, for one built by hand. A match's bot takes its profile's as it is armed (`Bot::arm_issued`).
+    #[cfg(test)]
+    pub(crate) fn set_pantry(&mut self, place: Place, pantry: super::super::stock::Pantry) {
+        if let Some(Some(bot)) = self.bots.get_mut(place) {
+            bot.features.stock.pantry = pantry;
         }
-    }
-
-    /// Every place's weapon 1's shot reach (H1c, [`shot_reach`]), where
-    /// known: the sense hears a shot that far when `SenseTuning::shots` says.
-    pub(crate) fn set_shot_reach(&mut self, reach: Vec<Option<f32>>) {
-        self.tracker.set_shot_reach(reach);
     }
 
     /// What a bot wears against a zone's hits (F2, `zone_cost.rs`), from its kit; it is read when
@@ -273,18 +283,14 @@ impl Bots {
         }
     }
 
-    /// Every place's weapon 1 kind (the matchup, play 11), to the others as [`Self::set_weapon`] has it.
-    pub(crate) fn set_weapons(&mut self, weapons: Vec<Option<reflex::WeaponKind>>) {
-        self.features.weapons = weapons.into_iter().map(|weapon| self.to_the_others(weapon)).collect();
-    }
-
     /// `weapon` as the others read it: by its sights where every player is alone, as a bot there reads its own
     /// ([`Bot::weapon`]); by its class alone in a match of two teams.
     fn to_the_others(&self, weapon: Option<reflex::WeaponKind>) -> Option<reflex::WeaponKind> {
         weapon.map(|kind| kind.read(self.sides.shape() == Sides::Own))
     }
 
-    /// [Gap 6] The kind of the weapon a world shows in one place's hands, to the others.
+    /// The kind of one place's weapon (the matchup, play 11), to the others: its weapon 1's until [Gap 6] a world shows
+    /// the hands'.
     pub(crate) fn set_weapon(&mut self, place: Place, weapon: Option<reflex::WeaponKind>) {
         if self.features.weapons.len() <= place {
             self.features.weapons.resize(place + 1, None);
@@ -312,22 +318,23 @@ impl Bots {
         self.tracker.set_plain_respawn_ms(ms);
     }
 
-    /// [Gap 6] How far a shot of the weapon a world shows in one place's hands is heard.
+    /// How far a shot of one place's weapon is heard (H1c, [`shot_reach`]), where known: its weapon 1's until [Gap 6] a
+    /// world shows the hands'. The sense hears a shot that far when `SenseTuning::shots` says.
     pub(crate) fn set_shot_reach_of(&mut self, place: Place, reach: Option<f32>) {
         self.tracker.set_shot_reach_of(place, reach);
     }
 
-    /// [FT1] Every place's weapon 1 and its ammunition (`reflex::EnemyShot`), by place.
-    pub(crate) fn set_enemy_shots(&mut self, shots: Vec<Option<reflex::EnemyShot>>) {
-        self.features.shots = shots;
-    }
-
-    /// [FT1] The weapon a world shows in one place's hands and its ammunition.
+    /// [FT1] One place's weapon and its ammunition (`reflex::EnemyShot`): its weapon 1 until a world shows the hands'.
     pub(crate) fn set_enemy_shot_of(&mut self, place: Place, shot: Option<reflex::EnemyShot>) {
         if self.features.shots.len() <= place {
             self.features.shots.resize(place + 1, None);
         }
         self.features.shots[place] = shot;
+    }
+
+    /// [crossing prewarm] The armours, by side, of the bots a match without one may get.
+    pub(crate) fn set_coming_armours(&mut self, armours: Vec<(Side, zone_cost::ZoneArmour)>) {
+        self.coming_armours = armours.into_iter().map(|(side, armour)| (side, std::sync::Arc::new(armour))).collect();
     }
 
     /// [crossing prewarm] Every armour a place's kits wear against zones (the profile's kits, in order): a bot changes kit only
@@ -352,10 +359,14 @@ impl Bots {
         self.layers.leaves = leaves;
     }
 
-    /// A place added to the match (a late joiner: never a bot).
-    pub(crate) fn push_place(&mut self, side: Side) {
+    /// A place added to the match, `player`'s, its kits `profile`'s: a late joiner's, or a new bot's, whose bot is made once
+    /// every game has the place ([`Self::join`]).
+    pub(crate) fn push_place(&mut self, side: Side, player: live_grenades::Player, profile: &MatchProfile) {
         self.bots.push(None);
-        self.tracker.push_place(side);
+        self.tracker.push_place(side, player);
+        if let Some(issued) = &mut self.issued {
+            issued.push(profile.clone());
+        }
     }
 
     /// [Gap 8] The map's spawn protection (its respawn points' time).
