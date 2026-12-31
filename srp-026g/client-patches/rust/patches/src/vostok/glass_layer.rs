@@ -8,6 +8,8 @@ use core::cell::UnsafeCell;
 use core::ffi::c_void;
 use core::ptr::{NonNull, null, null_mut, write};
 
+use ao_grid::movers::PERSON_BONES;
+
 use super::back_buffer::Desc;
 use super::console::Fault;
 use super::occlusion::{BoundKey, Drawn};
@@ -15,7 +17,7 @@ use super::render_size::{ColourTarget, DepthTarget, Scratch, Size};
 use super::render_stage::RenderSceneId;
 use super::world::{floats, read, write_floats};
 use super::{Context, Lock, Reg, Thread, ThreadBound};
-use crate::glass_layer::look::{self, Answer, Asked, COVERS, Camera, Few, LASTS, Mark, STEPS, Seen, Sheet, Volume};
+use crate::glass_layer::look::{self, Answer, Asked, COVERS, Camera, Few, LASTS, Mark, SHEETS, STEPS, Seen, Sheet, Volume};
 use crate::glass_layer::moving::{Box6, ModelId, Moving};
 use crate::glass_layer::{Ball, Blend, Decal, Lamp, Part, Rect, Region, Rule};
 use crate::raw;
@@ -101,10 +103,6 @@ const R16G16B16A16_FLOAT: u32 = 10;
 /// DXGI_FORMAT_R32G32B32A32_FLOAT.
 const R32G32B32A32_FLOAT: u32 = 2;
 
-/// The one-layer surfaces of a frame's opaque G-buffer pass. The most any map has
-/// is 198 (Vector Laboratory).
-const SHEETS: usize = 1024;
-
 /// Whether `render_models` is drawing the frame's G-buffer. The temporal
 /// resolve draws the same surfaces a second time in the middle of the frame,
 /// for their depth (patch 451), and the layer's run draws the sheets itself.
@@ -174,15 +172,20 @@ static ENDED: Lock<u32> = Lock::new(0);
 
 /// A model of the scene the view drew of late, and its world box: another hides nothing.
 fn drawn_model(thread: &Thread, model: raw::ModelInstance) -> Option<(ModelId, Box6)> {
-    /// A skinned model's limbs reach past its authored box: an arm, a leg of one that lies.
+    /// A skinned model's parts reach past its authored box: a person's arm, or a leg of one that
+    /// lies; of anything else less.
     const LIMBS: f32 = 1.0;
-    // SAFETY: a model of the scene, held by the engine's function whose site this is, on the render thread.
-    let (seen, first_person, rigid, bounds) = unsafe {
-        (read(model.seen()), read(model.foreground()) != 0, read(model.vtable()) == raw::image::STATIC_INSTANCE_VTABLE, floats::<6>(model.tree_object().aabb()))
+    const SWING: f32 = 0.2;
+    // SAFETY: a model of the scene, held by the engine's function whose site this is, on the render thread;
+    // one with the skeleton instance's vtable is one, and has the model it is an instance of.
+    let (seen, first_person, bounds, by) = unsafe {
+        let bones = (read(model.vtable()) == raw::image::SKELETON_INSTANCE_VTABLE)
+            .then(|| model.skeleton().original().and_then(|original| original.inverse_binds_end()?.index_from(original.inverse_binds()?)).unwrap_or(0));
+        let by = bones.map_or(0.0, |bones| if bones >= PERSON_BONES { LIMBS } else { SWING });
+        (read(model.seen()), read(model.foreground()) != 0, floats::<6>(model.tree_object().aabb()), by)
     };
     // A frame marks what it draws with the count of frames ended before it, and one.
     let ago = ENDED.with(thread, |ended| ended.wrapping_add(1).wrapping_sub(seen));
-    let by = if rigid { 0.0 } else { LIMBS };
     (!first_person && ago <= 3).then(|| (ModelId(model.address()), core::array::from_fn(|k| if k < 3 { bounds[k] - by } else { bounds[k] + by })))
 }
 
@@ -259,18 +262,13 @@ pub fn close_list(thread: &Thread) {
             })
         });
         drawn.look = shows.is_some_and(|shows| shows.look);
-        let seen = shows.and_then(|shows| shows.seen);
+        drawn.seen = shows.and_then(|shows| shows.seen);
         drawn.lit = 0;
-        if let Some(seen) = &seen {
-            for place in 0..drawn.count {
-                if seen.sight.shows(&drawn.sheets[place]) {
-                    drawn.sheets.swap(place, drawn.lit);
-                    drawn.surfaces.swap(place, drawn.lit);
-                    drawn.lit += 1;
-                }
-            }
+        for place in (0..drawn.count).filter(|&place| shows.is_some_and(|shows| shows.lit.has(place))) {
+            drawn.sheets.swap(place, drawn.lit);
+            drawn.surfaces.swap(place, drawn.lit);
+            drawn.lit += 1;
         }
-        drawn.seen = seen.filter(|_| drawn.lit > 0);
     });
 }
 
@@ -373,12 +371,23 @@ pub fn light(ctx: &Context<'_>) -> Lamp {
 
 /// Whether any of what is drawn on `volume` can be on the frame's glass.
 fn meets(thread: &Thread, volume: &Volume) -> bool {
-    DRAWN.with(thread, |drawn| drawn.seen.as_ref().is_some_and(|seen| seen.sight.meets(volume, &drawn.sheets[..drawn.lit])))
+    DRAWN.with(thread, |drawn| drawn.seen.as_ref().is_some_and(|seen| seen.meets(volume)))
 }
 
 /// Whether anything the lamp draws can be on the glass being lit.
 pub fn lights(thread: &Thread, lamp: &Lamp) -> bool {
     lamp.reach().is_none_or(|reach| meets(thread, &Volume::Ball(reach)))
+}
+
+/// At `glass_layer.lamp_face`: whether the face of a point lamp that is next can light the glass.
+pub fn face_lights(ctx: &Context<'_>) -> bool {
+    use raw::site::glass_layer_lamp_face as site;
+    // SAFETY: render_shadowed_light's arguments on EBP, its second the light, and its count of faces on ESP.
+    let (lamp, face) = unsafe {
+        let light = site::args(ctx).and_then(|args| args.light()).expect("render_shadowed_light's light");
+        (floats(light.position()), read(site::frame(ctx).expect("its frame").face()) as usize)
+    };
+    DRAWN.with(ctx.thread(), |drawn| drawn.seen.as_ref().is_some_and(|seen| seen.faces(&lamp, face)))
 }
 
 /// A single reference a D3D11 creation method or getter returned.

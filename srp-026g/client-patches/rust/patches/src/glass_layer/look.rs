@@ -64,16 +64,70 @@ pub struct Sheet {
     pub key: BoundKey,
 }
 
-impl Sheet {
-    /// Whether a ball reaches its box.
+/// The most sheets of a frame. The most any map has is 198 (Vector Laboratory).
+pub const SHEETS: usize = 1024;
+
+/// Which of a frame's sheets can show, by their places in its list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lit([u32; SHEETS / 32]);
+
+impl Lit {
+    pub const NONE: Lit = Lit([0; SHEETS / 32]);
+
+    pub fn has(&self, place: usize) -> bool {
+        self.0.get(place / 32).is_some_and(|places| places & 1 << (place % 32) != 0)
+    }
+
+    fn add(&mut self, place: usize) {
+        if let Some(places) = self.0.get_mut(place / 32) {
+            *places |= 1 << (place % 32);
+        }
+    }
+}
+
+/// A box of the world that glass is in: min x, y, z, max x, y, z.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Glass(Box6);
+
+impl Glass {
+    /// Whether a ball reaches it.
     fn reached_by(&self, ball: &Ball) -> bool {
-        let b = &self.bounds;
+        let Glass(b) = self;
         let out = [0, 1, 2].map(|k| (b[k] - ball.centre[k]).max(ball.centre[k] - b[3 + k]).max(0.0));
         dot(out, out) <= ball.radius * ball.radius
     }
 
-    fn overlaps(&self, low: [f32; 3], high: [f32; 3]) -> bool {
-        (0..3).all(|k| self.bounds[k] <= high[k] && self.bounds[3 + k] >= low[k])
+    fn common(&self, other: &Box6) -> Option<Glass> {
+        let both = core::array::from_fn(|k| if k < 3 { self.0[k].max(other[k]) } else { self.0[k].min(other[k]) });
+        // A sheet that lies along an axis has a box without a depth.
+        (0..3).all(|k| both[k] <= both[3 + k]).then_some(Glass(both))
+    }
+
+    /// Whether any of it can be in the pyramid a point lamp's shadow face lights: a quarter turn
+    /// wide about an axis (+x, -x, +y, -y, +z, -z by `face`) from the lamp on.
+    fn faces(&self, lamp: &[f32; 3], face: usize) -> bool {
+        let along = face / 2;
+        let from = |k: usize| [self.0[k] - lamp[k], self.0[3 + k] - lamp[k]];
+        let farthest = if face % 2 == 0 { from(along)[1] } else { -from(along)[0] };
+        let beside = |k: usize| {
+            let [low, high] = from(k);
+            low.max(-high).max(0.0)
+        };
+        // 2 % and a hand's width over the pyramid's sides, for the filter of its map.
+        farthest * 1.02 + 0.1 >= beside((along + 1) % 3).max(beside((along + 2) % 3))
+    }
+}
+
+impl Joined for Glass {
+    fn with(self, Glass(b): Glass) -> Glass {
+        let Glass(a) = self;
+        Glass(core::array::from_fn(|k| if k < 3 { a[k].min(b[k]) } else { a[k].max(b[k]) }))
+    }
+
+    /// Of its surface: a flat box has one.
+    fn area(&self) -> f32 {
+        let [x, y, z] = [0, 1, 2].map(|k| self.0[3 + k] - self.0[k]);
+        x * y + y * z + z * x
     }
 }
 
@@ -290,6 +344,24 @@ impl Bounds {
         [(self.left * 0.5 + 0.5) * width, (0.5 - self.top * 0.5) * height, (self.right * 0.5 + 0.5) * width, (0.5 - self.bottom * 0.5) * height]
     }
 
+    /// A box of the world around what it shows.
+    fn around(&self, now: &Camera) -> Glass {
+        // The room is a few pixels wider, and its depths by as much.
+        const WIDER: f32 = 8.0 * SLACK;
+        let Camera { eye, axes: [right, up, ahead], lens } = now;
+        let mut around = Glass([f32::MAX, f32::MAX, f32::MAX, f32::MIN, f32::MIN, f32::MIN]);
+        for depth in [self.nearest * (1.0 - WIDER), self.farthest * (1.0 + WIDER)] {
+            for (x, y) in [(self.left - WIDER, self.bottom - WIDER), (self.right + WIDER, self.bottom - WIDER), (self.left - WIDER, self.top + WIDER), (self.right + WIDER, self.top + WIDER)] {
+                let at: [f32; 3] = core::array::from_fn(|k| eye[k] + (ahead[k] + right[k] * x / lens[0] + up[k] * y / lens[1]) * depth);
+                if at.iter().any(|at| !at.is_finite()) {
+                    return Glass([f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY, f32::INFINITY]);
+                }
+                around = around.with(Glass([at[0], at[1], at[2], at[0], at[1], at[2]]));
+            }
+        }
+        around
+    }
+
     /// Its pixels in a scene of `size`, with the margin.
     fn region(self, size: [u32; 2]) -> Region {
         Region::around(self.sides(size), size)
@@ -332,6 +404,30 @@ pub struct Seen {
     pub region: Region,
     /// The rooms it is in.
     pub sight: Sight,
+    /// The boxes of the world it is in.
+    glass: Few<Glass, BOXES>,
+}
+
+/// The most boxes the frame's glass is known by.
+const BOXES: usize = 16;
+
+impl Seen {
+    /// Whether any of a volume can be on the glass. A volume of numbers that are none can.
+    pub fn meets(&self, volume: &Volume) -> bool {
+        let reached = match volume {
+            Volume::Ball(ball) => !(ball.radius >= 0.0) || self.glass.iter().any(|glass| glass.reached_by(ball)),
+            Volume::Box { .. } => {
+                let around = volume.bounds();
+                around.iter().any(|at| at.is_nan()) || self.glass.iter().any(|glass| glass.common(&around).is_some())
+            }
+        };
+        reached && self.sight.holds(volume)
+    }
+
+    /// Whether a shadow face of the point lamp at `lamp` can light any of the glass.
+    pub fn faces(&self, lamp: &[f32; 3], face: usize) -> bool {
+        self.glass.iter().any(|glass| glass.faces(lamp, face))
+    }
 }
 
 /// Where a frame's scene can show see-through glass, and whether to look again.
@@ -339,6 +435,8 @@ pub struct Seen {
 pub struct Shows {
     /// None where it can show none.
     pub seen: Option<Seen>,
+    /// The sheets that can show there.
+    pub lit: Lit,
     /// A new answer could tell more than the one in use: another look is due.
     pub look: bool,
 }
@@ -346,7 +444,7 @@ pub struct Shows {
 /// `answer`: the last look's, and how many frames ago it was asked.
 pub fn shown(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], sheets: &[Sheet], answer: Option<&(Answer, u32)>, moving: &Moving) -> Shows {
     if sheets.is_empty() {
-        return Shows { seen: None, look: false };
+        return Shows { seen: None, lit: Lit::NONE, look: false };
     }
     let own = |sheet: &Sheet| Bounds::of_box(view_projection, &sheet.bounds);
     let mut parts = Few::<Bounds>::NONE;
@@ -397,11 +495,15 @@ pub fn shown(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], sheets: 
     } else {
         sheets.iter().filter_map(own).for_each(|part| parts.add(part));
     }
-    let seen = parts.iter().reduce(Bounds::with).map(|all| Seen {
-        region: all.region(size),
-        sight: Sight(parts.0.map(|part| part.map(|part| part.room(view_projection)))),
-    });
-    Shows { seen, look }
+    let sight = Sight(parts.0.map(|part| part.map(|part| part.room(view_projection))));
+    let boxes = parts.0.map(|part| part.map(|part| part.around(now)));
+    let (mut lit, mut glass) = (Lit::NONE, Few::NONE);
+    for (place, sheet) in sheets.iter().enumerate().filter(|(_, sheet)| sight.shows(sheet)) {
+        lit.add(place);
+        boxes.iter().flatten().filter_map(|part| part.common(&sheet.bounds)).for_each(|part| glass.add(part));
+    }
+    let shown = parts.iter().reduce(Bounds::with).filter(|_| lit != Lit::NONE);
+    Shows { seen: shown.map(|all| Seen { region: all.region(size), sight, glass }), lit, look }
 }
 
 /// The places on a look's screen of what moves, each eight numbers for glass_composite.ps MARKS: its sides in the
@@ -490,6 +592,13 @@ impl Volume {
         }
     }
 
+    /// The box of the world around it.
+    fn bounds(&self) -> Box6 {
+        let centre = self.centre();
+        let half = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|axis| self.reach(axis));
+        core::array::from_fn(|k| if k < 3 { centre[k] - half[k] } else { centre[k - 3] + half[k - 3] })
+    }
+
     fn centre(&self) -> [f32; 3] {
         match self {
             Volume::Ball(ball) => ball.centre,
@@ -535,20 +644,6 @@ impl Sight {
         let centre = volume.centre();
         let outside = |[x, y, z, w]: &[f32; 4]| dot([*x, *y, *z], centre) + w + volume.reach([*x, *y, *z]) < 0.0;
         self.0.iter().flatten().any(|room| !by(room).iter().any(outside))
-    }
-
-    /// Whether any of a volume can be on the glass. A volume of numbers that
-    /// are none can.
-    pub fn meets(&self, volume: &Volume, sheets: &[Sheet]) -> bool {
-        let centre = volume.centre();
-        self.holds(volume) && match volume {
-            Volume::Ball(ball) => !(ball.radius >= 0.0) || sheets.iter().any(|sheet| sheet.reached_by(ball)),
-            Volume::Box { .. } => {
-                let half = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|axis| volume.reach(axis));
-                let [low, high] = [-1.0, 1.0].map(|sign| core::array::from_fn(|k| centre[k] + sign * half[k]));
-                centre.iter().chain(&half).any(|at| at.is_nan()) || sheets.iter().any(|sheet| sheet.overlaps(low, high))
-            }
-        }
     }
 }
 
@@ -761,20 +856,46 @@ mod tests {
         let now = camera([0.0; 3], 0.0);
         let vp = view_projection(&now);
         let sheets = [sheet([0.0, 0.0, 10.0], 1.0, 1)];
-        let sight = shown(&now, &vp, SIZE, &sheets, None, &Moving::NONE).seen.expect("ahead").sight;
+        let shows = shown(&now, &vp, SIZE, &sheets, None, &Moving::NONE);
+        let seen = shows.seen.expect("ahead");
+        assert!(shows.lit.has(0) && !shows.lit.has(1));
         let ball = |centre, radius| Volume::Ball(Ball { centre, radius });
-        assert!(sight.meets(&ball([5.0, 0.0, 10.0], 4.5), &sheets));
-        assert!(!sight.meets(&ball([5.0, 0.0, 10.0], 3.5), &sheets));
+        assert!(seen.meets(&ball([5.0, 0.0, 10.0], 4.5)));
+        assert!(!seen.meets(&ball([5.0, 0.0, 10.0], 3.5)));
         // Before the glass on the screen, but not at it; past it; and behind the eye.
-        assert!(!sight.meets(&ball([0.0, 0.0, 3.0], 1.0), &sheets));
+        assert!(!seen.meets(&ball([0.0, 0.0, 3.0], 1.0)));
+        let sight = seen.sight;
         assert!(!sight.holds(&ball([0.0, 0.0, 20.0], 5.0)) && sight.from_the_eye().holds(&ball([0.0, 0.0, 20.0], 5.0)));
-        assert!(!sight.meets(&ball([0.0, 0.0, -20.0], 5.0), &sheets));
+        assert!(!seen.meets(&ball([0.0, 0.0, -20.0], 5.0)));
         assert!(sight.shows(&sheet([0.0, 0.0, 9.5], 1.0, 3)) && !sight.shows(&sheet([0.0, 0.0, 5.0], 1.0, 3)));
         assert!(sight.from_the_eye().shows(&sheet([0.0, 0.0, 5.0], 1.0, 3)));
-        assert!(sight.meets(&ball([0.0, 0.0, 10.0], f32::NAN), &sheets));
+        assert!(seen.meets(&ball([0.0, 0.0, 10.0], f32::NAN)));
         let boxed = |x: f32| Volume::of_bounds(&[x, -50.0, -50.0, x + 1.0, 50.0, 50.0]);
         assert!(sight.shows(&sheets[0]) && !sight.shows(&sheet([9.0, 0.0, 10.0], 1.0, 2)));
-        assert!(sight.meets(&boxed(0.5), &sheets));
-        assert!(!sight.meets(&boxed(4.0), &sheets));
+        assert!(seen.meets(&boxed(0.5)));
+        assert!(!seen.meets(&boxed(4.0)));
+    }
+
+    #[test]
+    fn a_lamp_lights_the_glass_by_the_faces_that_look_at_it() {
+        let glass = Glass([4.0, -1.0, -1.0, 5.0, 1.0, 1.0]);
+        let faces = |lamp: [f32; 3]| (0..6).filter(|&face| glass.faces(&lamp, face)).collect::<Vec<_>>();
+        // From beside it one; from where two of them meet both; from within all.
+        assert_eq!(faces([0.0; 3]), [0]);
+        assert_eq!(faces([9.0, 0.0, 0.0]), [1]);
+        assert_eq!(faces([0.0, 4.5, 0.0]), [0, 3]);
+        assert_eq!(faces([4.5, 0.0, 0.0]), [0, 1, 2, 3, 4, 5]);
+        assert_eq!(faces([4.5, 0.0, 9.0]), [5]);
+    }
+
+    #[test]
+    fn a_mark_far_away_is_a_small_box_of_the_world() {
+        let now = camera([1.0, 2.0, 3.0], 0.0);
+        let sheets = [sheet([1.0, 2.0, 200.0], 100.0, 1)];
+        let mut marked = Few::NONE;
+        marked.add(Mark { rect: Rect { left: 960, top: 540, right: 968, bottom: 548 }, nearest: 150.0, farthest: 151.0 });
+        let seen = shows(&now, &sheets, Some(&answer(now, &sheets, [marked; STEPS.len()])), &Moving::NONE).seen.expect("the mark");
+        let ball = |centre, radius| Volume::Ball(Ball { centre, radius });
+        assert!(seen.meets(&ball([1.5, 1.5, 153.5], 1.0)) && !seen.meets(&ball([1.5, 1.5, 140.0], 8.0)) && !seen.meets(&ball([10.0, 2.0, 153.0], 5.0)));
     }
 }

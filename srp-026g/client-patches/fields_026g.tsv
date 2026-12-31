@@ -5217,3 +5217,5 @@ vostok::render::render_particle_emitter_instance	bounds	0x9C	f32	its world box, 
 vostok::render::light	attenuation_power	0x25C	f32	the power its light falls off by to its range (renderer-026g.md 4.2): 0.001 to it is left of its light from the range on
 vostok::render::model_instance	tree_object	0x118	obj<vostok::collision::tree_object>	its place in the scene's model tree, with its world box (scene::remove_model 0x15006F erases it, 0x14FEF3 moves it when the game moves the model)
 vostok::render::skeleton_instance	model	0x0	obj<vostok::render::model_instance>	the same instance as the model of the scene it is
+vostok::render::shadowed_light_args	light	0xC	ptr<vostok::render::light>	render_shadowed_light's light by EBP (0x19383D reads its face bytes +360h)
+vostok::render::shadowed_light_frame	face	0x3C	u32	render_shadowed_light's face of the turn of its loop by ESP, 0 to 5 (0x193820, 0x194971)

@@ -27,7 +27,7 @@ use crate::vostok::console::Fault;
 use crate::vostok::glass_layer::{self as stage, Replaced};
 use crate::vostok::glass_layer_gate_Run as RUN;
 use crate::vostok::{
-    Context, Flow, GateState, GlassLayerOnGodRaysExit, GlassLayerOnLightExit, GlassLayerOnNormalCopyExit, GlassLayerOnRainAdvanceExit,
+    Context, Flow, GateState, GlassLayerOnGodRaysExit, GlassLayerOnLampFaceExit, GlassLayerOnLightExit, GlassLayerOnNormalCopyExit, GlassLayerOnRainAdvanceExit,
     GlassLayerOnRainMapExit, GlassLayerOnResolveExit, NoExit, Thread,
 };
 
@@ -584,6 +584,15 @@ pub fn on_light(ctx: &mut Context<'_>) -> Flow<GlassLayerOnLightExit> {
     let thread = ctx.thread();
     match RUN.read(thread) {
         Run::Light(_) if !stage::lights(thread, &stage::light(ctx)) => Flow::Exit(GlassLayerOnLightExit::Skipped),
+        _ => Flow::Continue,
+    }
+}
+
+/// A point lamp's shadow face that looks past all of the glass lights none of it: the run
+/// draws neither its map nor its light.
+pub fn on_lamp_face(ctx: &mut Context<'_>) -> Flow<GlassLayerOnLampFaceExit> {
+    match RUN.read(ctx.thread()) {
+        Run::Light(_) if !stage::face_lights(ctx) => Flow::Exit(GlassLayerOnLampFaceExit::Skipped),
         _ => Flow::Continue,
     }
 }
