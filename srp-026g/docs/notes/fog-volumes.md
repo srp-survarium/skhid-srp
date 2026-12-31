@@ -82,19 +82,25 @@ table's one volume grows by them. Extinction 1.2 a metre, whole up to y 3.7 (the
 `shade` is set for each weather, to the colour the cards had there: their light came from another probe than
 the one the fog stands in (above).
 
-What of a vending machine's fine structure comes through, of what does without fog, by its distance from the
-eye (four moments, the mean; standing eye at y 3.9, crouching at 3.3), at the owner's settings:
+How much of a vending machine's fine structure comes through, against no fog at all, by where it stands (a
+standing eye at y 3.9, a crouching one at 3.3; the mean of four moments):
 
 | | 3 m | 5 m | 8 m | 12 m | 20 m |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | standing, cards | 6.5 % | 1.4 % | 1.1 % | 0.2 % | 1.1 % |
-| standing, volume | 1.7 % | 0.2 % | 0.4 % | 0.2 % | 1.4 % |
-| crouching, cards | 11.5 % | 4.7 % | 0 | 0.1 % | 0 |
-| crouching, volume | 7.3 % | 0.1 % | 0.8 % | 0.1 % | 0 |
+| standing, volume | 0.8 % | 0.2 % | 0.7 % | 0 | 1.1 % |
+| crouching, cards | 11 % | 4.7 % | 0 | 0.1 % | 0 |
+| crouching, volume | 1.8 % | 0.1 % | 0.2 % | 0 | 0 |
 
-GPU, 2560x1440, RTX 3060 Ti: the volume MARCH ms, the cards 4.4 to 12.2 ms in the same views.
+From the walkway and from a hopper's roof the volume lets through as much as the cards or less. At the lowest
+settings it is the same: no setting reaches these passes.
+
+GPU at 2560x1440 on an RTX 3060 Ti: 0.47 to 0.58 ms in six views of the fog, 0.28 ms looking away from it from
+its edge; the cards took 4.4 to 12.2 ms.
 
 ## Known
 
 - Local lamps do not light the fog.
 - All volumes of a frame have the light of the first one's probe.
+- A narrow shaft of sun through thick shade shows the steps of the walk as faint bands.
+- A cable or a wire half hidden by bright fog can show as dots: the half size misses parts of it.
