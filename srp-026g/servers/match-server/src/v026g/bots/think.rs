@@ -308,10 +308,10 @@ fn look_at(due: &Due, looks: &Looks<'_>, state: &SideState, (enemy, percept, far
     let Due { now, view, me, tactics, tuning } = *due;
     let shots = view.sounds.iter().filter(|sound| sound.from == enemy.place && sound.kind == view::SoundKind::Shot);
     let fired = shots.max_by_key(|sound| sound.time).map(|sound| (sound.time, sound.at));
-    let lately = |time: u32| view.clock.saturating_sub(time) <= noticing::SHOT_MS;
+    let lately = |time: u32| view.clock.saturating_sub(time) <= view::SHOT_MS;
     let shot = fired.is_some_and(|(time, _)| lately(time));
     let plainly = (enemy.feet - me.feet).length() <= noticing::NEAR_M
-        || looks.reflex.hit_by(enemy.place, now, noticing::SHOT_MS)
+        || looks.reflex.hit_by(enemy.place, now, view::SHOT_MS)
         || shot && sense::aims_at(enemy, me.chest(), noticing::AIMED_DEG);
     let expected = state.knowledge.shown_at(enemy.place, percept.at);
     // The kill feed tells a death with the next world, up to about a second after it; unalarmed guards do not break

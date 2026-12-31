@@ -12,6 +12,7 @@ mod guides;
 mod live_vision_tests;
 mod map_load;
 mod men_ahead;
+mod night;
 mod noticed;
 mod order_back;
 mod readings;

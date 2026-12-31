@@ -12,7 +12,7 @@ mod order_back;
 mod shouts;
 
 pub(crate) use bullets::passes_close;
-pub(crate) use giving_ground::{Haven, Withdrawal, spot};
+pub(crate) use giving_ground::{Haven, spot};
 pub(crate) use home::Stays;
 pub(crate) use order_back::{Radio, Terms};
 use home::{AtHome, Walker};
@@ -33,13 +33,13 @@ use mission::words::{Alarm, Alert, Bark};
 use super::super::alert::{Around, Ease, Gestures, Hazard, Posing, Turns, Heeding, Warned};
 use super::super::alert::{
     Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, KeptGroup, Kind, LastKnown, LookPhase, Man,
-    Mark, News, Noise, Numbers, Order, Quarry, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where,
+    Mark, News, Noise, Numbers, Order, Quarry, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where, Withdrawal,
 };
 use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
 use super::super::rng::Rng;
 use super::super::know::{Percept, Source, Word, is_at};
-use super::super::plays;
+use super::super::pitch::LOOK_OVER_M;
 use super::super::plays::duty::{Duty, InAFight};
 use super::super::plays::sentry::SitsOn;
 use super::super::plays::look_into::{THERE_M, there_m};
@@ -579,13 +579,13 @@ impl BotState {
     /// Where he looks while he stands: at what he glances at, or else where the story has turned him, or else at who talks to him, and with nobody to
     /// talk to, at a stranger whom he sees.
     ///
-    /// Given as a play's look takes it ([`plays::Look::At`]): the view goes [`plays::LOOK_OVER_M`] above it.
+    /// Given as a play's look takes it ([`super::super::plays::Look::At`]): the view goes [`LOOK_OVER_M`] above it.
     pub(crate) fn looks_at(&self, view: &MatchView) -> Option<Vec3> {
         let talker = || self.talks_with.or(self.stranger).and_then(|place| view.place(place)).map(PlaceView::eye);
         // A look back at the last of the players comes after everything else that has him turned.
         let notices = self.heeding.look().filter(|_| !self.heeding.looks_back() && !self.in_scene);
         // what he is turned to, and who talks to him, are what the view goes to itself
-        let turned = || self.turns.look().or_else(talker).map(|seen| seen - Vec3::new(0.0, plays::LOOK_OVER_M, 0.0));
+        let turned = || self.turns.look().or_else(talker).map(|seen| seen - Vec3::new(0.0, LOOK_OVER_M, 0.0));
         notices.or_else(turned).or_else(|| self.heeding.look().filter(|_| !self.in_scene))
     }
 

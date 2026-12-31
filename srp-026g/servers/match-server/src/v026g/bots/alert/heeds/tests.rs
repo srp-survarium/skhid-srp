@@ -14,7 +14,7 @@ fn man(place: Place, x: f32) -> PlaceView {
 
 /// What a glance at the player who stands at `x` is given as: the view goes `LOOK_OVER_M` above it, to his eyes.
 fn at_the_eyes_of(x: f32) -> Option<Vec3> {
-    Some(man(1, x).eye() - Vec3::new(0.0, crate::v026g::bots::plays::LOOK_OVER_M, 0.0))
+    Some(man(1, x).eye() - Vec3::new(0.0, crate::v026g::bots::pitch::LOOK_OVER_M, 0.0))
 }
 
 /// Where the man of place 0 looks, with the player of place 1 at `player_x`, at this moment.

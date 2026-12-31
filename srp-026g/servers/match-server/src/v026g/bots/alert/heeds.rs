@@ -17,7 +17,7 @@ use super::Time;
 /// How long a glance lasts.
 const GLANCE: Duration = Duration::from_millis(1500);
 /// A shot or a blast further off than this turns no head, metres (a choice).
-use super::super::plays::LOOK_OVER_M;
+use super::super::pitch::LOOK_OVER_M;
 
 const NOISE_WITHIN_M: f32 = 40.0;
 /// One who has been close is looked at anew only after he has been this much further off, metres (a choice).

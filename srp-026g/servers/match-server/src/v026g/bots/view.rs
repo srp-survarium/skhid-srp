@@ -76,7 +76,7 @@ pub(crate) use moment::{Blast,
 use moment::is_silenced;
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
 pub(crate) use rounds::{NextRound, PlayNow, RestartShown, RestartStep, RoundClock, RoundShown};
-pub(crate) use sounds::{Blasts, Heard, QuietShot, Recent, Sounds};
+pub(crate) use sounds::{Blasts, Heard, QuietShot, Recent, SHOT_MS, Sounds};
 pub(crate) use things::{SparedThing, ThingStrike};
 
 /// A newly darkened lamp or opened closed-by-default mission door (`S-28`).
