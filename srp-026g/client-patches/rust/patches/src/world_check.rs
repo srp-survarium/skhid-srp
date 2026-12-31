@@ -79,6 +79,22 @@ impl Match {
     }
 }
 
+/// A world of this game's match read with the check's context, by who reads a part of it into the match's state
+/// (`vostok::match_host`, at `world_load.read`): the world `state` (its time, then its body) as the format frames it, and
+/// the context of [`Match::context`], the one place a context is made. A part whose reader needs more of the match than
+/// the check does (the profiles and kits for the players' parts, the map's objects for theirs) adds it there, for both.
+/// `None` is handed for a world that does not frame, or a match whose rules are not known.
+pub fn read_with<R>(thread: &Thread, game: Option<Match>, state: &[u8], f: impl FnOnce(Option<(&world::Frame<'_>, &world::Context<'_>)>) -> R) -> R {
+    let hunt = crate::artefact_hunt::params(thread);
+    let catch = crate::catch_battery::limits(thread);
+    let desk = crate::range_desk::context(thread);
+    let read = state.split_first_chunk::<4>().zip(game).and_then(|((time, body), game)| {
+        let context = game.context(u32::from_le_bytes(*time), hunt.as_ref(), catch, desk);
+        world::front_frame(body, context.places).ok().map(|frame| (frame, context))
+    });
+    f(read.as_ref().map(|(frame, context)| (frame, context)))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure { NoTime, NoMatch, Invalid(Refusal), NoRegistry }
 

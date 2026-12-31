@@ -13,11 +13,49 @@ use super::saving::Saving;
 use super::ticks::{self, TickList};
 use super::world::read;
 use super::world_step::MatchWorld;
-use super::{bullet_manager, match_statistics};
+use super::{bullet_manager, match_host, match_setup, match_statistics, world_context};
 use crate::raw::{self, site};
 
 /// What a world was at a time.
 pub struct State(pub(super) raw::HistoryItem);
+
+/// A match is made (`match_core.made`): the state of it that is Rust's begins, empty.
+pub fn match_made(ctx: &Context<'_>) {
+    match_host::begin(ctx.thread());
+}
+
+/// The match is ready (`match_core.insert`): what is fixed at its start is read into its setup.
+pub fn match_ready(ctx: &Context<'_>) {
+    // SAFETY: at the project step's entry [esp+4] is the live match, made ready.
+    unsafe {
+        let pvp = site::match_core_insert::frame(ctx).and_then(|frame| frame.pvp_match());
+        match_setup::at_start(pvp.expect("state: the match that is ready").core(), ctx.thread());
+    }
+}
+
+/// The game's world has unloaded its match (`match_core.unloaded`): nothing of its state is kept.
+pub fn match_unloaded(ctx: &Context<'_>) {
+    match_host::end(ctx.thread());
+}
+
+/// The game reads a world of another game (`world_load.read`): the parts of it that are Rust's are read from its bytes
+/// now, with the context the world's check reads it with, and wait for the load of the state the game reads it into.
+pub fn world_read(ctx: &Context<'_>) {
+    let thread = ctx.thread();
+    // SAFETY: at deserialize's start the live core and the reader at the world are on the stack; the reader's bytes, from
+    // its cursor to its end, outlive the call.
+    unsafe {
+        let told = site::world_load_read::arguments(ctx).expect("state: the arguments of a world's read");
+        let (core, reader) = (told.core().expect("state: a world"), told.reader().expect("state: a world's reader"));
+        let (begin, at, size) = (reader.begin() as usize, reader.cursor() as usize, read(reader.size()) as usize);
+        let state = core::slice::from_raw_parts(reader.cursor().cast_const(), (begin + size).saturating_sub(at));
+        let game = world_context::from_core(core, crate::freeze_tag::active(thread), crate::free_for_all::ladder(thread).is_some());
+        crate::world_check::read_with(thread, game, state, |read| {
+            let (frame, context) = read.expect("state: a world of another game that its match cannot frame");
+            match_host::with(thread, |host| host.receive(frame, context));
+        });
+    }
+}
 
 pub fn saved<'t>(ctx: &'t Context<'_>) -> (MatchWorld<'t>, State) {
     use site::world_state_save as at;
@@ -50,11 +88,13 @@ impl MatchWorld<'_> {
         }
     }
 
-    pub fn save_bullets(&self, State(state): &State, save: impl FnOnce(&bullet_manager::Bullets<'_>, bullet_manager::Writer)) {
-        // SAFETY: as `now`.
+    /// The bullets are Rust's (`match_host::OURS`): no walk and no bytes of theirs, a copy that is kept with the state. What
+    /// our patches keep with the bullets is written into the state behind it, by `save`.
+    pub fn save_bullets(&self, State(state): &State, save: impl FnOnce(&bullet_manager::Bullets<'_>, &bullet_manager::Keeping)) {
+        // SAFETY: as `now`; the state is the one this save writes.
         unsafe {
             let bullets = bullet_manager::Bullets::of(self.core.bullets().expect("state: a world's bullets"), self.thread);
-            save(&bullets, bullet_manager::Writer(state.bullets().writer()));
+            save(&bullets, &bullet_manager::Keeping::of(*state, self.now()));
         }
     }
 
@@ -231,14 +271,15 @@ impl<'t> Loading<'t> {
         }
     }
 
+    /// The bullets are Rust's: copied back from what was kept with the state, which for a world of another game is what
+    /// `world_read` read of its bytes. The reader is of the state's bullets' bytes, where our patches keep theirs.
     pub fn bullets(&self, load: impl FnOnce(bullet_manager::Bullets<'t>, bullet_manager::SavedBullets<'t>)) {
         // SAFETY: `of`'s contract; the reader outlives the call.
         unsafe {
             let mut reader = reader_of(self.state.bullets());
             let manager = self.world.core.bullets().expect("state: a world's bullets");
             let bullets = bullet_manager::Bullets::of(manager, self.world.thread);
-            let record = bullets.record(reader.handle());
-            load(bullets, record);
+            load(bullets, bullet_manager::SavedBullets::of(self.state, reader.handle(), self.world.thread));
         }
     }
 

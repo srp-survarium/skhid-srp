@@ -1,0 +1,37 @@
+[package]
+name = "match-state"
+version.workspace = true
+edition.workspace = true
+description = "The state of a 0.26g match as Rust-owned columns: a kept world is a copy, and a world's bytes are made of it and read into it (no_std, no alloc)"
+
+[lints]
+workspace = true
+
+[dependencies]
+# The match's clock and its points in space, as the rules count with them (`game-core`).
+engine-math = { path = "../engine-math" }
+# The rules of a match: what they name (a team, an affect, a leap, a gun's make) has its one
+# definition there, and the state and the setup hold it as it is.
+game-core = { path = "../game-core" }
+# The world format's one definition: a world is read through its views and written by the
+# writers beside them.
+srp-validate = { workspace = true }
+world-frame = { workspace = true }
+# Client patch 85's pickup record, which a player's state holds: its one definition.
+weapon-pickup = { path = "../weapon-pickup" }
+# Client patch 78's carry (and its ground copy of an artefact: where and when it was let go) and
+# patch 206's second sights: a player's state holds each as its own crate's type, written by that
+# crate's writer.
+artefact-carry = { path = "../artefact-carry" }
+second-sight = { path = "../second-sight" }
+# The rules that are kept by crates of their own: a world's rules hold their state as it is.
+artefact-hunt-rule = { workspace = true }
+catch-battery-rule = { workspace = true }
+range-desk = { path = "../range-desk" }
+# Exe patch 59's Sponge: its machine's states, which a Sponge's row holds as they are.
+sponge = { path = "../sponge" }
+
+[dev-dependencies]
+# The corpus test reads recordings and builds each match's context as the server does.
+match-server = { workspace = true }
+survarium = { workspace = true }

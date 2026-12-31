@@ -186,6 +186,319 @@ impl GunState {
     }
 }
 
+// What a state has after its items, written: the same bytes, in the same order, as
+// [`AfterItems::read`] takes.
+
+/// Why what comes after the items was not written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AfterItemsFault {
+    NoRoom(crate::writer::NoRoom),
+    /// More of `what` than its count can say or its reader takes: `count`.
+    TooMany { what: &'static str, count: usize },
+    /// A turn record its reader would not take back (a sample outside its window, a feet
+    /// start older than its age can say).
+    Turn,
+}
+
+impl From<crate::writer::NoRoom> for AfterItemsFault {
+    fn from(short: crate::writer::NoRoom) -> Self {
+        AfterItemsFault::NoRoom(short)
+    }
+}
+
+impl AffectKind {
+    /// Its byte in a world: [`AffectKind::of`]'s.
+    pub const fn byte(self) -> u8 {
+        match self {
+            AffectKind::Death => 0,
+            AffectKind::Bleeding => 1,
+            AffectKind::Concussion => 2,
+            AffectKind::HandDamage => 3,
+            AffectKind::LegDamage => 4,
+            AffectKind::CriticalPoisoning => 5,
+            AffectKind::Poisoning => 6,
+            AffectKind::RadiationSickness => 7,
+            AffectKind::Blindness => 8,
+        }
+    }
+}
+
+/// `m_jump_type`'s byte: [`JumpType::of`]'s.
+pub const fn after_items_jump_byte(jump: JumpType) -> u8 {
+    match jump {
+        JumpType::NoJump => 0,
+        JumpType::OnSite => 1,
+        JumpType::SprintFwd => 2,
+        JumpType::SprintFwdRight => 3,
+        JumpType::SprintFwdLeft => 4,
+        JumpType::FromSiteFwd => 5,
+        JumpType::FromSiteFwdRight => 6,
+        JumpType::FromSiteRight => 7,
+        JumpType::FromSiteBackRight => 8,
+        JumpType::FromSiteBack => 9,
+        JumpType::FromSiteBackLeft => 10,
+        JumpType::FromSiteLeft => 11,
+        JumpType::FromSiteFwdLeft => 12,
+    }
+}
+
+/// A count before its list, held to `most`.
+fn after_items_count<T>(list: &(impl Iterator<Item = T> + Clone), what: &'static str, most: usize) -> Result<usize, AfterItemsFault> {
+    let count = list.clone().count();
+    if count > most {
+        return Err(AfterItemsFault::TooMany { what, count });
+    }
+    Ok(count)
+}
+
+/// A body part, to write one ([`BodyPart`]): `affects` each its kind and `end_time_ms`, `hits`
+/// each its `hit_id` and `damage`, in the part's order.
+#[derive(Clone, Copy, Debug)]
+pub struct BodyPartFields<Affects, Hits> {
+    pub health: f32,
+    pub last_hit_time_ms: u32,
+    pub affects: Affects,
+    pub hits: Hits,
+    pub movement_speed_modifier: f32,
+}
+
+impl<Affects, Hits> BodyPartFields<Affects, Hits>
+where
+    Affects: Iterator<Item = (AffectKind, u32)> + Clone,
+    Hits: Iterator<Item = (u32, f32)> + Clone,
+{
+    fn write(self, out: &mut crate::writer::Writer<'_>) -> Result<(), AfterItemsFault> {
+        out.f32(self.health)?;
+        out.u32(self.last_hit_time_ms)?;
+        let count = after_items_count(&self.affects, "affects", MAX_AFFECTS)?;
+        out.u8(u8::try_from(count).map_err(|_| AfterItemsFault::TooMany { what: "affects", count })?)?;
+        for (kind, end_time_ms) in self.affects {
+            out.u8(kind.byte())?;
+            out.u32(end_time_ms)?;
+        }
+        let count = after_items_count(&self.hits, "hits", MAX_HITS)?;
+        out.u8(u8::try_from(count).map_err(|_| AfterItemsFault::TooMany { what: "hits", count })?)?;
+        for (hit_id, damage) in self.hits {
+            out.u32(hit_id)?;
+            out.f32(damage)?;
+        }
+        out.f32(self.movement_speed_modifier)?;
+        Ok(())
+    }
+}
+
+/// The usable data, to write it ([`Usable`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UsableFields {
+    pub start_using_time_ms: u32,
+    pub head_offset: [f32; 3],
+    pub use_point: [f32; 3],
+    pub current_progress: f32,
+}
+
+/// The character controller, to write it ([`Controller`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ControllerFields {
+    pub last_pos: [f32; 3],
+    pub jumping: bool,
+    pub input_is_in_crouch: bool,
+    pub logic_is_in_crouch: bool,
+    pub capsule_is_in_crouch: bool,
+    pub can_stand: bool,
+    pub colliding_with_player: bool,
+    pub fall_and_slide_velocity: [f32; 3],
+    pub supporting_surface_normal: [f32; 3],
+    pub blocking_ceiling_normal: [f32; 3],
+    pub blocking_ceiling_slide_velocity: [f32; 3],
+    pub is_sprinting: bool,
+}
+
+impl ControllerFields {
+    fn write(&self, out: &mut crate::writer::Writer<'_>) -> Result<(), crate::writer::NoRoom> {
+        out.f32s(&self.last_pos)?;
+        out.bool(self.jumping)?;
+        out.bool(self.input_is_in_crouch)?;
+        out.bool(self.logic_is_in_crouch)?;
+        out.bool(self.capsule_is_in_crouch)?;
+        out.bool(self.can_stand)?;
+        out.bool(self.colliding_with_player)?;
+        out.f32s(&self.fall_and_slide_velocity)?;
+        out.f32s(&self.supporting_surface_normal)?;
+        out.f32s(&self.blocking_ceiling_normal)?;
+        out.f32s(&self.blocking_ceiling_slide_velocity)?;
+        out.bool(self.is_sprinting)
+    }
+}
+
+/// The turn record, to write it ([`super::turn::TurnRecord`]): its time, its samples (each its
+/// time and its yaw, the oldest first) and the feet's start with its time.
+#[derive(Clone, Copy, Debug)]
+pub struct TurnFields<Samples> {
+    pub time: u32,
+    pub samples: Samples,
+    pub feet: Option<(u32, super::turn::FootStart)>,
+}
+
+/// Everything after the items, to write it: each field as [`AfterItems`]'s accessor of its name
+/// gives it. `body_parts` are the damage model's, in its order; a living player's state has its
+/// `controller`, a dead one's none (the reader is told which by the state's head).
+#[derive(Clone, Copy, Debug)]
+pub struct AfterItemsFields<Parts, RecentHits, Samples> {
+    pub jump_type: JumpType,
+    pub linear_horizontal_speed: f32,
+    pub have_second_chance: bool,
+    pub last_hit_time_ms: u32,
+    pub last_tick_time_ms: Option<u32>,
+    pub invulnerability_time_ms: Option<u32>,
+    pub invulnerability_attenuation: u32,
+    pub body_parts: Parts,
+    pub usable: Option<UsableFields>,
+    pub inserted_time_ms: Option<u32>,
+    pub controller: Option<ControllerFields>,
+    pub spotted_time_left_ms: u32,
+    pub time_left_to_try_spot_ms: u32,
+    pub stagger_speed_modifier: f32,
+    /// Each its `timestamp` and `stopping_speed`.
+    pub recent_hits: RecentHits,
+    pub respawn_disabled: bool,
+    pub turn: Option<TurnFields<Samples>>,
+    pub carry: [u8; CARRY_SNAPSHOT],
+    pub sights: Option<second_sight::Record>,
+    pub shared_spring: Option<SharedSpringMovement>,
+}
+
+impl<Parts, Affects, Hits, RecentHits, Samples> AfterItemsFields<Parts, RecentHits, Samples>
+where
+    Parts: Iterator<Item = BodyPartFields<Affects, Hits>>,
+    Affects: Iterator<Item = (AffectKind, u32)> + Clone,
+    Hits: Iterator<Item = (u32, f32)> + Clone,
+    RecentHits: Iterator<Item = (u32, f32)> + Clone,
+    Samples: Iterator<Item = (u32, f32)> + Clone,
+{
+    pub fn write(self, out: &mut crate::writer::Writer<'_>) -> Result<(), AfterItemsFault> {
+        out.u8(after_items_jump_byte(self.jump_type))?;
+        out.f32(self.linear_horizontal_speed)?;
+        out.bool(self.have_second_chance)?;
+        out.u32(self.last_hit_time_ms)?;
+        out.u32_or_none(self.last_tick_time_ms)?;
+        out.u32_or_none(self.invulnerability_time_ms)?;
+        out.u32(self.invulnerability_attenuation)?;
+        for part in self.body_parts {
+            part.write(out)?;
+        }
+        out.bool(self.usable.is_some())?;
+        if let Some(usable) = self.usable {
+            out.u32(usable.start_using_time_ms)?;
+            out.f32s(&usable.head_offset)?;
+            out.f32s(&usable.use_point)?;
+            out.f32(usable.current_progress)?;
+        }
+        out.u32_or_none(self.inserted_time_ms)?;
+        if let Some(controller) = self.controller {
+            controller.write(out)?;
+        }
+        out.u32(self.spotted_time_left_ms)?;
+        out.u32(self.time_left_to_try_spot_ms)?;
+        out.f32(self.stagger_speed_modifier)?;
+        let count = after_items_count(&self.recent_hits, "recent hits", u32::MAX as usize)?;
+        out.u32(u32::try_from(count).map_err(|_| AfterItemsFault::TooMany { what: "recent hits", count })?)?;
+        for (timestamp_ms, stopping_speed) in self.recent_hits {
+            out.u32(timestamp_ms)?;
+            out.f32(stopping_speed)?;
+        }
+        out.bool(self.respawn_disabled)?;
+        if let Some(turn) = self.turn {
+            let count = turn.samples.clone().count();
+            let mut room = [0; super::turn::TurnRecord::MAX_BYTES];
+            let bytes = super::turn::TurnRecord::encode_with_feet(turn.time, turn.samples, turn.feet, &mut room);
+            // The encoder drops what its reader would not take back: a record that lost a
+            // sample, or all of itself, is not the one asked for.
+            let kept = super::turn::TurnRecord::prefix(bytes).map(|(record, _)| record.samples().count());
+            if kept != Some(count) {
+                return Err(AfterItemsFault::Turn);
+            }
+            out.bytes(bytes)?;
+        }
+        out.bytes(&self.carry)?;
+        if let Some(sights) = self.sights {
+            out.bytes(&sights.encode())?;
+        }
+        if let Some(spring) = self.shared_spring {
+            out.bytes(&spring.encode())?;
+        }
+        Ok(())
+    }
+}
+
+impl SharedSpringMovement {
+    /// The movement sampled, never below zero.
+    pub fn value(self) -> f32 {
+        self.0.get()
+    }
+}
+
+#[cfg(test)]
+mod after_items_write_tests {
+    use super::*;
+    use crate::writer::Writer;
+
+    /// No recorded world has a turn record with the feet's start, a usable in use and a
+    /// dead player's state together: written here and read back.
+    #[test]
+    fn what_is_written_after_the_items_reads_back() {
+        let feet = super::super::turn::FootStart { yaw: [-1.5, 0.25], lift: [0.5, 0.0], offset: [[0.1, -0.2], [0.2, 0.3]] };
+        let samples = [(960u32, 0.5f32), (990, -0.25)];
+        let fields = AfterItemsFields {
+            jump_type: JumpType::FromSiteBack,
+            linear_horizontal_speed: 3.5,
+            have_second_chance: true,
+            last_hit_time_ms: 7,
+            last_tick_time_ms: None,
+            invulnerability_time_ms: Some(900),
+            invulnerability_attenuation: 250,
+            body_parts: [(1.0f32, 3u8), (0.5, 0)].into_iter().map(|(health, hits)| BodyPartFields {
+                health,
+                last_hit_time_ms: 5,
+                affects: [(AffectKind::Bleeding, 1200u32)].into_iter().take(usize::from(hits.min(1))),
+                hits: (0..u32::from(hits)).map(|hit| (hit, 0.125f32)),
+                movement_speed_modifier: -0.1,
+            }),
+            usable: Some(UsableFields { start_using_time_ms: 800, head_offset: [0.0, 1.5, 0.0], use_point: [1.0, 2.0, 3.0], current_progress: 0.75 }),
+            inserted_time_ms: Some(50),
+            controller: None,
+            spotted_time_left_ms: 10,
+            time_left_to_try_spot_ms: 20,
+            stagger_speed_modifier: 0.0,
+            recent_hits: [(995u32, 0.15f32)].into_iter(),
+            respawn_disabled: true,
+            turn: Some(TurnFields { time: 1000, samples: samples.into_iter(), feet: Some((700, feet)) }),
+            carry: artefact_carry::carry::Carry::NEW.snapshot(),
+            sights: Some(second_sight::Record::MAIN),
+            shared_spring: SharedSpringMovement::from_value(0.5),
+        };
+        let mut room = [0u8; 512];
+        let mut out = Writer::new(&mut room);
+        fields.write(&mut out).unwrap();
+        let read = AfterItems::read(Reader::new(out.written(), 0), false, 2).unwrap();
+        assert_eq!(read.jump_type(), JumpType::FromSiteBack);
+        assert_eq!(read.damage_model().invulnerability_time_ms(), Some(900));
+        let parts: std::vec::Vec<_> = read.damage_model().body_parts().collect();
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0].affects().len(), 1);
+        assert_eq!(parts[0].hits().count(), 3);
+        assert_eq!(parts[1].hits().count(), 0);
+        assert_eq!(read.usable().map(|usable| usable.start_using_time_ms()), Some(800));
+        assert!(read.controller().is_none() && read.respawn_disabled());
+        assert_eq!(read.recent_hits().count(), 1);
+        let turn = read.turn().unwrap();
+        assert_eq!(turn.time(), 1000);
+        assert!(turn.samples().eq(samples));
+        assert_eq!(turn.feet(), Some((700, feet)));
+        assert_eq!(read.sights(), Some(second_sight::Record::MAIN));
+        assert_eq!(read.shared_spring().map(SharedSpringMovement::value), Some(0.5));
+    }
+}
+
 /// The inventory's slots.
 pub(super) const SLOTS: u8 = 23;
 /// An ammo list holds at most this many (0x2E41D0).
@@ -1529,4 +1842,67 @@ impl<'a> AfterItems<'a> {
             turn,
         })
     }
+}
+
+// The items' writers: the same bytes, in the same order, as [`ItemState::header`] and
+// [`ItemState::read_body`] take. (A weapon's are `weapon.rs`'s.)
+
+use crate::writer::{NoRoom, Writer};
+
+impl ItemOwner {
+    /// The owner these bytes name; `None` for a place, a kit or a slot the reader refuses.
+    pub const fn new(place: u8, kit: u8, slot: u8) -> Option<ItemOwner> {
+        match (Place::new(place), Kit::new(kit), SlotId::new(slot)) {
+            (Some(place), Some(kit), Some(slot)) => Some(ItemOwner { place, kit, slot }),
+            _ => None,
+        }
+    }
+}
+
+/// An owned item's header (`inventory_item::serialize` 0x2FFDF0): what is left of it, then its
+/// owner's place and kit and its slot.
+pub fn write_item_header(out: &mut Writer<'_>, left: Left, owner: ItemOwner) -> Result<(), NoRoom> {
+    match left {
+        Left::Amount(amount) => out.u16(amount)?,
+        Left::Condition(condition) => out.finite(condition)?,
+    }
+    out.u8(owner.place.get())?;
+    out.u8(owner.kit.get())?;
+    out.u8(owner.slot.get())
+}
+
+/// A medkit's use in progress, to write it ([`MedkitUse`]): one applied influence for each
+/// entry of the item's `data.influences`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MedkitUseFields<'a> {
+    pub activity_time_ms: u32,
+    pub delay_ms: u32,
+    pub applied_influences: &'a [f32],
+}
+
+/// A medkit's state (`medkit::serialize` 0x33DBD0): `m_active`, then its use when active.
+pub fn write_medkit(out: &mut Writer<'_>, active: Option<MedkitUseFields<'_>>) -> Result<(), NoRoom> {
+    out.bool(active.is_some())?;
+    match active {
+        Some(active) => {
+            out.u32(active.activity_time_ms)?;
+            out.u32(active.delay_ms)?;
+            out.f32s(active.applied_influences)
+        }
+        None => Ok(()),
+    }
+}
+
+/// An oxygen tank's state (`oxygen_tank::serialize` 0x33E790, then exe patch 180's two fields).
+pub fn write_oxygen_tank(
+    out: &mut Writer<'_>,
+    active: bool,
+    amount_ms: u32,
+    oxygen_rush: technical_skills::OxygenRush,
+    oxygen_rush_use: technical_skills::TankUse,
+) -> Result<(), NoRoom> {
+    out.bool(active)?;
+    out.u32(amount_ms)?;
+    out.u32(oxygen_rush.raw())?;
+    out.u16(oxygen_rush_use.raw())
 }

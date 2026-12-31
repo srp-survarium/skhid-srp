@@ -3,6 +3,112 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## The match's state: one base for the parts that follow
+
+2026-12-30, `feat/theseus-match-base`, onto `integrate/theseus-match` (#5148). For #5145. It joins the host and the bullets
+(#5153), the tables' operations and the setup (#5152, over #5150) and the outside writers (#5151), and adds what every
+further part needs. PLAN-RUST-ENGINE.md, "The match's state in Rust: how", has the pattern as it is now.
+
+- Joined: `match-state`'s columns carry their live length (#5152) and are written where they lie (#5153), a setup too: no
+  world and no setup is held in the program. A match has room for 192 bullets, the game's pool. One reader of a part of
+  another game's world (`decode_part`), in place of the bullets' own.
+- Written:
+  - The host is the match's: it begins where a match is made and ends where the game's world has unloaded it (sites
+    `match_core.made` 0x2D5603, `match_core.unloaded` 0x1F8B5E; patch 523's hooks), no longer at the bullets' manager.
+  - A world of another game is read where the game reads it (site `world_load.read` 0x2D0B70: a 0xE8's two loads and a
+    replay's key frame), each part that is Rust's from its bytes with the context of patch 87's check
+    (`world_check::read_with`), into the room of the state the game reads the world into. Its load is the copy any load is.
+  - Each part has its accessor of the host: its own rows, and the setup to read.
+  - The setup stands beside the world (`vostok/match_setup.rs` writes it): the world's gravity when the match is ready, and
+    a gun's and a round's rows where one of that name is first met.
+  - A bullet holds the ids of its gun's and its round's rows since its shot and flies by them (the owner's decision that
+    day). A world's bytes name them by place, slot and rank as before; a bullet read of them is bound once, by the gun the
+    slot holds at that load.
+- Compiled and linked: yes (`tools/port compile` without a warning, `tools/port gone` with no change, `tools/port exe`).
+  The arena is 0x556b9c bytes of its limit 0x560000: 37,988 left, 32,768 fewer than #5153 had. Only the readers of the
+  parts that are Rust's are in it; all nine are 60 KB, so the limit has to rise before the players' parts come.
+  749,666 bytes of the game's code are traps. A match's state takes 13.7 MB of the process, asked for once: a world's
+  room is 573,820 bytes, the ring has 21, one more world is for a read of another game's, and the setup is 459,696.
+- Tested: `match-state`'s own tests, with the world corpus and the game data of the release in preparation: 7,066
+  recorded worlds, 5,144 pass the upload check, all 5,144 read and write back as the same bytes and restore as the same
+  world, as on #5152.
+- Proven: nothing of the game. No check of a patch ran, no self-test, no game was started, by the owner's word
+  ("less testing, more coding").
+- Played: no. Released: no.
+
+### Handoff
+
+- The comparison that proves the bullets is still to run: the same replay through this exe and #5148's with the world's
+  hash at every tick. A replay in which nobody's weapon slot changes while a bullet of theirs flies must give the same
+  hashes; one with a pickup in that moment may differ in that bullet (PLAN-RUST-ENGINE.md, Differences).
+- The checks of #5153's handoff still stand: the bullets' and the world's checks name the bullets' native save and load,
+  which are gone, and need a match made (`match_core.made`) before the manager.
+- The game's check context has no profiles, kits or map objects: the players' three parts and the objects cannot be read
+  with it until it has them (`world_check::Match::context`).
+- No hook stands where a late joiner's players are made; the setup's tables of a place need one when the players' lane
+  fills them.
+
+## The match's state: the host and the bullets
+
+2026-12-30, `feat/theseus-match-host`, on `match-state` (#5150) over the match (#5148). For #5145: a load and a save of the
+bullets are copies. PLAN-RUST-ENGINE.md, "The match's state in Rust: how", has the pattern.
+
+- Written: the host of a match's state (`vostok/match_host.rs`: one world, the ring, a room for each of the game's kept
+  states); `match-state`'s parts kept and restored alone (`World::keep_part`, `Ring::keep_part` and `restore_part`), the
+  bullets' bound from the exe (192), a bullet's drag and its place as rows that are no bytes of a world; the bullets on the
+  columns (`vostok/bullet_manager.rs`, `vostok/bullet_flight.rs`, patches 495 and 496), with a shell for each bullet in the
+  air; the writer of a state's bullets as bytes handed the kept rows (`world_bytes.bullets`).
+- Compiled and linked: yes (`tools/port compile` without a warning, `tools/port gone`, `tools/port exe`). The arena is
+  0x54eb9c bytes of its limit 0x560000, 16,400 more than #5148's; 749,505 bytes of the game's code are traps, the bullets'
+  pool and their own save and load among them now. A match's state takes 10.4 MB of the process, asked for once: a world's
+  room is 494,936 bytes, the ring has 21, and the bullets' shells and the room for their bytes are 52 KB.
+- Proven: nothing. No check ran, no game was started.
+- Played: no. Released: no.
+
+### What a load, a save and a rollback do for the bullets
+
+| | before (#5148) | now |
+|---|---|---|
+| a save (each step's end) | 4 words and 20 values a bullet through the game's writers, each a call that also grows a buffer; the gun's slot and the round's rank read from the gun | one copy of the live rows: 2 + 12 + 96 bytes a bullet |
+| a load (every frame, every rollback) | every bullet ended (its tracer taken away, its room given back to the pool), then for each bullet of the state a room taken from the pool, 20 values read, the shooter, gun, round and materials looked up, its place computed, its tracer made again | the copy back; one pass that computes each bullet's place from its row; the shells matched by id, and the game called only for a bullet that came or went |
+| a tick played again | as any tick, on the objects | as any tick, on the rows: each bullet's shooter, gun and round looked up once, its shell written before each call out |
+| a hash, an upload (once a tick) | the state's bytes copied | the kept rows written as bytes (69 a bullet), then copied |
+
+### Not sure, to be looked at in the comparison
+
+See the PR's list. The comparison: the same replay through this exe and #5148's with the world's hash logged at every
+tick (`sync_log`), then every kept state's bytes compared where a hash differs.
+
+### Handoff
+
+- The bullets' three checks (`check_bullet_flight_026g.py`, `check_bullet_manager_026g.py`, `check_blast_026g.py`) and
+  `check_world_026g.py`, `check_world_roundtrip_026g.py` call or name the bullets' native save and load (0x321B90, 0x321C50),
+  which are gone on this exe: they need the host begun (the manager's constructor) and a state kept by `world_state.save`.
+- The lamps and the fire are still bytes in a kept state; their rows exist in `match-state`.
+
+## The match's state: what the game's own classes wrote of it (#5145)
+
+2026-12-30, on #5148 (`integrate/theseus-match`). The owner's word that day: the match's state becomes Rust's own, apart
+from the native C++. Code of the client module outside the match's region wrote match state by itself, mostly a core
+function compiled into the middle of the client class's own. Each was read in the exe; PLAN-RUST-ENGINE.md has a line for
+each in its part's "how".
+
+- Written: ten hooks that stand in place of such a span, each a call of the Rust that owns the thing (patches 498, 502, 507,
+  515, 516, 519): a grenade's fuse stopped and spent (`game_core::grenade::Fuse`), a battery out of its container and into
+  its list, the client time rule's clock, an artefact's world (four kinds), and what a player who came with no gun holds.
+  What stayed native in those functions is what they show and sound.
+- Already Rust on #5148: the client player's death, and the client classes of what a gun does (reload, fire, hide, strike).
+- Left native, with why: a bullet's tracer number, who shows a player's effects, the constructors of the effects and of a
+  zone, the Onyx's destructor.
+- Compiled and linked: yes (`tools/port compile`, `tools/port gone`, `tools/port exe`). `cargo check` of `game-core`: no
+  warning.
+- Proven: nothing. No check, self-test or game was run, by the owner's word ("less testing, more coding"). The spans were
+  compared with the Rust by reading.
+- Played: no. Released: no.
+
+Open: `check_grenades`, `check_battery`, `check_batteries`, `check_match_rules`, `check_artefact_base`,
+`check_player_life` and `gone-code` on an exe of this branch.
+
 ## The match in #5148
 
 2026-12-30. Parts 2a to 2q of PLAN-RUST-ENGINE.md (the match's rules in Rust: patches 479 to 492, 495, 496, 498 and 501 to

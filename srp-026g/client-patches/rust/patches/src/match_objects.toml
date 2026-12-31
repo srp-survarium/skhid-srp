@@ -6,6 +6,7 @@ patch = 311
 [[hook]]
 site = "match_core.insert"
 handler = "on_insert"
+order = 0
 
 [[hook]]
 site = "match_core.unload"

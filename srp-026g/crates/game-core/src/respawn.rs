@@ -44,7 +44,7 @@ pub struct Body {
 }
 
 /// A place to come back at.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point {
     pub at: Vec3,
     /// How far the team's own have to be,

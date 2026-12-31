@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# worlds.sh check|drift: tools/check's world-check and world-drift, over the world corpus,
+# worlds.sh check|drift|state: tools/check's world-check, world-drift and match-state-worlds, over the world corpus,
 # private/world-corpus of the main checkout ($SKHID_WORLD_CORPUS names another; its layout and
 # refresh: srp-026g/docs/notes/packet-validation.md, "The world corpus"):
 #   check  the server game data of this tree (release/build's of the next
@@ -12,6 +12,9 @@
 #          ones and every kept local dump (dumps/), in $WORLD_DRIFT_JOBS parallel chunks (default
 #          the cores less 4); needs the original exe ($SKHID_ORIGINAL_EXE, default
 #          private/function-map/inputs/026g/survarium.exe of the main checkout)
+#   state  match-state's corpus test (srp-026g/crates/match-state/tests/corpus.rs) with this tree's
+#          server game data: every upload the check passes is read into a World and written back
+#          as the same bytes, kept and restored as the same world; the refused ones are counted
 # Run by tools/check: $CHECK_WORK is its folder.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -114,6 +117,17 @@ drift() {
         die "the drift check failed (each chunk's run: $work/run.*)"
 }
 
+state() {
+    local data
+    data=$(tree_data)
+    say "match-state: every recorded world of $corpus read, written back, kept and restored ..."
+    (cd "$ROOT/srp-026g" && SKHID_WORLD_CORPUS=$corpus SKHID_GAME_DATA=$data \
+        nix develop -c cargo test -p match-state --test corpus -- --nocapture) >"$work/match-state.log" 2>&1 ||
+        { tail -n 60 "$work/match-state.log"; die "match-state's corpus test failed ($work/match-state.log)"; }
+    grep -E '^[0-9]+ recordings|^  (refused|round-tripped|bytes)' "$work/match-state.log" ||
+        die "match-state's corpus test read no world ($work/match-state.log)"
+}
+
 # In the dev shell with Unicorn: each chunk under check_world_check_026g.py --drift, in parallel;
 # every chunk's cases passed, and the two builds agree on every world.
 chunks() { # <exe> <chunk>...
@@ -155,6 +169,7 @@ chunks() { # <exe> <chunk>...
 case ${1:-} in
 check) check ;;
 drift) drift ;;
+state) state ;;
 chunks) shift; chunks "$@" ;;
-*) die "usage: worlds.sh check|drift" ;;
+*) die "usage: worlds.sh check|drift|state" ;;
 esac

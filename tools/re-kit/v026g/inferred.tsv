@@ -48,6 +48,7 @@ va	status	ref_021d	name
 0x0001d5f0	inferred-medium	0x00018460	vostok::console_impl::on_text_commit
 0x0001d7a0	inferred-medium	0x0001859f	vostok::console_impl::on_text_changed
 0x0001d9e0	inferred-medium	0x00018775	vostok::console_impl::fill_tips_view
+0x0001dbb0	inferred-high		stlp_std::vector<void *,vostok::vectora_allocator<void *> >::_M_insert_overflow
 0x0001de40	inferred-medium	0x00018af3	vostok::strings::duplicate<vostok::memory::base_allocator>
 0x0001de90	inferred-medium	0x00018b98	stlp_std::priv::_STLP_alloc_proxy<void const * *,void const *,vostok::vectora_allocator<void const *> >::allocate
 0x0001e1c0	inferred-medium	0x00018b4f	stlp_std::priv::_STLP_alloc_proxy<void * *,void *,vostok::vectora_allocator<void *> >::allocate
@@ -1306,6 +1307,7 @@ va	status	ref_021d	name
 0x002443d0	inferred-medium	0x0018511b	survarium::weapon::play_weapon_fire_pfx
 0x00246380	inferred-medium	0x00184924	survarium::game_options::input_handler
 0x00246b80	inferred-medium	0x0018679f	survarium::victory_item::taken_from_container
+0x00246c50	inferred-high		survarium::victory_item::show_in_container [descriptive]
 0x00246d80	inferred-medium	0x00186978	vostok::buffer_vector<vostok::math::float4x4>::resize
 0x0024a3e0	inferred-high	0x00208510	survarium::weapon_core_show_state_base::on_animation_end_impl
 0x0024a3f0	inferred-medium	0x001f215d	survarium::weapon_core_shotgun_reload_start_substate::is_ready_for_transition
@@ -1508,6 +1510,8 @@ va	status	ref_021d	name
 0x0025a730	inferred-medium	0x00192a9e	survarium::particle_game_effect_emitter_cook::on_particle_system_loaded
 0x0025b170	inferred-medium	0x00192ece	survarium::hud_game_effect_emitter_cook::delete_resource
 0x0025b1c0	inferred-medium	0x00192ef5	survarium::sound_game_effect_emitter_cook::on_sound_emitters_loaded
+0x0025b6b0	inferred-high		survarium::game_world::add_tracer
+0x0025b790	inferred-high		survarium::game_world::remove_tracer
 0x0025cd00	inferred-medium		survarium::game_world::on_keyboard_action
 0x0025cf60	inferred-medium		survarium::game_world::on_mouse_key_action
 0x0025d0e0	inferred-medium		survarium::game_world::on_mouse_move
@@ -1518,6 +1522,7 @@ va	status	ref_021d	name
 0x0025e800	inferred-medium	0x00194fc4	survarium::artefact_cook::query_for_derived_resources
 0x0025ea90	inferred-medium	0x001951d3	survarium::artefact<survarium::artefact_spring_core>::~artefact<survarium::artefact_spring_core>
 0x0025fa60	inferred-medium	0x00195e83	survarium::artefact<survarium::artefact_rattle_core>::~artefact<survarium::artefact_rattle_core>
+0x00260810	inferred-high		survarium::artefact_onyx_core::~artefact_onyx_core
 0x00260fd0	inferred-medium	0x00196915	survarium::options_item_base::revert
 0x00261510	inferred-medium	0x00196c14	survarium::options_item_float::fill_data
 0x00261690	inferred-medium	0x00196cca	survarium::options_item_float::fill_value
@@ -1698,6 +1703,7 @@ va	status	ref_021d	name
 0x00295410	inferred-medium	0x001aa324	survarium::object_track::evaluate
 0x00295d60	inferred-medium	0x001aa957	boost::detail::function::functor_manager<enum vostok::animation::callback_return_type_enum (__cdecl*)(vostok::animation::animation_callback_params &)>::manager
 0x00295db0	inferred-medium	0x001aa90e	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::player_equipment_sound_effect,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::player_equipment_sound_effect *>,boost::arg<1> > > >::manager
+0x00295f00	inferred-high		survarium::victory_items_container_core::~victory_items_container_core
 0x00296650	inferred-medium	0x001aaf52	boost::detail::function::functor_manager<boost::_bi::bind_t<void,boost::_mfi::mf1<void,survarium::breath_holding_sound_effect,bool>,boost::_bi::list2<boost::_bi::value<survarium::breath_holding_sound_effect *>,boost::arg<1> > > >::manager
 0x002966a0	inferred-medium	0x001aaf9b	boost::detail::function::functor_manager<boost::_bi::bind_t<void,boost::_mfi::mf0<void,survarium::breath_holding_sound_effect>,boost::_bi::list1<boost::_bi::value<survarium::breath_holding_sound_effect *> > > >::manager
 0x002966f0	inferred-medium	0x001aafe4	vostok::animation::mixing::binary_tree_animation_node::binary_tree_animation_node
@@ -1708,6 +1714,7 @@ va	status	ref_021d	name
 0x00297810	inferred-high	0x001b145e	survarium::weapon_preview_state_cook::create_resource
 0x00297b40	inferred-high		survarium::weapon_sound_effect::weapon_sound_effect
 0x00297e20	inferred-medium		survarium::weapon_sound_effect::play_sound_callback
+0x00299480	inferred-high		survarium::damage_zone::tick [descriptive]
 0x00299560	inferred-medium	0x001b2b76	survarium::effect_zone::~effect_zone
 0x002995c0	inferred-medium	0x001b2bc0	survarium::effect_zone::load
 0x00299810	inferred-medium	0x001b2d01	survarium::empty_hands::get_transform
@@ -1726,7 +1733,9 @@ va	status	ref_021d	name
 0x002a9900	inferred-medium		survarium::hud_game_effect_presenter::serialize
 0x002aa270	inferred-medium		survarium::sound_game_effect_presenter::serialize
 0x002aa8f0	inferred-medium		vostok::network_core::buffer_writer::w<class boost::random::linear_congruential_engine<unsigned int,48271,0,2147483647>>
+0x002ae020	inferred-high		survarium::post_process_game_effect::post_process_game_effect
 0x002ae150	inferred-medium	0x001b4201	survarium::hud_game_effect::hud_game_effect
+0x002ae300	inferred-high		survarium::sound_game_effect::sound_game_effect
 0x002ae640	inferred-medium		survarium::scaleform_engine::log::LogMessageVarg
 0x002ae6f0	inferred-medium	0x001b4512	survarium::text_clipboard::OnTextStore
 0x002ae750	inferred-medium	0x001b458e	survarium::flash_factory::flash_factory
@@ -1975,6 +1984,7 @@ va	status	ref_021d	name
 0x00301de0	inferred-medium		vostok::network_core::buffer_writer::w<class vostok::math::float4x4>
 0x003028a0	inferred-medium		vostok::network_core::buffer_writer::w<int>
 0x00303490	inferred-medium	0x001e88a2	boost::detail::function::functor_manager<bool (__cdecl*)(void)>::manager
+0x003035d0	inferred-high		survarium::victory_item_core::tick_delegate [descriptive]
 0x00303750	inferred-medium	0x001ec225	survarium::grenade_core::`scalar deleting destructor'
 0x00303770	inferred-medium	0x001ec241	survarium::grenade_core::~grenade_core
 0x00303890	inferred-medium	0x001ec2a7	survarium::grenade_core::load
@@ -2135,6 +2145,7 @@ va	status	ref_021d	name
 0x003171d0	inferred-medium		survarium::player_respawn_rule_base::select_respawn_points
 0x00317540	inferred-medium	0x001fd304	vostok::buffer_vector<survarium::respawn_point_core *>::push_back
 0x003175c0	inferred-high		stlp_std::random_shuffle<survarium::respawn_point_core**>
+0x00317d30	inferred-high		survarium::player_respawn_rule_base::tick_delegate [descriptive]
 0x00317f10	inferred-medium	0x001f554f	survarium::timelimit_rule_core::tick
 0x003187e0	inferred-medium	0x001f5f48	survarium::server_game_project::`scalar deleting destructor'
 0x00318800	inferred-high	0x001f5f64	survarium::server_game_project::insert
@@ -2174,6 +2185,7 @@ va	status	ref_021d	name
 0x003218e0	inferred-medium		survarium::game_world_core_client::serialize
 0x00321950	inferred-medium	0x001fe250	survarium::bullet_manager::bullet_functor_mt_allocator::bullet_functor_mt_allocator
 0x003219a0	inferred-medium	0x001fe299	survarium::bullet_manager::bullet_manager
+0x00321a80	inferred-high		survarium::bullet_manager::~bullet_manager [descriptive]
 0x00321af0	inferred-medium	0x001fe3c7	survarium::bullet_manager::free_bullet
 0x00321d10	inferred-high	0x001fe601	survarium::bullet_manager::tick
 0x00322100	inferred-medium	0x001fe889	survarium::bullet_manager::add_decal_impl
@@ -4292,3 +4304,6 @@ va	status	ref_021d	name
 0x000f0220	inferred-medium		vostok::resources::query_result_for_cook::pin_raw_managed_resource [descriptive]
 0x002fba00	inferred-high		survarium::supporting_leg_selector::dump_state
 0x000f7200	inferred-medium		vostok::resources::resource_base::path [descriptive]
+0x0025b6b0	inferred-high		survarium::game_world::add_tracer [descriptive]
+0x0025b790	inferred-high		survarium::game_world::remove_tracer [descriptive]
+0x00323e50	inferred-medium		vostok::network_core::buffer_writer::append_named_values [descriptive]

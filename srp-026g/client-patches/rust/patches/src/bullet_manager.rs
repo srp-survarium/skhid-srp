@@ -1,14 +1,25 @@
-//! Patch 496: a match's bullets are Rust (docs/PLAN-RUST-ENGINE.md, part 2h): who is made, flies on and is over, and their
-//! record in a world. Our other patches of a shot and of that record are asked here, in the order they were hooked in.
+//! Patch 496: a match's bullets are Rust (docs/PLAN-RUST-ENGINE.md, part 2h, and "The match's state in Rust: how"): who is
+//! made, flies on and is over. They are rows of the match's state: a state of the world keeps a copy of them and a load
+//! copies it back. Our other patches of a shot, and of what is kept with the bullets, are asked here, in the order they were
+//! hooked in.
 
 #![forbid(unsafe_code)]
 
-use engine_math::GameTime;
+use engine_math::{GameTime, Vec3};
+use game_core::bullet::Stretch;
 use game_core::bullets::{self, Air, Goes};
+use match_state::bullets::{Flight, Here};
 
-use crate::vostok::bullet_manager::{self, Bullets, InAir, SavedBullets, Writer};
-use crate::vostok::{Context, flamethrower, projectiles};
+use crate::vostok::bullet_manager::{self, Bullets, Keeping, SavedBullets};
+use crate::vostok::{Context, Flow, NoExit, flamethrower, projectiles};
 use crate::{bullet_flight, lamps, perf_collect, weapon_pickup};
+
+/// A match's bullets are made: their manager's words are the state's, which began where the match was made
+/// (`world_state::on_match_made`).
+pub fn on_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    bullet_manager::made(ctx);
+    Flow::Continue
+}
 
 pub fn on_tick(ctx: &mut Context<'_>) {
     if let Some((mut bullets, now)) = bullet_manager::ticked(ctx) {
@@ -24,79 +35,93 @@ pub fn on_emit(ctx: &mut Context<'_>) {
     let bullet = bullets.shoot(&shot);
     perf_collect::emitted(bullets.thread(), bullet);
     projectiles::emitted(bullets.thread(), bullet);
-    bullets.list_new(bullet);
+    bullets.trace(&shot, bullet);
 }
 
-pub fn on_save(ctx: &mut Context<'_>) {
-    let (bullets, writer) = bullet_manager::saved(ctx);
-    save(&bullets, writer);
-}
-
-/// Their record in a world.
-pub fn save(bullets: &Bullets<'_>, writer: Writer) {
-    bullets.save(writer);
-    if let Some(history) = bullets.history_writer(writer) {
+/// They are kept with a state of the world: a copy of their rows, and behind it what our patches keep with the bullets.
+pub fn save(bullets: &Bullets<'_>, keeping: &Keeping) {
+    bullets.keep(keeping);
+    if let Some(history) = bullets.history_writer(keeping.writer()) {
         lamps::save(history);
     }
-    flamethrower::save(bullets.thread(), writer);
+    flamethrower::save(bullets.thread(), keeping.writer());
 }
 
-pub fn on_load(ctx: &mut Context<'_>) {
-    let (bullets, record) = bullet_manager::loaded(ctx);
-    load(bullets, record);
-}
-
-/// Those in the air are the ones a world has.
+/// Those in the air are the ones a state of the world has.
 pub fn load(mut bullets: Bullets<'_>, record: SavedBullets<'_>) {
-    bullets::forget(&mut bullets);
-    for _ in 0..record.bullets() {
-        if weapon_pickup::loads_bullet(&bullets, &record) {
-            let bullet = bullets.load(&record);
-            bullets.list_new(bullet);
-        }
-    }
+    bullets.become_those_of(&record, place);
     if let Some(history) = bullets.history_reader(&record) {
         lamps::load(history);
     }
     flamethrower::load(&record);
 }
 
+/// Puts every bullet where its stretch has it: where it is and how fast are no bytes of a world, and a load makes them of
+/// what is. One pass over the bullets' two hot columns, which reads nothing else.
+pub fn place(flights: &[Flight], heres: &mut [Here], gravity: Vec3) {
+    for (flight, here) in flights.iter().zip(heres) {
+        let stretch = Stretch { start: flight.start, velocity: flight.velocity, drag: flight.drag };
+        *here = Here {
+            position: stretch.position(gravity, flight.life_time),
+            velocity: stretch.velocity(gravity, flight.life_time),
+        };
+    }
+}
+
+/// The game writes the bullets of a kept state as a world's bytes.
+pub fn on_written(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    bullet_manager::written(ctx);
+    Flow::Continue
+}
+
+/// The match's end: every bullet lets go of what it has of the game. The match's state ends where the game's world has
+/// unloaded the match (`world_state::on_match_unloaded`).
 pub fn on_forget(ctx: &mut Context<'_>) {
-    bullets::forget(&mut bullet_manager::forgotten(ctx));
+    let mut bullets = bullet_manager::forgotten(ctx);
+    bullets::forget(&mut bullets);
+}
+
+/// A gun of the game is destroyed: no bullet's shell is handed it any more.
+pub fn on_gun_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    bullet_manager::gun_destroyed(ctx);
+    Flow::Continue
 }
 
 impl Air for Bullets<'_> {
-    type Bullet = InAir;
-
     fn count(&self) -> usize {
         self.count()
     }
 
-    fn bullet(&self, place: usize) -> InAir {
-        self.bullet(place)
-    }
-
-    fn set_bullet(&mut self, place: usize, bullet: InAir) {
-        self.set_bullet(place, bullet);
-    }
-
-    fn keep_first(&mut self, count: usize) {
-        self.keep_first(count);
-    }
-
-    fn fly(&mut self, bullet: InAir, now: GameTime) {
-        bullet_flight::fly(&self.flying(bullet), now);
+    fn fly(&mut self, place: usize, now: GameTime) {
+        match self.flying(place) {
+            Some(flying) => {
+                bullet_flight::fly(&flying, now);
+                self.landed(place, &flying);
+            }
+            None => {
+                let (shooter, slot) = self.lose(place);
+                weapon_pickup::lost_gun(shooter, slot);
+            }
+        }
     }
 
     fn show(&mut self) {
         self.show();
     }
 
-    fn is_over(&self, bullet: InAir) -> bool {
-        self.is_over(bullet)
+    fn is_over(&self, place: usize) -> bool {
+        self.is_over(place)
     }
 
-    fn end(&mut self, bullet: InAir, goes: Goes) {
-        self.end(bullet, goes);
+    fn end(&mut self, place: usize, goes: Goes) {
+        self.end(place, goes);
+    }
+
+    fn move_to(&mut self, to: usize, from: usize) {
+        self.move_to(to, from);
+    }
+
+    fn keep_first(&mut self, count: usize) {
+        self.keep_first(count);
     }
 }

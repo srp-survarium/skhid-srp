@@ -46,6 +46,11 @@ pub struct TurnRecord<'a> {
 }
 
 impl<'a> TurnRecord<'a> {
+    /// The time its samples' and its feet's ages count back from.
+    pub fn time(self) -> u32 {
+        self.time
+    }
+
     pub fn samples(self) -> impl Iterator<Item = (u32, f32)> + 'a {
         self.samples
             .as_chunks::<SAMPLE_BYTES>()

@@ -929,6 +929,12 @@ pub fn picked_up(ctx: &mut Context<'_>) {
     unsafe { Battery::of(site::battery_picked_up::battery(ctx), ctx.thread()).picked_up() }
 }
 
+/// It is out of its container, where its own class brings its model into the hands.
+pub fn taken_out(ctx: &mut Context<'_>) {
+    // SAFETY: in taken_from_container ESI is a battery that somebody takes.
+    unsafe { Battery::of(site::battery_taken_out::battery(ctx), ctx.thread()).raw.set_container(None) }
+}
+
 /// It lies where its carrier let it go,
 pub fn drop(ctx: &mut Context<'_>) {
     // SAFETY: at drop's start ECX is a battery in no world.

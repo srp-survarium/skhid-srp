@@ -3408,6 +3408,7 @@ vostok::animation::skeleton_bone	parts	0x10	u32	the parts of the body it is in, 
 vostok::animation::skeleton_bone	track	0x14	u32	which of a clip's 48h-byte tracks is its own (0x3B2113)
 survarium::mt_draw_frame	own	-0x1	u8	not 0: the player of this game itself (0x2474E0..0x2474EC), 0 too for a body with the default view's clips (+F4E3h)
 survarium::player	pending_item	0x12C	ptr<survarium::item>	the active object to switch to (m_next; tick_active_object 0x2D7655 switches when it differs from +128h, so it is the held one itself while nothing is changed; deserialize 0x2DB7BA)
+survarium::player	own_hands	0xF47C	ptr<survarium::item>	the game's own class's: what one who came with no gun holds (player::initialize 0x1F25AD); a counted resource the constructor takes from its cook (0x1F1BDE), none in a match
 vostok::memory::managed_node	waits	0x10	ptr<vostok::memory::managed_node_waiter>	who waits until nobody pins it any more; whoever takes the last pin away tells them and writes 0 (0x3C1042)
 vostok::memory::managed_node	pins	0x2C	u32	how many keep it where it is (lock xadd at 0x3DDA2C, 0x3C103E)
 vostok::memory::managed_node_waiter	freed	0x28	u32	one more for each memory it waited for that nobody pins any more (lock xadd at 0x3C1059)
@@ -4929,6 +4930,9 @@ survarium::battery_state	awaited	0xCC	u8	m_index_of_animation_to_wait: which of 
 survarium::victory_items_container_core	first	0x148	ptr<survarium::inventory_slot>	m_victory_items, the batteries in it, in the order they came: a vector of their pointers (0x31CDB0)
 survarium::victory_items_container_core	end	0x14C	ptr<survarium::inventory_slot>	its end
 survarium::victory_items_container_core	rule	0x160	ptr<survarium::gather_victory_items_rule_core>	whose it is (0x31CB10, 0x31CE90)
+survarium::victory_items_container_core	list	0x148	obj<survarium::victory_items_list>	the same list as what makes room in it takes it (0x295F6E)
+survarium::victory_items_container_core	room_end	0x154	ptr<survarium::inventory_slot>	the end of the list's room: the list is full where its end is there (put_item 0x31CDB6, 0x295F8F)
+survarium::victory_items_list	container	-0x148	obj<survarium::victory_items_container_core>	a container's list of its batteries (a vector of pointers: begin, end, its allocator, the end of its room): the container 148h before it
 survarium::usable_object	battery	-0x14	obj<survarium::victory_item_core>	the battery it is: only of a battery's (0x30081C)
 survarium::usable_object	container	0x0	obj<survarium::victory_items_container_core>	itself as a team's container: only a container's
 survarium::spottable	battery	-0x54	obj<survarium::victory_item_core>	the battery it is: only of a battery's (0x301C79)
@@ -5081,3 +5085,11 @@ survarium::world_run_arguments	until	0xC	u32	the time it goes on to, ms (0x2D229
 survarium::world_save_arguments	core	0x4	ptr<survarium::core_world>	by ESP at game_world_core::serialize 0x2D2570: the world
 survarium::world_save_arguments	state	0x8	ptr<survarium::history_item>	the state it writes (0x2D2578)
 survarium::world_load_frame	context	0xC	u32	deserialize entry third stack argument: a word it hands on to each thing's (0x2D2A6F, 0x2D2AFE)
+survarium::bullet	size	0x8C	size	a bullet: the pool's rooms are that far apart (emit_bullet's imul eax,eax,8Ch at 0x322842, single_size_buffer_allocator<140>), its last field the tracer's number at +8Ah
+survarium::bullet_manager	room	0xA0	u32	how many bullets it has room for: 0C0h, 192 (the constructor 0x321A45), by which its pool, its list and its queue are sized (construct_bullets_memory_allocator 0x322772, 0x3227D1)
+survarium::bullets_item	bytes	0x2404	ptr<u8>	a kept state's record of its bullets (bullet_manager_history_item, the state's +0B4690h): 2400h bytes of its own, then at +2400h the buffer {allocator, bytes, capacity, count} that its writer copies from (serialize 0x323FC5)
+survarium::bullets_item	count	0x240C	u32	how many bytes it has (serialize 0x323F91 writes them as a u16, then copies as many, 0x323FBC)
+survarium::bullets_item	size	0x2428	size	to the statistics' record at the state's +0B6AB8h (0x324D30): after the buffer, at +2410h, its writer, whose list of named values (+8) serialize hands on (0x323FEF) and which is empty in a record of zeros
+survarium::world_read_arguments	core	0x4	ptr<survarium::core_world>	by ESP at game_world_core::deserialize 0x2D0B70: the world (mov edi,[ebp+8] at 0x2D0B7F)
+survarium::world_read_arguments	reader	0x8	ptr<vostok::buffer_reader>	the reader at the world: its time, a u32, then its body (mov eax,[ebp+0Ch] at 0x2D0B93, handed to game_state_history_item::deserialize 0x324D80)
+survarium::ammo_data	damage	0x8	f32	k_damage: its share of its gun's damage (weapon::damage 0x2E1D3B), and all of a blow's before its user's kit (0x2E1CFA)

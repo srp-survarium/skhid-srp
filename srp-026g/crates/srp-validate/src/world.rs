@@ -10,6 +10,10 @@ pub use bullets::{
     Bullet, BulletFault, Bullets, BurningPlayerWire, CharredGroundWire, FirePoolWire, FlameHistory,
     Lamps, WeaponSlot, bullets,
 };
+pub use bullets::{
+    BulletFields, BurningPlayerFields, CharredGroundFields, FirePoolFields,
+    write_header as write_bullets_header,
+};
 pub use effects::{
     ActivationStatus, Effect, EffectFault, Effects, PlaybackType, SerializationMode, effects,
 };
@@ -23,6 +27,10 @@ pub use objects::{
 };
 pub use objects::{
     Anomaly, Artefact, ArtefactItem, Artefacts, Group, Held, Map, Objects, State, Uses, objects,
+};
+pub use objects::{
+    AnomalyHeadFields, ArtefactFields, BoobyTrapFields, ContainerFields, GrenadeFields, MotionFields,
+    PlacedTrapFields, write_anomaly_tail, write_switched_group,
 };
 mod inventory;
 pub use inventory::{
@@ -38,6 +46,11 @@ pub use player_tail::{
     HitEmitter, MAX_HIT_EFFECTS, MAX_PLAYER_EFFECTS,
     InventoryHeader, PlayerState, Stamina, own_gun_id, player_head, player_tail, player_tail_kept,
 };
+pub use effects::EffectFields;
+pub use player_tail::{
+    BatteryMotionFields, BatteryStateFields, CarriedBatteryFields, HeadFields, StaminaFields,
+    write_active_objects, write_inventory_slots, write_inventory_weight, write_no_carried_battery,
+};
 mod weapon;
 pub use weapon::{
     AmmoSwitch, AnimationWait, Breath, BreathState, Fire, HIT_BODY_PARTS, HitBodyPart, InHand, Jump,
@@ -51,13 +64,14 @@ mod deaths;
 mod departed;
 mod weapons;
 use crate::{KITS, Part, Place, Places, Reason, Refusal, mode};
-pub use frame::{Block, Clips, Frame, PLAYER_STATE_CAP, Section, frame, sent_frame};
+pub use frame::{Block, Clips, Frame, PLAYER_STATE_CAP, Section, frame, front_frame, sent_frame};
 pub use rules::{
     Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, ModeRule, Phase,
     CatchTheBattery, PlaceList, Range, Research, ResearchUnit, Respawn, Rules, SpawnHistory, SpawnPoint, Tdm, Timed,
     Timelimit,
     rules,
 };
+pub use rules::{ArmsRace, FreeBatteryFields, ResearchUnitFields, write_artefact_hunt, write_team_respawn};
 pub use statistics::{
     BatteryStatus, ByPlace, Counted, EVENTS, Events, LastTaker, OwnerTeam, PlayerStatistics, Statistics, Tail,
     Winner, statistics,
@@ -65,21 +79,24 @@ pub use statistics::{
 pub use deaths::{Death, DeathCounts, Deaths, PlaceDeaths};
 pub use departed::{BadNote, Departed, Kept, Notes, Stored};
 pub use weapons::{Decimetres, DictId, Killing, PlaceWeapons, TICK_MS, Totals, WEAPONS, WeaponCounts, Weapons};
+/// The statistics' writers: a place's, a battery's and the tail's fields, and a weapon's counts.
+pub use statistics::{BatteryFields, MAX_BATTERIES as MAX_BATTERY_RECORDS, PlayerFields, TailFields};
+pub use weapons::WeaponFields as WeaponCountFields;
 /// The weapons block alone: what a game writes ([`weapons::encode`]) and
 /// loads after the statistics' tail.
 pub mod weapon_block {
-    pub use super::weapons::{Fault, MAX_BLOCK, VERSION, encode};
+    pub use super::weapons::{Fault, MAX_BLOCK, VERSION, encode, write_head};
 }
 /// The deaths block alone: what a game counts in ([`deaths::Table`]) and
 /// writes ([`deaths::encode`]) after the weapons block.
 pub mod death_block {
-    pub use super::deaths::{MAX_BLOCK, Record, Table, VERSION, encode};
+    pub use super::deaths::{MAX_BLOCK, Record, Table, VERSION, encode, write_head};
 }
 /// The block of the places that are out alone: what a game keeps its notes
 /// in ([`departed::Table`]) and writes ([`departed::encode`]) after the
 /// deaths block.
 pub mod departed_block {
-    pub use super::departed::{MAX_BLOCK, MAX_ITEMS, Table, VERSION, encode};
+    pub use super::departed::{MAX_BLOCK, MAX_ITEMS, Table, VERSION, encode, write_head};
 }
 
 /// Native weapon and ammo slot ordering.
@@ -530,3 +547,16 @@ pub fn validate_kept<'a>(
     physics(&frame.physics())?;
     effects(&frame.effects())
 }
+
+/// What a state has after its items, to write it ([`AfterItems`]'s writer).
+pub use inventory::{
+    AfterItemsFault, AfterItemsFields, BodyPartFields, ControllerFields, TurnFields, UsableFields, after_items_jump_byte,
+};
+/// The writers of a player's items, their guns and the portable object, beside their readers
+/// (`inventory.rs`, `weapon.rs`).
+pub use inventory::{MedkitUseFields, write_item_header, write_medkit, write_oxygen_tank};
+pub use weapon::{BreathFields, FireAnimation, InHandFields, ShotFields, TransitionFields, WeaponFields};
+/// What those writers take of the patches' own records: a shot's place in its run (exe patch
+/// 274) and an oxygen tank's Oxygen Rush (exe patch 180).
+pub use recoil::Streak as ShotStreak;
+pub use technical_skills::{OxygenRush, TankUse};

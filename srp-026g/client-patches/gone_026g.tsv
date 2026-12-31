@@ -80,8 +80,12 @@ from	to	functions	what
 0xc2b20	0xc37e0	4	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay
 0xc39b0	0xc7520	25	btConvexTriangleCallback::processTriangle; btPerturbedContactResult::addContactPoint
 0xc7540	0xddd60	114	btConvexConvexAlgorithm::processCollision; btMinkowskiPenetrationDepthSolver::calcPenDepth; btVoronoiSimplexSolver::removeVertex; 33 more named
+0x1f25a4	0x1f25ef	0	-
 0x1f28e0	0x1f2982	0	-
 0x1f3c70	0x1f3d7f	0	-
+0x246ba0	0x246baa	0	-
+0x2484c0	0x2484dc	0	-
+0x248758	0x24875f	0	-
 0x2507d0	0x250920	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::serialize
 0x250b50	0x250d00	2	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize
 0x250f30	0x251130	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize
@@ -98,8 +102,13 @@ from	to	functions	what
 0x253eb0	0x2540c0	4	survarium::weapon_sound_events_handler_state<survarium::weapon_core_throw_grenade_throw_substate>::serialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_throw_grenade_throw_substate>::deserialize
 0x2542f0	0x254530	4	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::serialize; 1 more named
 0x2547f0	0x254a70	4	survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_show_state>::subscribe_sound_events_channel; survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_reload_state>::subscribe_sound_events_channel; survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_shotgun_reload_start_substate>::subscribe_sound_events_channel
+0x25eb64	0x25eb6a	0	-
+0x25f0b4	0x25f0ba	0	-
+0x25f5f4	0x25f5fa	0	-
+0x25fb34	0x25fb3a	0	-
 0x267810	0x26781a	0	-
 0x267820	0x26782a	0	-
+0x267ab5	0x267abb	0	-
 0x26d880	0x26d8cb	0	-
 0x26d8d0	0x26d9b5	0	-
 0x26da00	0x26da45	0	-
@@ -114,6 +123,7 @@ from	to	functions	what
 0x26db60	0x26db77	0	-
 0x26db80	0x26dc27	0	-
 0x295b42	0x295b50	0	-
+0x295f8f	0x295f9a	0	-
 0x298630	0x29867b	0	-
 0x2d1ce0	0x2d1cf8	0	-
 0x2d1d00	0x2d1d17	0	-
@@ -486,15 +496,14 @@ from	to	functions	what
 0x31eb70	0x31ebd0	3	survarium::weapon_core_base_state::initialize; survarium::weapon_core_base_state::serialize; survarium::weapon_core_base_state::deserialize
 0x321740	0x321790	1	-
 0x3218e0	0x321950	1	survarium::game_world_core_client::serialize
-0x321af0	0x321c40	1	survarium::bullet_manager::free_bullet
-0x321c50	0x321d05	0	-
-0x321d10	0x321f9b	0	-
+0x321af0	0x321f9b	3	survarium::bullet_manager::free_bullet; survarium::bullet_manager::serialize; survarium::bullet_manager::deserialize
 0x3226f0	0x322730	1	survarium::bullet_manager::tick_bullets
 0x322830	0x3228d7	0	-
 0x3228e0	0x3229eb	1	survarium::bullet_manager::destroy_bullet
 0x322a30	0x322ab0	1	vostok::buffer_vector<survarium::bullet *>::push_back
 0x322ee0	0x323100	3	survarium::bullet_manager::compact_and_free_stopped_bullets; survarium::bullet_manager::find_and_free_first_stopped_bullet
-0x323150	0x323200	3	-
+0x323150	0x323240	4	vostok::memory::single_size_buffer_allocator<140,vostok::threading::simple_lock>::allocate_impl
+0x3235e0	0x3236e0	1	-
 0x3237e0	0x323861	0	-
 0x323870	0x323904	0	-
 0x323910	0x32396e	0	-

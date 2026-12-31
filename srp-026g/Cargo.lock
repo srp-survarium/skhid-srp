@@ -619,6 +619,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "match-state"
+version = "0.1.0"
+dependencies = [
+ "artefact-carry",
+ "artefact-hunt-rule",
+ "catch-battery-rule",
+ "engine-math",
+ "game-core",
+ "match-server",
+ "range-desk",
+ "second-sight",
+ "sponge",
+ "srp-validate",
+ "survarium",
+ "weapon-pickup",
+ "world-frame",
+]
+
+[[package]]
 name = "memchr"
 version = "2.7.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

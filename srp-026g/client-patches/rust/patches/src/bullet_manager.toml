@@ -1,8 +1,21 @@
 # Patch 496: a match's bullets are Rust (bullet_manager.rs over crates/game-core, and patch 495's bullet_flight.rs for one
-# bullet's shot, way and record). Part 2 of docs/PLAN-RUST-ENGINE.md.
+# bullet's shot and way), and rows of the match's state (crates/match-state, vostok/match_host.rs): kept with a state of the
+# world and loaded from it by copy. Part 2 of docs/PLAN-RUST-ENGINE.md, and its "The match's state in Rust: how".
 name = "bullet_manager"
 patch = 496
 uses = ["ragdoll", "lamps", "hit_marker_walls", "wall_pierce", "weapon_pickup", "perf_collect", "metro_flamethrower", "metro_projectiles"]
+
+# the manager's own words become the state's (the match's state began before, world_state.toml); before patch 421's hook
+[[hook]]
+site = "bullets.made"
+handler = "on_made"
+order = 0
+
+# a bullet's shell names a live gun of its config: one that is destroyed is named no more
+[[hook]]
+site = "sights.destroyed"
+handler = "on_gun_destroyed"
+order = 5
 
 [[hook]]
 site = "bullets.tick"
@@ -15,16 +28,11 @@ handler = "on_emit"
 replaces = true
 
 [[hook]]
-site = "bullets.save"
-handler = "on_save"
-replaces = true
-
-[[hook]]
-site = "bullets.load"
-handler = "on_load"
-replaces = true
-
-[[hook]]
 site = "bullets.forget"
 handler = "on_forget"
 replaces = true
+
+# where the game writes a kept state's bullets as a world's bytes: a hash, an upload, a dump
+[[hook]]
+site = "world_bytes.bullets"
+handler = "on_written"

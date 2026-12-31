@@ -81,6 +81,15 @@ pub fn frame(body: &[u8], places: usize) -> Result<Frame<'_>, Refusal> {
         .map_err(refusal)
 }
 
+/// The world at the front of `body` alone, whatever a message carries behind its effects
+/// ([`sent_frame`] reads that too): for a reader of a world that was checked where it came.
+pub fn front_frame(body: &[u8], places: usize) -> Result<Frame<'_>, Refusal> {
+    let (native, rest) =
+        world_frame::Frame::parse_front(body, world_frame::Places::of(places)).map_err(refusal)?;
+    let world = body.get(..body.len().saturating_sub(rest.len())).unwrap_or_default();
+    Ok(Frame { body: world, native })
+}
+
 /// A world as a 0xE8 brings it (`body` from the mask on): the world, and
 /// the replay it carries after its effects if it carries one
 /// ([`crate::carried`]) to the game `receiver`; `at` is the body's offset in

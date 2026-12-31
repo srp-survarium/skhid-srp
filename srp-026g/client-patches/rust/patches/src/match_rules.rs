@@ -38,6 +38,10 @@ pub fn on_time_step(ctx: &mut Context<'_>) {
     match_rules::time_step(ctx);
 }
 
+pub fn on_time_client_now(ctx: &mut Context<'_>) {
+    match_rules::time_client_now(ctx);
+}
+
 pub fn on_time_is_over(ctx: &mut Context<'_>) {
     match_rules::time_is_over(ctx);
 }

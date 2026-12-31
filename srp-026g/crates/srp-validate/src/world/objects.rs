@@ -3166,3 +3166,365 @@ mod tests {
         ));
     }
 }
+
+// The section's writers: the same bytes, in the same order, as the readers above take. An
+// object is written part by part in its reader's order; what stands between the parts (a
+// group's zones, an anomaly's containers and artefacts) is the caller's, each by its own writer.
+
+use crate::writer::{NoRoom, Writer};
+
+impl Kit {
+    /// A place's kit, below [`KITS`].
+    pub fn of(kit: u8) -> Option<Kit> {
+        (usize::from(kit) < KITS).then_some(Kit(kit))
+    }
+}
+
+impl ArtefactSlot {
+    /// An inventory slot an artefact is held in, 13..18.
+    pub fn of(slot: u8) -> Option<ArtefactSlot> {
+        Self::new(slot)
+    }
+}
+
+impl UsableObject {
+    /// A usable object of these users (at most 20: a longer list is no usable object).
+    pub fn write(out: &mut Writer<'_>, users: &[Place]) -> Result<(), NoRoom> {
+        out.u8(u8::try_from(users.len()).unwrap_or(u8::MAX))?;
+        users.iter().try_for_each(|user| out.u8(user.get()))
+    }
+}
+
+/// A body's place and motion in the physics world, to write one ([`Motion`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MotionFields {
+    pub transform: [f32; 16],
+    pub linear_velocity: [f32; 3],
+    pub angular_velocity: [f32; 3],
+}
+
+impl MotionFields {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.f32s(&self.transform)?;
+        out.f32s(&self.linear_velocity)?;
+        out.f32s(&self.angular_velocity)
+    }
+}
+
+/// What a grenade says, to write one ([`GrenadeCore`]): each part there or not, as its bit of
+/// `current_state` says.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GrenadeFields {
+    /// `m_explode_time_ms` and `m_id` of a thrown one.
+    pub thrown: Option<(u32, u32)>,
+    /// Exe patch 180's toxic cloud: the blast's ms and its centre.
+    pub cloud: Option<(u32, [f32; 3])>,
+    pub motion: Option<MotionFields>,
+    pub flag_144: bool,
+}
+
+impl GrenadeFields {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        let bit = |set: bool, bit: u8| if set { bit } else { 0 };
+        out.u8(
+            bit(self.motion.is_some(), GrenadeCore::IN_PHYSICS)
+                | bit(self.thrown.is_some(), GrenadeCore::THROWN)
+                | bit(self.flag_144, GrenadeCore::FLAG_144)
+                | bit(self.cloud.is_some(), GrenadeCore::CLOUD),
+        )?;
+        if let Some((explode_time_ms, id)) = self.thrown {
+            out.u32(explode_time_ms)?;
+            out.u32(id)?;
+        }
+        if let Some((blast, centre)) = self.cloud {
+            let cloud = technical_skills::smoke::Cloud { blast: technical_skills::Clock(blast), centre };
+            out.bytes(&cloud.to_bytes())?;
+        }
+        match &self.motion {
+            Some(motion) => motion.write(out),
+            None => Ok(()),
+        }
+    }
+}
+
+/// What a trap that is not removed says, to write it ([`PlacedTrap`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlacedTrapFields {
+    pub action_time_ms: u32,
+    pub transform: [f32; 16],
+    pub state_timer: u32,
+    pub deploy_time_ms: u32,
+}
+
+impl PlacedTrapFields {
+    fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.u32(self.action_time_ms)?;
+        out.f32s(&self.transform)?;
+        out.u32(self.state_timer)?;
+        out.u32(self.deploy_time_ms)
+    }
+}
+
+/// A trap, to write one ([`BoobyTrapCore`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BoobyTrapFields<'a> {
+    Removed,
+    Armed { placed: PlacedTrapFields, users: &'a [Place] },
+    Fired(PlacedTrapFields),
+    Disarmed(PlacedTrapFields),
+}
+
+impl BoobyTrapFields<'_> {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        match self {
+            BoobyTrapFields::Removed => out.u8(0),
+            BoobyTrapFields::Armed { placed, users } => {
+                out.u8(1)?;
+                placed.write(out)?;
+                UsableObject::write(out, users)
+            }
+            BoobyTrapFields::Fired(placed) => {
+                out.u8(2)?;
+                placed.write(out)
+            }
+            BoobyTrapFields::Disarmed(placed) => {
+                out.u8(3)?;
+                placed.write(out)
+            }
+        }
+    }
+}
+
+impl DamageZoneCore {
+    /// A zone's core of these fields.
+    pub fn of(last_hit_time_ms: u32, hitting: bool) -> Self {
+        Self { last_hit_time_ms, hitting }
+    }
+
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.u32(self.last_hit_time_ms)?;
+        out.bool(self.hitting)
+    }
+}
+
+/// The head of a switched zone group ([`ZoneGroup::Switched`]): its recharge time and a bit for
+/// each of its zones, in zone order, set for one that is on. The cores of the zones that are on
+/// follow, in zone order ([`DamageZoneCore::write`]); a group that keeps all its zones on has no
+/// head, only every zone's core.
+pub fn write_switched_group(
+    out: &mut Writer<'_>,
+    next_recharge_time: u32,
+    zones: impl IntoIterator<Item = bool>,
+) -> Result<(), NoRoom> {
+    out.u32(next_recharge_time)?;
+    let (mut bits, mut held) = (0u8, 0u32);
+    for on in zones {
+        if on {
+            bits |= 1u8.checked_shl(held).unwrap_or(0);
+        }
+        held = held.saturating_add(1);
+        if held == 8 {
+            out.u8(bits)?;
+            (bits, held) = (0, 0);
+        }
+    }
+    if held != 0 {
+        out.u8(bits)?;
+    }
+    Ok(())
+}
+
+/// What an anomaly says before its current state's zone groups, to write it
+/// ([`GenericAnomalyCore`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AnomalyHeadFields {
+    /// With `artefacts_enabled`: `m_next_artefact_spawn_time_ms` when
+    /// `m_need_to_spawn_artefacts` is set. `None`: an anomaly that grows no artefacts.
+    pub next_spawn_time_ms: Option<Option<u32>>,
+    pub energy_current: f32,
+    /// The current state's index and `m_finish_time_ms`; its groups follow.
+    pub state: Option<(u8, u32)>,
+}
+
+impl AnomalyHeadFields {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        match self.next_spawn_time_ms {
+            Some(Some(time)) => {
+                out.bool(true)?;
+                out.u32(time)?;
+            }
+            Some(None) => out.bool(false)?,
+            None => {}
+        }
+        out.f32(self.energy_current)?;
+        match self.state {
+            Some((index, finish_time_ms)) => {
+                out.u8(index)?;
+                out.u32(finish_time_ms)
+            }
+            None => out.u8(u8::MAX),
+        }
+    }
+}
+
+/// What an anomaly says after its current state's zone groups: its `events_mask` and
+/// `m_random.seed()`. Its containers and its artefacts follow.
+pub fn write_anomaly_tail(
+    out: &mut Writer<'_>,
+    zone_trigger_event: bool,
+    shoot_trigger_event: bool,
+    random_seed: u32,
+) -> Result<(), NoRoom> {
+    let zone = if zone_trigger_event { GenericAnomalyCore::ZONE_TRIGGER } else { 0 };
+    let shoot = if shoot_trigger_event { GenericAnomalyCore::SHOOT_TRIGGER } else { 0 };
+    out.u8(zone | shoot)?;
+    out.u32(random_seed)
+}
+
+/// An artefact container, to write one ([`ArtefactContainerCore`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContainerFields<'a> {
+    pub users: &'a [Place],
+    /// `m_artefact`'s id in the world's artefacts.
+    pub artefact: Option<u8>,
+    pub next_artefact_spawn_time_ms: u32,
+}
+
+impl ContainerFields<'_> {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        UsableObject::write(out, self.users)?;
+        out.u8_or_none(self.artefact)?;
+        out.u32(self.next_artefact_spawn_time_ms)
+    }
+}
+
+/// A `sponge::record` field into a world's bytes.
+fn write_sponge_field(out: &mut Writer<'_>, field: sponge::record::Field) -> Result<(), NoRoom> {
+    use sponge::record::Field;
+    match field {
+        Field::U32 { value, .. } => out.u32(value),
+        Field::U8 { value, .. } => out.u8(value),
+        Field::Matrix { value, .. } => out.f32s(&value),
+        Field::Float3 { value, .. } => out.f32s(&value),
+    }
+}
+
+/// An artefact, to write one ([`ArtefactBase`]): its `inventory_item`, its `artefact_base`, an
+/// active one's core, and a Sponge's own after them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArtefactFields<'a> {
+    pub amount: u16,
+    /// The kit it is in: `player_id`, `player_profile_id`, `m_slot_id`.
+    pub owner: Option<(Place, Kit, ArtefactSlot)>,
+    pub wear: super::ArtefactWear,
+    pub state: ArtefactState,
+    pub last_activation_time_ms: u32,
+    /// A Sponge's detached clouds, in zone index order (an entry that is `None` is skipped);
+    /// `None` for an artefact of another kind, which saves nothing of a Sponge's.
+    pub sponge_clouds: Option<&'a [Option<SpongeGas>]>,
+}
+
+impl ArtefactFields<'_> {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        use sponge::record::Saved;
+        out.u16(self.amount)?;
+        match self.owner {
+            Some((place, kit, slot)) => {
+                out.u8(place.get())?;
+                out.u8(kit.get())?;
+                out.u8(slot.get())?;
+            }
+            None => out.u8(u8::MAX)?,
+        }
+        let (state, own) = match self.state {
+            ArtefactState::Free { .. } => (0, Saved::Held { base: 0 }),
+            ArtefactState::Spawning { .. } => (1, Saved::Held { base: 1 }),
+            ArtefactState::Ready { .. } => (2, Saved::Held { base: 2 }),
+            ArtefactState::Taken { .. } => (3, Saved::Held { base: 3 }),
+            ArtefactState::Active { .. } => (4, Saved::Held { base: 4 }),
+            ArtefactState::Disabled { .. } => (5, Saved::Held { base: 5 }),
+            ArtefactState::Dropped { .. } => {
+                (artefact_carry::ground::STATE, Saved::Held { base: artefact_carry::ground::STATE })
+            }
+            ArtefactState::Armed { sponge: SpongeArmed::InHand(armed), .. } => {
+                (sponge::record::STATE_ARMED, Saved::InHand(armed))
+            }
+            ArtefactState::Armed { sponge: SpongeArmed::InAir(armed, motion), .. } => {
+                (sponge::record::STATE_ARMED, Saved::InAir(armed, motion))
+            }
+            ArtefactState::Exploded { sponge: SpongeExploded::Cloud { cloud, .. }, .. } => {
+                (sponge::record::STATE_EXPLODED, Saved::Cloud(cloud))
+            }
+            ArtefactState::Exploded { sponge: SpongeExploded::Spent, .. } => {
+                (sponge::record::STATE_EXPLODED, Saved::Spent)
+            }
+        };
+        match self.wear.inline(state) {
+            Some(tag) => out.u8(tag)?,
+            None => {
+                out.u8(super::ArtefactWear::EXTENDED)?;
+                out.u16(self.wear.uses())?;
+                out.u8(state)?;
+            }
+        }
+        match self.state {
+            ArtefactState::Free { time_left_to_cool }
+            | ArtefactState::Taken { time_left_to_cool }
+            | ArtefactState::Disabled { time_left_to_cool }
+            | ArtefactState::Armed { time_left_to_cool, .. }
+            | ArtefactState::Exploded { time_left_to_cool, .. } => {
+                out.u32(time_left_to_cool)?;
+                out.u32(self.last_activation_time_ms)?;
+            }
+            ArtefactState::Spawning { container_id, time_left_to_spawn } => {
+                out.u8(container_id)?;
+                out.u32(time_left_to_spawn)?;
+                out.u32(self.last_activation_time_ms)?;
+            }
+            ArtefactState::Ready { container_id } => {
+                out.u8(container_id)?;
+                out.u32(self.last_activation_time_ms)?;
+            }
+            ArtefactState::Active { time_left_to_cool, reached, core } => {
+                out.u32(time_left_to_cool)?;
+                out.u32(reached.bits())?;
+                out.u32(self.last_activation_time_ms)?;
+                out.u32(core.time_left_to_deactivate())?;
+                if let ActiveCore::Onyx { damage_to_absorb, .. } = core {
+                    out.finite(damage_to_absorb)?;
+                }
+            }
+            ArtefactState::Dropped { time_left_to_cool, release } => {
+                out.u32(time_left_to_cool)?;
+                out.bytes(&release.map_or([0xFF; 20], artefact_carry::ground::Drop::snapshot))?;
+                out.u32(self.last_activation_time_ms)?;
+            }
+        }
+        let Some(clouds) = self.sponge_clouds else {
+            return Ok(());
+        };
+        let mut mask = sponge::gas::Mask::default();
+        clouds.iter().flatten().for_each(|cloud| mask.insert(cloud.index));
+        let mut wrote = Ok(());
+        sponge::record::write(&own, mask, |field| {
+            if wrote.is_ok() {
+                wrote = write_sponge_field(out, field);
+            }
+        });
+        wrote?;
+        for cloud in clouds.iter().flatten() {
+            sponge::record::write_gas(cloud.gas, |field| {
+                if wrote.is_ok() {
+                    wrote = write_sponge_field(out, field);
+                }
+            });
+            wrote?;
+            cloud.zone.write(out)?;
+        }
+        if let ArtefactState::Exploded { sponge: SpongeExploded::Cloud { zone, transform, .. }, .. } = self.state {
+            zone.write(out)?;
+            write_sponge_field(out, sponge::record::cloud_transform(transform))?;
+        }
+        Ok(())
+    }
+}

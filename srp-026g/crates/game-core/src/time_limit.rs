@@ -26,7 +26,7 @@ pub enum Begins {
 }
 
 /// How long each phase lasts, ms, and who has to be there.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Limits {
     pub wait: u32,
     pub countdown: u32,

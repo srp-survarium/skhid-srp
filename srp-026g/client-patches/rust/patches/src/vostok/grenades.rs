@@ -5,12 +5,13 @@
 use core::ffi::CStr;
 
 use engine_math::{GameTime, Vec3, trig};
-use game_core::grenade::{Power, Touch, goes_off, thrown, touched};
+use game_core::grenade::{Change, Fuse, Power, Touch, goes_off, thrown, touched};
 use game_core::step::Steps;
 use game_core::gun::Stack;
 use technical_skills::smoke::Cloud;
 
 use super::artefact_hunt::RuleReader;
+use super::bullet_manager;
 use super::context::{Context, Reg};
 use super::gun::stack;
 use super::hook::Thread;
@@ -68,8 +69,31 @@ impl<'t> Grenade<'t> {
 
     /// When it goes off, once its pin is out.
     fn ends(self) -> Option<GameTime> {
+        self.fuse().ends
+    }
+
+    /// Its pin and its blast, as a world keeps them.
+    fn fuse(self) -> Fuse {
         // SAFETY: `of`'s contract.
-        Some(GameTime(unsafe { read(self.raw.explode_time()) })).filter(|&time| time != GameTime::NEVER)
+        unsafe {
+            let ends = Some(GameTime(read(self.raw.explode_time()))).filter(|&time| time != GameTime::NEVER);
+            Fuse { ends, spent: read(self.raw.spent()) != 0 }
+        }
+    }
+
+    /// What became of them. Only what is another is written.
+    fn turn(self, change: Change) {
+        let before = self.fuse();
+        let after = before.after(change);
+        // SAFETY: `of`'s contract.
+        unsafe {
+            if after.ends != before.ends {
+                self.raw.explode_time().write(after.ends.unwrap_or(GameTime::NEVER).0);
+            }
+            if after.spent != before.spent {
+                self.raw.spent().write(after.spent.into());
+            }
+        }
     }
 
     fn flight(self) -> Option<Loose> {
@@ -78,21 +102,26 @@ impl<'t> Grenade<'t> {
     }
 
     fn is_spent(self) -> bool {
-        // SAFETY: `of`'s contract.
-        unsafe { read(self.raw.spent()) != 0 }
+        self.fuse().spent
     }
 
     /// Its pin goes out, or a loaded world has it out.
     fn arm(self, ends: GameTime, id: u32, thrower: Option<raw::HitInstigator>) {
+        self.turn(Change::PinOut { ends });
         // SAFETY: `of`'s contract; one whose pin is in is not in a list of its world's ticks.
         unsafe {
-            self.raw.explode_time().write(ends.0);
             self.raw.inflictor().id().write(id);
             self.raw.inflictor().set_instigator(thrower);
-            self.raw.spent().write(0);
             self.raw.may_go_off_early().write(1);
             ticks::join(self.world(), self.raw.fuse_node(), TickList::ItemsInUse);
         }
+    }
+
+    /// Its clock stops: the world ticks it no more. Its own class had this in the middle of its own.
+    fn disarm(self) {
+        // SAFETY: `of`'s contract; its node is the one `arm` put into the world's list.
+        unsafe { ticks::leave(self.world(), self.raw.fuse_node()) };
+        self.turn(Change::Stops);
     }
 
     /// Its place and, a moment later, what its fuse says.
@@ -313,9 +342,8 @@ impl<'t> Set<'t> {
             item::set_count(self.raw.item(), stack.left().wrapping_sub(1));
             let world = self.world();
             let steps = Steps { first: read(world.tick_ms()), each: Tick::MS };
-            let next_id = world.bullets().expect("grenade: a world's bullets").next_id();
-            let id = read(next_id);
-            next_id.write(id.wrapping_add(1));
+            let bullets = bullet_manager::Bullets::of(world.bullets().expect("grenade: a world's bullets"), self.thread);
+            let id = bullets.next_id();
             let ends = goes_off(now, read(self.raw.ttl()), steps);
             raw::engine_grenade_arms(Some(raw), ends.0, id, Some(self.thrower().game_object()), 0);
         }
@@ -491,6 +519,18 @@ pub fn arm(ctx: &mut Context<'_>) {
         let grenade = Grenade::of(at::grenade(ctx), ctx.thread());
         grenade.arm(GameTime(read(told.ends())), read(told.id()), told.thrower());
     }
+}
+
+/// Its clock stops, where its own class takes it out of the hand.
+pub fn disarm(ctx: &mut Context<'_>) {
+    // SAFETY: in its class's stop of the fuse ESI is the grenade.
+    unsafe { Grenade::of(site::grenades_disarms::grenade(ctx), ctx.thread()).disarm() }
+}
+
+/// It went off, before its own class shows that.
+pub fn spend(ctx: &mut Context<'_>) {
+    // SAFETY: in its class's explode ESI is the grenade.
+    unsafe { Grenade::of(site::grenades_spent::grenade(ctx), ctx.thread()).turn(Change::Blast) }
 }
 
 pub fn fly(ctx: &mut Context<'_>) {

@@ -615,6 +615,89 @@ pub fn effects(section: &Section) -> Result<(), Refusal> {
     Ok(())
 }
 
+// The section's writer: the same bytes, in the same order, as the readers above take.
+
+use crate::writer::{NoRoom, Writer};
+
+/// An effect's fields, to write one ([`Effect`]): each as the accessor of its name gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EffectFields {
+    pub activation_status: ActivationStatus,
+    pub start_time_ms: u32,
+    pub playback_type: PlaybackType,
+    pub serialization_mode: SerializationMode,
+    pub length: f32,
+    pub creation_seed: u32,
+    pub current_interval_id: u32,
+    pub current_interval_time: f32,
+    pub current_time: f32,
+    pub previous_interval_id: u32,
+    pub previous_interval_time: f32,
+    pub effect_ended: bool,
+    pub root_id: u32,
+    pub child_creation_seed: u32,
+    pub child_start_time: f32,
+    pub child_length: f32,
+    pub child_seed: u32,
+}
+
+impl EffectFields {
+    /// The effect in its one form ([`Effect::read`]): its root emitter indexed at 0, its own
+    /// time calculator, its root's one child there.
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        // the root emitter: no raw pointer, index 0
+        out.u8(0)?;
+        out.u32(0)?;
+        out.u8(match self.activation_status {
+            ActivationStatus::Created => 0,
+            ActivationStatus::Active => 1,
+            ActivationStatus::Stopped => 2,
+        })?;
+        out.u32(self.start_time_ms)?;
+        out.u8(match self.playback_type {
+            PlaybackType::RemoveAtEnd => 0,
+            PlaybackType::ManualRemove => 1,
+        })?;
+        out.u8(match self.serialization_mode {
+            SerializationMode::World => 1,
+            SerializationMode::Client => 2,
+        })?;
+        out.f32(self.length)?;
+        out.u32(self.creation_seed)?;
+        out.u32(self.current_interval_id)?;
+        out.f32(self.current_interval_time)?;
+        out.f32(self.current_time)?;
+        out.u32(self.previous_interval_id)?;
+        out.f32(self.previous_interval_time)?;
+        out.bool(self.effect_ended)?;
+        // the time calculator: the effect's own
+        out.u8(0)?;
+        out.u32(0)?;
+        out.u32(self.root_id)?;
+        // the root's child is there
+        out.bool(true)?;
+        out.u32(self.child_creation_seed)?;
+        out.f32(self.child_start_time)?;
+        out.f32(self.child_length)?;
+        out.u32(self.child_seed)
+    }
+}
+
+impl Effects<'_> {
+    /// The section's start, to write it: its opening id, `game_effect_player`'s
+    /// `m_current_time_in_ms` and the count of the effects that follow.
+    pub fn write_head(out: &mut Writer<'_>, opening: u32, time: u32, effects: u32) -> Result<(), NoRoom> {
+        out.u32(opening)?;
+        out.u32(time)?;
+        out.u32(effects)
+    }
+
+    /// The section's closing part, after its effects.
+    pub fn write_closing(out: &mut Writer<'_>, closing: [u8; CLOSING_LEN]) -> Result<(), NoRoom> {
+        out.bytes(&closing)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

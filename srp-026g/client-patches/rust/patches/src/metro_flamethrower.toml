@@ -5,6 +5,7 @@ patch = 421
 [[hook]]
 site = "bullets.made"
 handler = "on_bullets_made"
+order = 1
 
 [[hook]]
 site = "medical.effect_capacity"

@@ -43,6 +43,7 @@ pub mod timeline;
 pub mod executable;
 pub mod transport;
 pub mod world;
+pub mod writer;
 
 pub use refusal::{Part, Reason, Refusal};
 

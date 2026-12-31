@@ -11,31 +11,27 @@ pub enum Goes {
     Forgotten,
 }
 
-/// The bullets in the air, the oldest first, and what the match does with one.
+/// The bullets in the air, the oldest first, each by its place among them, and what the match does with one.
 pub trait Air {
-    type Bullet: Copy;
-
     /// How many there are.
     fn count(&self) -> usize;
 
-    /// The bullet of a place under `count`.
-    fn bullet(&self, place: usize) -> Self::Bullet;
-
-    fn set_bullet(&mut self, place: usize, bullet: Self::Bullet);
-
-    /// Leaves only the first `count`.
-    fn keep_first(&mut self, count: usize);
-
-    /// Flies it on to `now`.
-    fn fly(&mut self, bullet: Self::Bullet, now: GameTime);
+    /// Flies the bullet at a place on to `now`.
+    fn fly(&mut self, place: usize, now: GameTime);
 
     /// Shows what they left on their way, once all have flown.
     fn show(&mut self);
 
-    fn is_over(&self, bullet: Self::Bullet) -> bool;
+    fn is_over(&self, place: usize) -> bool;
 
-    /// Gives up what it took of the match's.
-    fn end(&mut self, bullet: Self::Bullet, goes: Goes);
+    /// The bullet at a place gives up what it took of the match's. It keeps its place until another takes it.
+    fn end(&mut self, place: usize, goes: Goes);
+
+    /// The bullet at `from` takes the place `to`, which is before it.
+    fn move_to(&mut self, to: usize, from: usize);
+
+    /// Leaves only the first `count`.
+    fn keep_first(&mut self, count: usize);
 }
 
 /// Flies all on to `now`, and takes away those that are over then.
@@ -45,18 +41,17 @@ pub fn fly(air: &mut impl Air, now: GameTime) {
         return;
     }
     for place in 0..count {
-        air.fly(air.bullet(place), now);
+        air.fly(place, now);
     }
     air.show();
     let mut kept = 0;
     for place in 0..count {
-        let bullet = air.bullet(place);
-        if air.is_over(bullet) {
-            air.end(bullet, Goes::Over);
+        if air.is_over(place) {
+            air.end(place, Goes::Over);
             continue;
         }
         if kept != place {
-            air.set_bullet(kept, bullet);
+            air.move_to(kept, place);
         }
         kept += 1;
     }
@@ -65,26 +60,27 @@ pub fn fly(air: &mut impl Air, now: GameTime) {
 
 /// Takes the oldest away, for a new one's room.
 pub fn give_way(air: &mut impl Air) {
-    if let Some(oldest) = take_oldest(air) {
-        air.end(oldest, Goes::Over);
+    if air.count() != 0 {
+        air.end(0, Goes::Over);
+        drop_oldest(air);
     }
 }
 
-/// Forgets them all.
+/// Forgets them all, the oldest first.
 pub fn forget(air: &mut impl Air) {
-    while let Some(oldest) = take_oldest(air) {
-        air.end(oldest, Goes::Forgotten);
+    for place in 0..air.count() {
+        air.end(place, Goes::Forgotten);
     }
+    air.keep_first(0);
 }
 
-fn take_oldest<A: Air>(air: &mut A) -> Option<A::Bullet> {
-    let last = air.count().checked_sub(1)?;
-    let oldest = air.bullet(0);
+/// The others each take the place before theirs.
+fn drop_oldest(air: &mut impl Air) {
+    let last = air.count() - 1;
     for place in 0..last {
-        air.set_bullet(place, air.bullet(place + 1));
+        air.move_to(place, place + 1);
     }
     air.keep_first(last);
-    Some(oldest)
 }
 
 #[cfg(test)]
@@ -100,31 +96,27 @@ mod tests {
     }
 
     impl Air for Sky {
-        type Bullet = u32;
         fn count(&self) -> usize {
             self.bullets.len()
         }
-        fn bullet(&self, place: usize) -> u32 {
-            self.bullets[place]
-        }
-        fn set_bullet(&mut self, place: usize, bullet: u32) {
-            self.bullets[place] = bullet;
-        }
-        fn keep_first(&mut self, count: usize) {
-            self.bullets.truncate(count);
-        }
-        fn fly(&mut self, bullet: u32, now: GameTime) {
+        fn fly(&mut self, place: usize, now: GameTime) {
             self.now = now.0;
-            self.done.push((bullet, "flies"));
+            self.done.push((self.bullets[place], "flies"));
         }
         fn show(&mut self) {
             self.done.push((0, "shows"));
         }
-        fn is_over(&self, bullet: u32) -> bool {
-            bullet <= self.now
+        fn is_over(&self, place: usize) -> bool {
+            self.bullets[place] <= self.now
         }
-        fn end(&mut self, bullet: u32, goes: Goes) {
-            self.done.push((bullet, if goes == Goes::Over { "is over" } else { "is forgotten" }));
+        fn end(&mut self, place: usize, goes: Goes) {
+            self.done.push((self.bullets[place], if goes == Goes::Over { "is over" } else { "is forgotten" }));
+        }
+        fn move_to(&mut self, to: usize, from: usize) {
+            self.bullets[to] = self.bullets[from];
+        }
+        fn keep_first(&mut self, count: usize) {
+            self.bullets.truncate(count);
         }
     }
 

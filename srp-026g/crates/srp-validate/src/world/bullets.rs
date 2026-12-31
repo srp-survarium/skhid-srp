@@ -1240,3 +1240,179 @@ mod tests {
         );
     }
 }
+
+// The section's writer: the same bytes, in the same order, as the readers above take.
+
+use crate::writer::{NoRoom, Writer};
+
+/// The section's header, as [`Bullets::read`] takes it; `count` bullets follow.
+pub fn write_header(
+    out: &mut Writer<'_>,
+    current_time_ms: u32,
+    seed: u32,
+    current_bullet_id: u32,
+    count: u32,
+) -> Result<(), NoRoom> {
+    out.u32(current_time_ms)?;
+    out.u32(seed)?;
+    out.u32(current_bullet_id)?;
+    out.u32(count)
+}
+
+/// What a bullet says, to write one: each field as [`Bullet`]'s accessor of its name gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BulletFields {
+    pub id: u32,
+    pub start_position: [f32; 3],
+    pub start_velocity: [f32; 3],
+    pub max_damage_speed: f32,
+    pub min_damage_speed: f32,
+    pub born_time_ms: u32,
+    pub life_time: f32,
+    pub flown_distance: f32,
+    pub damage: f32,
+    pub pierce: f32,
+    pub ricochets: u8,
+    pub trajectory_changes: u8,
+    pub max_damage_dealt: f32,
+    pub initiator_stance: i8,
+    pub initiator: Place,
+    pub weapon_slot: WeaponSlot,
+    pub ammunition: u8,
+    pub collided_material: u8,
+    pub buck_shot: u8,
+}
+
+impl BulletFields {
+    /// The 69 bytes [`Bullet::read`] takes.
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.u32(self.id)?;
+        out.f32s(&self.start_position)?;
+        out.f32s(&self.start_velocity)?;
+        out.f32(self.max_damage_speed)?;
+        out.f32(self.min_damage_speed)?;
+        out.u32(self.born_time_ms)?;
+        out.f32(self.life_time)?;
+        out.f32(self.flown_distance)?;
+        out.f32(self.damage)?;
+        out.f32(self.pierce)?;
+        out.u8(self.ricochets)?;
+        out.u8(self.trajectory_changes)?;
+        out.f32(self.max_damage_dealt)?;
+        out.bytes(&self.initiator_stance.to_le_bytes())?;
+        out.u8(self.initiator.get())?;
+        // The ignorable object's player is the initiator.
+        out.u8(self.initiator.get())?;
+        out.u8(self.weapon_slot.get())?;
+        out.u8(self.ammunition)?;
+        out.u8(self.collided_material)?;
+        out.u8(self.buck_shot)
+    }
+}
+
+impl Lamps<'_> {
+    /// The words of bits `count` fixtures take.
+    pub const fn words(count: u16) -> usize {
+        (count as usize).div_ceil(32)
+    }
+
+    /// The lamp history of `count` fixtures (1 to 256), `words` their bits (the first
+    /// [`Lamps::words`] of them are written, the bits past the count as they are: 0).
+    pub fn write(out: &mut Writer<'_>, count: u16, words: &[u32]) -> Result<(), NoRoom> {
+        out.bytes(&Self::MAGIC)?;
+        out.u32(u32::from(count))?;
+        words.iter().take(Self::words(count)).try_for_each(|word| out.u32(*word))
+    }
+}
+
+/// A fire pool's fields, to write one ([`FirePoolWire`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FirePoolFields {
+    pub pos: [f32; 3],
+    pub normal_oct: [i8; 2],
+    pub radius_dm: u8,
+    pub owner_place: Place,
+    pub weapon_slot: WeaponSlot,
+    pub flammable: bool,
+    pub end_ms: u32,
+}
+
+impl FirePoolFields {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.f32s(&self.pos)?;
+        let [[a], [b]] = self.normal_oct.map(i8::to_le_bytes);
+        out.bytes(&[a, b])?;
+        out.u8(self.radius_dm)?;
+        let second = if self.weapon_slot.get() == 10 { 0x20 } else { 0 };
+        let flammable = if self.flammable { 0x40 } else { 0 };
+        out.u8(self.owner_place.get() | second | flammable)?;
+        out.u32(self.end_ms)
+    }
+}
+
+/// A burning player's fields, to write one ([`BurningPlayerWire`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BurningPlayerFields {
+    pub rem_burn_ms: u16,
+    pub next_tick_dt_ms: u16,
+    pub attacker_place: Place,
+    pub weapon_slot: WeaponSlot,
+}
+
+impl BurningPlayerFields {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.u16(self.rem_burn_ms)?;
+        out.u16(self.next_tick_dt_ms)?;
+        out.u8(self.attacker_place.get())?;
+        out.u8(self.weapon_slot.get())?;
+        // reserved
+        out.u16(0)
+    }
+}
+
+/// A charred spot's fields, to write one ([`CharredGroundWire`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CharredGroundFields {
+    pub x: f32,
+    pub z: f32,
+    pub y_cm: i16,
+    pub radius_dm: u8,
+}
+
+impl CharredGroundFields {
+    pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
+        out.f32(self.x)?;
+        out.f32(self.z)?;
+        out.bytes(&self.y_cm.to_le_bytes())?;
+        out.u8(self.radius_dm)?;
+        // pad
+        out.u8(0)
+    }
+}
+
+impl CharredGroundWire {
+    /// The spot's height as the wire has it, in centimetres.
+    pub fn y_cm(&self) -> i16 {
+        self.y_cm
+    }
+}
+
+impl FlameHistory<'_> {
+    /// The head of patch 421's suffix: the counts of what follows it, in this order: `pools`
+    /// fire pools, a burning player for each bit of `burning_mask` (ascending), `charred` spots,
+    /// `prop_words` words of burned props. A suffix of nothing is not written at all.
+    pub fn write_header(
+        out: &mut Writer<'_>,
+        pools: u8,
+        charred: u8,
+        prop_words: u8,
+        burning_mask: u32,
+    ) -> Result<(), NoRoom> {
+        out.bytes(&Self::MAGIC)?;
+        out.u8(Self::VERSION)?;
+        out.u8(pools)?;
+        out.u8(charred)?;
+        out.u8(prop_words)?;
+        out.u32(burning_mask)
+    }
+}

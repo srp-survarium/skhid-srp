@@ -22,6 +22,17 @@ site = "grenades.arms"
 handler = "on_arm"
 replaces = true
 
+# the core's part of its own class's stop of the fuse and of its explode, which that class has in the middle of its own
+[[hook]]
+site = "grenades.disarms"
+handler = "on_disarm"
+replaces = true
+
+[[hook]]
+site = "grenades.spent"
+handler = "on_spent"
+replaces = true
+
 [[hook]]
 site = "grenades.flies"
 handler = "on_fly"
