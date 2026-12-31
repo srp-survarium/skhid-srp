@@ -15,6 +15,29 @@ which every client of the folder shares), with the run's resolution and
 fullscreen. A `user/user.cfg` that is not there yet starts as the template's
 `Documents/Survarium/user.cfg` (its keys and settings).
 
+### Wine template
+
+From the repository root, use a fresh directory and the x86 folder from
+the same Skhid download as the game. With Wine 11 or newer and the matching
+wineserver in PATH, run
+
+```sh
+bash srp-026g/scripts/local-clients/prepare-prefix.sh /path/to/game/binaries/x86 /path/to/new-prefix
+```
+
+Use the new directory as `--prefix-template`. The script bootstraps modern
+WoW64, checks the 32-bit loader and installs the release's five pinned DXVK
+DLLs in SysWOW64. It never starts a client or changes an existing template.
+The capture tool accepts the same directory in `SKHID_CAPTURE_PREFIX_TEMPLATE`.
+Check that the test game's x86 folder has no older `d3d11.dll` or `dxgi.dll`
+beside the executable. Those copies take precedence over the template.
+
+Rebuild into a fresh path when the bundle changes. Existing client folders
+keep the Wine prefixes they already cloned. Use a fresh runtime for a new
+comparison and check the DXVK version in the game's log.
+
+### Configuration
+
 From the repository root, configure once:
 
 ```sh

@@ -97,7 +97,6 @@ prepare_prefix() {
         verify_prefix_arch
     fi
     if [[ ! -f "$WINEPREFIX/.skhid-ready" || ! -f "$WINEPREFIX/system.reg" ]]; then
-        rm -f -- "$WINEPREFIX/.skhid-dxvk"
         echo 'Initializing Wine prefix...'
         timeout 180 "$WINE" wineboot.exe --init >>"$log" 2>&1 || die "Wine setup failed in modern WoW64 mode. See LINUX.txt and $log"
         timeout 180 "$WINESERVER" -w >>"$log" 2>&1 || die "Wine setup timed out. See $log"
@@ -155,16 +154,59 @@ prepare_settings() {
     ln -sfnT -- "$config" "$user/user.cfg"
 }
 
-install_dxvk() {
-    if [[ ! -f "$WINEPREFIX/.skhid-dxvk" ]]; then
-        require_command winetricks
-        echo 'Installing DXVK...'
-        winetricks -q dxvk >>"$log" 2>&1 || die "DXVK installation failed. See $log"
-        touch "$WINEPREFIX/.skhid-dxvk"
-    fi
-
-    export WINEDLLOVERRIDES="$WINEDLLOVERRIDES;d3d11,dxgi=n,b"
+# The launcher and the game are both x86. Use only Wine's 32-bit system
+# directory. The five pins are checked against make_client_026g.DXVK_DLLS
+# in test_linux_launcher.py, including this script used on its own.
+dxvk_matches() {
+    local digest
+    [[ -f $1 && ! -L $1 ]] && digest=$(sha256sum < "$1") && [[ ${digest%% *} == "$2" ]]
 }
+
+install_dxvk() (
+    local target="$WINEPREFIX/drive_c/windows/syswow64" dir file temporary
+    local -a changed=()
+    local -A pins=(
+        [d3d8.dll]=9152ba43386e756790a66f61cdcee01b3287d156d4161c7456d816faa82fc364
+        [d3d9.dll]=265888c31ca78dffa290c39cb7e50bfb02762590e41927906e46fb32f01497fa
+        [d3d10core.dll]=110c41a5f67a0ab6d4eea586708883ce05aede204a0df6665e6362669079c2ba
+        [d3d11.dll]=f44543cbe5c40202915a02ed6e9ac8140c3524e846ae67b01f6faa79485d1fd3
+        [dxgi.dll]=abd1449dc28d536a4289c256ae7f4b6bbd15fa552792b7170c2ddece473c8bda
+    )
+    require_command sha256sum
+    for dir in "$WINEPREFIX/drive_c" "$WINEPREFIX/drive_c/windows" "$target"; do
+        [[ -d $dir && ! -L $dir ]] || die "Expected a Wine directory at $dir. See LINUX.txt."
+    done
+    for file in "${!pins[@]}"; do
+        # The application directory comes first. Never overwrite an
+        # installation's own copy, or silently run a mixture of versions.
+        if [[ -e $file || -L $file ]] && ! dxvk_matches "$file" "${pins[$file]}"; then
+            die "A different $file beside the game would override DXVK. Move it out of $PWD and try again. See LINUX.txt."
+        fi
+        if ! dxvk_matches "$target/$file" "${pins[$file]}"; then
+            [[ ! -d $target/$file ]] || die "Expected a file at $target/$file."
+            changed+=("$file")
+        fi
+    done
+    if ((${#changed[@]})); then
+        echo 'Installing the bundled 32-bit DXVK files...'
+        temporary=$(mktemp -d "$target/.skhid-dxvk.XXXXXX")
+        trap 'rm -rf -- "$temporary"' EXIT
+        # Stage and verify every replacement before touching the prefix.
+        # Rename over old links rather than writing through them.
+        for file in "${changed[@]}"; do
+            [[ -f dxvk/$file && ! -L dxvk/$file ]] &&
+                cp -- "dxvk/$file" "$temporary/$file" &&
+                dxvk_matches "$temporary/$file" "${pins[$file]}" ||
+                die "DXVK installation failed for dxvk/$file. Unpack the complete Skhid archive again."
+        done
+        for file in "${changed[@]}"; do
+            mv -fT -- "$temporary/$file" "$target/$file" || die "Could not install DXVK in $target."
+        done
+    fi
+    # A previous script marked a successful Winetricks run. A marker
+    # cannot tell us which DLLs an updated Wine prefix actually holds.
+    rm -f -- "$WINEPREFIX/.skhid-dxvk"
+)
 
 # The game's UI asks Windows for the font Calibri for some text (item
 # levels); without it Wine draws boxes. It comes, once, from Microsoft's
@@ -313,8 +355,9 @@ main() {
         trap "print_crashes $(date +%s)" EXIT
     fi
     prepare_prefix
-    prepare_settings
     install_dxvk
+    export WINEDLLOVERRIDES="$WINEDLLOVERRIDES;d3d8,d3d9,d3d10core,d3d11,dxgi=n,b"
+    prepare_settings
     install_calibri
     if [[ $mode == launcher ]]; then
         install_gecko
@@ -326,4 +369,6 @@ main() {
     fi
 }
 
-main "$@"
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    main "$@"
+fi
