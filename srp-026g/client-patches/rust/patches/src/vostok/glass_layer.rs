@@ -355,10 +355,14 @@ pub fn slot_done(ctx: &Context<'_>) -> usize {
 
 /// At `glass_layer.light`: what the lights' stage would draw of the light.
 pub fn light(ctx: &Context<'_>) -> Lamp {
-    // SAFETY: EAX is the light the walk took; the fields light::xform_calc
-    // (0x1CAFB0) builds its volume from.
+    // SAFETY: EAX is the light the walk took.
+    unsafe { lamp_of(raw::site::glass_layer_light::light(ctx).expect("the light taken")) }
+}
+
+/// SAFETY: a live light of the frame's.
+unsafe fn lamp_of(light: raw::Light) -> Lamp {
+    // SAFETY: the caller's: the fields light::xform_calc (0x1CAFB0) builds its volume from.
     unsafe {
-        let light = raw::site::glass_layer_light::light(ctx).expect("the light taken");
         Lamp {
             kind: read(light.kind()) & 0xF,
             position: floats(light.position()),
@@ -389,6 +393,114 @@ pub fn face_lights(ctx: &Context<'_>) -> bool {
         (floats(light.position()), read(site::frame(ctx).expect("its frame").face()) as usize)
     };
     DRAWN.with(ctx.thread(), |drawn| drawn.seen.as_ref().is_some_and(|seen| seen.faces(&lamp, face)))
+}
+
+/// The most shadow maps of a frame's lamps kept for the run. One more is drawn again.
+const FACES: usize = 48;
+
+/// A shadow face of a point lamp in a frame.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Face {
+    lamp: u32,
+    face: u32,
+    frame: u32,
+}
+
+/// The map of one, kept: the lights' stage draws every lamp's into one target a size.
+struct FaceMap {
+    of: Face,
+    /// The place of that target among the stage's.
+    size: u32,
+    texture: Twin,
+}
+
+struct FaceMaps {
+    device: *mut c_void,
+    maps: [Option<FaceMap>; FACES],
+    /// The face whose map is being drawn, to be kept.
+    drawing: Option<(Face, u32)>,
+}
+
+static FACE_MAPS: Lock<Option<ThreadBound<FaceMaps>>> = Lock::new(None);
+
+impl FaceMaps {
+    /// SAFETY: `stage` is the lights' stage, `size` a place of its shared maps.
+    unsafe fn shared(stage: raw::StageLights, size: u32) -> Option<raw::HwResource> {
+        // SAFETY: the caller's: the shared maps' textures, made with the stage.
+        unsafe { stage.shadow_maps().at(size as usize).texture()?.hw_resource() }
+    }
+}
+
+/// The face at `glass_layer.face_map`, and the place of its map's target; none for a lamp with maps of its own.
+fn face_at(ctx: &Context<'_>) -> (raw::StageLights, Option<(Face, u32)>) {
+    use raw::site::glass_layer_face_map as site;
+    // SAFETY: render_shadowed_light's EBX, its arguments on EBP and its locals on ESP at the site.
+    unsafe {
+        let stage = site::stage(ctx).expect("the lights' stage");
+        let light = site::args(ctx).and_then(|args| args.light()).expect("render_shadowed_light's light");
+        let frame = site::frame(ctx).expect("its frame");
+        let of = Face { lamp: light.address(), face: read(frame.face()), frame: MOVING.with(ctx.thread(), |moving| moving.frame()) };
+        (stage, (read(light.static_shadows()) == 0).then(|| (of, read(frame.map_size()))))
+    }
+}
+
+/// At `glass_layer.face_map` in the frame's own lighting: a face that will light the glass is kept once drawn.
+pub fn note_face(ctx: &Context<'_>) {
+    let thread = ctx.thread();
+    let Some(seen) = seen(thread) else { return };
+    let (_, Some(face)) = face_at(ctx) else { return };
+    // SAFETY: the light, as `face_at` read it.
+    let lamp = unsafe { raw::site::glass_layer_face_map::args(ctx).and_then(|args| args.light()).map(|light| lamp_of(light)) }.expect("the light");
+    if lamp.reach().is_none_or(|reach| seen.meets(&Volume::Ball(reach))) && seen.faces(&lamp.position, face.0.face as usize) {
+        FACE_MAPS.with(thread, |maps| {
+            let maps = maps.get_or_insert_with(|| ThreadBound::new(thread, FaceMaps { device: null_mut(), maps: [const { None }; FACES], drawing: None }));
+            if let Some(maps) = maps.get_mut(thread) {
+                maps.drawing = Some(face);
+            }
+        });
+    }
+}
+
+/// At `glass_layer.face_drawn`: its map is in the shared target.
+pub fn keep_face(ctx: &Context<'_>) {
+    let thread = ctx.thread();
+    FACE_MAPS.with(thread, |maps| {
+        let Some(maps) = maps.as_mut().and_then(|maps| maps.get_mut(thread)) else { return };
+        let Some((of, size)) = maps.drawing.take() else { return };
+        // SAFETY: the site's EBX is the lights' stage; the size is the one its map was drawn at.
+        let shared = unsafe { raw::site::glass_layer_face_drawn::stage(ctx).and_then(|stage| FaceMaps::shared(stage, size)) };
+        // SAFETY: the render thread: the device is the frame's.
+        let device = unsafe { raw::image::device_global().device().map(|device| device.d3d()) }.expect("glass_layer: the device").cast();
+        let Some(shared) = shared else { return };
+        if maps.device != device {
+            maps.maps = [const { None }; FACES];
+            maps.device = device;
+        }
+        // One of another frame at this size, or a new one.
+        let place = maps.maps.iter().position(|map| map.as_ref().is_some_and(|map| map.size == size && map.of.frame != of.frame))
+            .or_else(|| maps.maps.iter().position(Option::is_none));
+        let Some(map) = place.map(|place| &mut maps.maps[place]) else { return };
+        if map.is_none() {
+            *map = Twin::of(device, shared).map(|texture| FaceMap { of, size, texture });
+        }
+        if let Some(map) = map {
+            map.of = of;
+            copy_whole(map.texture.0.0, shared);
+        }
+    });
+}
+
+/// At `glass_layer.face_map` in the run: the face's map as the frame drew it, back in the shared target. False:
+/// it was not kept.
+pub fn give_face(ctx: &Context<'_>) -> bool {
+    let thread = ctx.thread();
+    let (stage, Some((of, size))) = face_at(ctx) else { return false };
+    FACE_MAPS.with(thread, |maps| {
+        let kept = maps.as_ref().and_then(|maps| maps.get(thread)).and_then(|maps| maps.maps.iter().flatten().find(|map| map.of == of && map.size == size));
+        // SAFETY: the lights' stage and the place of the map's target.
+        let shared = unsafe { FaceMaps::shared(stage, size) };
+        kept.zip(shared).map(|(kept, shared)| copy_whole(shared, kept.texture.0.0)).is_some()
+    })
 }
 
 /// A single reference a D3D11 creation method or getter returned.
@@ -838,6 +950,7 @@ pub fn close(thread: &Thread) {
     STATES.with(thread, |slot| *slot = None);
     Scratch::let_go(thread);
     DECAL_BLENDS.with(thread, |slot| *slot = None);
+    FACE_MAPS.with(thread, |slot| *slot = None);
 }
 
 /// A pass's states as the backend is shown them for one of the run's draws.
@@ -2102,6 +2215,12 @@ pub fn rain_matrix(ctx: &Context<'_>) {
         let matrix: [f32; 16] = floats(stage.renderer().expect("the renderer").rain_matrix());
         write_floats(frame.matrix(), matrix);
     }
+}
+
+/// One texture into another of its descriptor.
+fn copy_whole(to: raw::HwResource, from: raw::HwResource) {
+    // SAFETY: two live textures of one descriptor on the device.
+    unsafe { raw::engine_context_copy_resource(Some(immediate()), Some(to), Some(from)) };
 }
 
 /// The pixels of `rect` of one texture into another of its descriptor, no depth-stencil's.

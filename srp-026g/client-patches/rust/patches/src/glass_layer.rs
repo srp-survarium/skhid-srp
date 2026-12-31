@@ -27,7 +27,7 @@ use crate::vostok::console::Fault;
 use crate::vostok::glass_layer::{self as stage, Replaced};
 use crate::vostok::glass_layer_gate_Run as RUN;
 use crate::vostok::{
-    Context, Flow, GateState, GlassLayerOnGodRaysExit, GlassLayerOnLampFaceExit, GlassLayerOnLightExit, GlassLayerOnNormalCopyExit, GlassLayerOnRainAdvanceExit,
+    Context, Flow, GateState, GlassLayerOnFaceMapExit, GlassLayerOnGodRaysExit, GlassLayerOnLampFaceExit, GlassLayerOnLightExit, GlassLayerOnNormalCopyExit, GlassLayerOnRainAdvanceExit,
     GlassLayerOnRainMapExit, GlassLayerOnResolveExit, NoExit, Thread,
 };
 
@@ -595,6 +595,25 @@ pub fn on_lamp_face(ctx: &mut Context<'_>) -> Flow<GlassLayerOnLampFaceExit> {
         Run::Light(_) if !stage::face_lights(ctx) => Flow::Exit(GlassLayerOnLampFaceExit::Skipped),
         _ => Flow::Continue,
     }
+}
+
+/// The map of a point lamp's shadow face is about to be drawn: the frame's is kept for the run,
+/// where the same map lights the glass.
+pub fn on_face_map(ctx: &mut Context<'_>) -> Flow<GlassLayerOnFaceMapExit> {
+    match RUN.read(ctx.thread()) {
+        Run::Opaque => stage::note_face(ctx),
+        Run::Light(_) if stage::give_face(ctx) => return Flow::Exit(GlassLayerOnFaceMapExit::Kept),
+        _ => {}
+    }
+    Flow::Continue
+}
+
+/// It is drawn, if it was to be.
+pub fn on_face_drawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if RUN.read(ctx.thread()) == Run::Opaque {
+        stage::keep_face(ctx);
+    }
+    Flow::Continue
 }
 
 /// A light waiting for its first draw stays so until the frame's last walk
