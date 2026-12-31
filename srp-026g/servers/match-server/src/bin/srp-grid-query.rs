@@ -1189,8 +1189,11 @@ mod tests {
         let Way::Found(nodes, kinds) = walked(&grid, low_a, low_b) else { panic!("a walk across the floor") };
         assert_eq!((nodes.first(), nodes.last(), nodes.len(), kinds.len()), (Some(&low_a), Some(&low_b), kinds.len(), nodes.len()));
         assert!(kinds.iter().all(|&k| k == LinkKind::Walk));
-        let Way::Found(_, kinds) = walked(&grid, high, low_near) else { panic!("a walk off the shelf") };
-        assert!(kinds.contains(&LinkKind::Drop));
+        // Off the shelf by a link that is walked off: a Drop, or a gap pass's bridge walked off the same edge.
+        let Way::Found(nodes, kinds) = walked(&grid, high, low_near) else { panic!("a walk off the shelf") };
+        let down = (1..nodes.len()).find(|&i| grid.position(nodes[i - 1]).y - grid.position(nodes[i]).y > 1.4).expect("a link down the shelf");
+        let asks = keys_of(&grid, nodes[down - 1], nodes[down], kinds[down]);
+        assert!(matches!(asks, Keys::Drop | Keys::Pressed(Takeoff::WalkOff)), "walked off: {asks:?}");
         let Way::NoWay { searched: Some(searched), nearest: Some((nodes, _)) } = walked(&grid, low_near, high) else {
             panic!("no walk up 1.5 m")
         };
@@ -1276,12 +1279,15 @@ mod tests {
 
     #[test]
     fn a_walk_takes_no_pressed_gap_jump_and_the_grid_reach_does() {
-        // Two floors with a 0.5 m gap between them: the gap pass makes pressed GapJump links across (the default body).
+        // Two floors with a 2.5 m gap between them, too wide to walk off: the gap pass makes GapJump links across that ask a
+        // jump, a sprint or a few steps first (the default body).
         let mut tris = quad(0.0, 4.0, 0.0, 4.0, 0.0).to_vec();
-        tris.extend(quad(4.5, 9.0, 0.0, 4.0, 0.0));
+        tris.extend(quad(6.5, 9.0, 0.0, 4.0, 0.0));
         let grid = WalkGrid::build(&tris, [0.0, 0.0, 9.0, 4.0], 0.25, mapdata::Body::default());
         let off = grid.off_links();
-        assert!(!off.is_empty() && off.iter().all(|l| l.kind == LinkKind::GapJump && matches!(l.press, Takeoff::Press(_))), "{off:?}");
+        assert!(off.iter().all(|l| l.kind == LinkKind::GapJump && !matches!(l.press, Takeoff::WalkOff)), "{off:?}");
+        let pressed = |is: fn(Takeoff) -> bool| off.iter().any(|l| is(l.press));
+        assert!(pressed(|p| matches!(p, Takeoff::Press(_))) && pressed(|p| matches!(p, Takeoff::Sprint(_))), "{off:?}");
         for l in off {
             assert_eq!(off_link_of(&grid, l.from, l.to, LinkKind::GapJump), Some(*l));
             assert_eq!(off_link_of(&grid, l.from, l.to, LinkKind::GapDrop), None);
