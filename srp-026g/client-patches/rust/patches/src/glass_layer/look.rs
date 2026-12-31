@@ -524,22 +524,102 @@ pub struct Seen {
     pub region: Region,
     /// The rooms it is in.
     pub sight: Sight,
-    /// The boxes of the world it is in, and the one around them all.
-    glass: Few<Glass, BOXES>,
+    /// The boxes of the world it is in.
+    glass: Boxes,
+}
+
+/// The boxes of a frame's glass by their sides, for the lists of the scene that are walked against them all:
+/// the compiler tests four at a time. An empty place touches nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Boxes {
+    low: [[f32; BOXES]; 3],
+    high: [[f32; BOXES]; 3],
+    count: usize,
+    /// Around them all.
     all: Glass,
+}
+
+impl Boxes {
+    /// None for no box.
+    fn of(few: &Few<Glass, BOXES>) -> Option<Boxes> {
+        let all = few.iter().reduce(Glass::with)?;
+        let mut boxes = Boxes { low: [[f32::INFINITY; BOXES]; 3], high: [[f32::NEG_INFINITY; BOXES]; 3], count: 0, all };
+        for (place, Glass(b)) in few.iter().enumerate() {
+            for k in 0..3 {
+                boxes.low[k][place] = b[k];
+                boxes.high[k][place] = b[3 + k];
+            }
+            boxes.count += 1;
+        }
+        Some(boxes)
+    }
+
+    fn at(&self, place: usize) -> Glass {
+        Glass(core::array::from_fn(|k| if k < 3 { self.low[k][place] } else { self.high[k - 3][place] }))
+    }
+
+    fn iter(&self) -> impl Iterator<Item = Glass> {
+        (0..self.count).map(|place| self.at(place))
+    }
+
+    /// The places of those a volume can touch, a bit each. One of numbers that are none can touch all.
+    fn touched_by(&self, volume: &Volume) -> u32 {
+        if !self.all.touches(volume) {
+            return 0;
+        }
+        match volume {
+            Volume::Ball(ball) if ball.radius >= 0.0 => {
+                let mut away = [0.0f32; BOXES];
+                for k in 0..3 {
+                    let at = ball.centre[k];
+                    for ((away, low), high) in away.iter_mut().zip(&self.low[k]).zip(&self.high[k]) {
+                        let (below, above) = (low - at, at - high);
+                        let out = if below > above { below } else { above };
+                        let out = if out > 0.0 { out } else { 0.0 };
+                        *away += out * out;
+                    }
+                }
+                let within = ball.radius * ball.radius;
+                away.iter().enumerate().fold(0, |places, (place, away)| places | u32::from(!(*away > within)) << place) & self.places()
+            }
+            Volume::Ball(_) => self.places(),
+            Volume::Box { centre, sides } => {
+                let mut apart = [false; BOXES];
+                for k in 0..3 {
+                    let reach = sides[0][k].abs() + sides[1][k].abs() + sides[2][k].abs();
+                    let (from, to) = (centre[k] - reach, centre[k] + reach);
+                    for ((apart, low), high) in apart.iter_mut().zip(&self.low[k]).zip(&self.high[k]) {
+                        *apart |= (*low > to) | (*high < from);
+                    }
+                }
+                let near = apart.iter().enumerate().fold(0, |places, (place, apart)| places | u32::from(!apart) << place) & self.places();
+                (0..self.count).filter(|place| near >> place & 1 != 0 && self.at(*place).touches(volume)).fold(0, |places, place| places | 1 << place)
+            }
+        }
+    }
+
+    fn places(&self) -> u32 {
+        if self.count == BOXES { u32::MAX } else { (1 << self.count) - 1 }
+    }
 }
 
 /// The most boxes the frame's glass is known by: a bit of a word each ([`Seen::covered`]).
 const BOXES: usize = 32;
 
-/// For each box of a frame's glass, the first place of a list from which on what is there can be seen on it.
+/// Which boxes of a frame's glass things of a list cover whole, one after the other.
 #[derive(Clone, Copy, Debug)]
-pub struct Covered([usize; BOXES]);
+pub struct Covered {
+    /// The places of those that cover some last of all, and which boxes, a bit each.
+    froms: [(usize, u32); BOXES],
+    runs: usize,
+    /// The boxes nothing covers.
+    bare: u32,
+}
 
 impl Seen {
     /// Whether any of a volume can be on the glass. A volume of numbers that are none can.
     pub fn meets(&self, volume: &Volume) -> bool {
-        self.all.touches(volume) && self.glass.iter().any(|glass| glass.touches(volume))
+        self.glass.touched_by(volume) != 0
     }
 
     /// Whether a lamp can light any of the glass.
@@ -551,29 +631,28 @@ impl Seen {
     /// For each box of the glass, the place of the last of `count` things that covers it whole: `inside` says of a
     /// thing where it covers all, as a box (its middle and its three half sides, at right angles), if it does anywhere.
     pub fn covered(&self, count: usize, inside: impl Fn(usize) -> Option<([f32; 3], [[f32; 3]; 3])>) -> Covered {
-        let mut last = [0; BOXES];
-        let mut open: u32 = 0;
-        for (place, _) in self.glass.0.iter().enumerate().filter(|(_, glass)| glass.is_some()) {
-            open |= 1 << place;
-        }
+        let mut bare = self.glass.places();
+        let mut froms = [(0, 0); BOXES];
+        let mut runs = 0;
         for place in (0..count).rev() {
-            if open == 0 {
+            if bare == 0 {
                 break;
             }
             let Some((centre, sides)) = inside(place) else { continue };
-            for (at, glass) in self.glass.0.iter().enumerate() {
-                if open >> at & 1 != 0 && glass.is_some_and(|glass| glass.is_inside(&centre, &sides)) {
-                    last[at] = place;
-                    open &= !(1 << at);
-                }
+            let over = (0..self.glass.count).filter(|at| bare >> at & 1 != 0 && self.glass.at(*at).is_inside(&centre, &sides)).fold(0, |over, at| over | 1 << at);
+            if over != 0 {
+                froms[runs] = (place, over);
+                runs += 1;
+                bare &= !over;
             }
         }
-        Covered(last)
+        Covered { froms, runs, bare }
     }
 
     /// Whether the thing at `place` can be on glass that none after it covers.
     pub fn meets_open(&self, covered: &Covered, place: usize, volume: &Volume) -> bool {
-        self.glass.0.iter().zip(covered.0).any(|(glass, last)| place >= last && glass.is_some_and(|glass| glass.touches(volume)))
+        let open = covered.froms[..covered.runs].iter().filter(|(from, _)| place >= *from).fold(covered.bare, |open, (_, over)| open | over);
+        open != 0 && self.glass.touched_by(volume) & open != 0
     }
 
     /// Whether a shadow face of the point lamp at `lamp` can light any of the glass.
@@ -664,8 +743,8 @@ pub fn shown(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], sheets: 
         lit.add(place);
         boxes.iter().flatten().filter_map(|part| part.common(&sheet.bounds)).for_each(|part| glass.add(part));
     }
-    let shown = parts.iter().reduce(Bounds::with).filter(|_| lit != Lit::NONE).zip(glass.iter().reduce(Glass::with));
-    Shows { seen: shown.map(|(all_parts, all)| Seen { region: all_parts.region(size), sight, glass, all }), lit, look }
+    let shown = parts.iter().reduce(Bounds::with).filter(|_| lit != Lit::NONE).zip(Boxes::of(&glass));
+    Shows { seen: shown.map(|(all, glass)| Seen { region: all.region(size), sight, glass }), lit, look }
 }
 
 /// The places on a look's screen of what moves, each eight numbers for glass_composite.ps MARKS: its sides in the
@@ -1134,6 +1213,29 @@ mod tests {
         assert!(needed(0, [8.0, 0.0, 12.0]) && needed(1, [8.0, 0.0, 12.0]));
         let none = seen.covered(3, |_| None);
         assert!(seen.meets_open(&none, 0, &Volume::Ball(Ball { centre: [0.0, 0.0, 10.0], radius: 0.5 })));
+    }
+
+    #[test]
+    fn the_boxes_together_touch_what_each_does() {
+        let mut few = Few::<Glass, BOXES>::NONE;
+        for k in 0..20 {
+            let at = [k as f32 * 7.0 % 31.0, k as f32 * 3.0 % 17.0, k as f32 * 11.0 % 29.0];
+            few.add(Glass([at[0], at[1], at[2], at[0] + 1.0, at[1] + 0.1, at[2] + 2.0]));
+        }
+        let boxes = Boxes::of(&few).expect("twenty");
+        let (sin, cos) = 0.7f32.sin_cos();
+        let mut touched = 0;
+        for k in 0..500 {
+            let centre = [k as f32 * 0.37 % 33.0, k as f32 * 0.91 % 19.0, k as f32 * 0.53 % 31.0];
+            let by = 0.5 + k as f32 % 5.0;
+            for volume in [Volume::Ball(Ball { centre, radius: by }), Volume::Box { centre, sides: [[cos * by, 0.0, sin * by], [0.0, 1.0, 0.0], [-sin, 0.0, cos]] }] {
+                let each = boxes.iter().enumerate().filter(|(_, glass)| glass.touches(&volume)).fold(0, |places, (place, _)| places | 1 << place);
+                assert_eq!(boxes.touched_by(&volume), each);
+                touched += each.count_ones();
+            }
+        }
+        assert!(touched > 100, "{touched}");
+        assert_eq!(boxes.touched_by(&Volume::Ball(Ball { centre: [0.0; 3], radius: f32::NAN })), boxes.places());
     }
 
     #[test]

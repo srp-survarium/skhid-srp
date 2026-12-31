@@ -8,8 +8,8 @@
 // LIT writes C, a pixel's light times its opacity, and its opacity (the albedo's as it is after the
 // decals); COPY t_c as it is, which laid over the frame is C blended ONE, INV_SRC_ALPHA; PLACE the nearest
 // sheet's view depth, t_b, into the frame's; OPAQUE the frame's again, from its hardware depth, t_a, as
-// copy_depth_rt.ps makes it (the mode's second texel: the projection's [3][2] and [2][2]). Each pixel
-// reads its own texel of every texture.
+// copy_depth_rt.ps makes it (the mode's second texel: the projection's [3][2] and [2][2]); ONES and RED what
+// two of the lighting's targets are cleared to. Each pixel reads its own texel of every texture.
 //
 // The look: which part of the screen can show glass, for the frames that follow (exe patch 447, glass_layer/look.rs).
 // GRID, a texel for 8x8 pixels: x the farthest and y the nearest of the opaque view depth, z the
@@ -29,7 +29,7 @@ Texture2D t_c : register(t124);
 Texture2D t_mode : register(t125);
 Texture2D t_sheets : register(t121);    // MARKS: the nearest sheets' view depth
 
-static const int LIT = 1, COPY = 2, PLACE = 3, GRID = 4, COARSER = 5, MARKS = 6, CELLS = 7, OPAQUE = 8;
+static const int LIT = 1, COPY = 2, PLACE = 3, GRID = 4, COARSER = 5, MARKS = 6, CELLS = 7, OPAQUE = 8, ONES = 9, RED = 10;
 static const float NONE = 3.402823466e+38f;
 static const float FAR = 1e6f;
 static const float STEPS[4] = { 0.004f, 0.06f, 0.2f, 0.6f };  // glass_layer/look.rs STEPS
@@ -331,6 +331,10 @@ float4 main(Input input) : SV_Target
         float2 planes = t_mode.Load(int3(1, 0, 0)).xy;
         return planes.x / (t_a.Load(pixel).x - planes.y);
     }
+    [branch] if (fill == ONES)
+        return 1;
+    [branch] if (fill == RED)
+        return float4(1, 0, 0, 0);
     [branch] if (fill == GRID)
         return grid(at);
     [branch] if (fill == COARSER)

@@ -29,9 +29,6 @@ const GBUFFER: usize = 1;
 const DECALS: usize = 2;
 /// The distortion's offsets and mask, drawn anew by each execute.
 const OFFSETS: usize = 3;
-const AO: usize = 5;
-const AMBIENT: usize = 6;
-const SUN_MASK: usize = 9;
 const COMPOSITION: usize = 11;
 const LATE_LIGHTS: usize = 16;
 const DISTORTION: usize = 19;
@@ -83,6 +80,9 @@ enum Fill {
     Cells = 7,
     /// The frame's hardware depth, and the mode's own texture with its projection.
     Opaque = 8,
+    /// Nothing read: 1 in all four, and 1 in the red alone.
+    Ones = 9,
+    Red = 10,
 }
 
 // Render targets by their index in the context's table (renderer-026g.md 1.1).
@@ -93,7 +93,10 @@ const ALBEDO: usize = 13;
 const PARAMETERS: usize = 15;
 const DISTORTION_OFFSETS: usize = 16;
 const DISTORTION_MASK: usize = 17;
+const SUN_SHADOW: usize = 8;
 const ACCUM_DIFFUSE: usize = 31;
+const AMBIENT_LIGHTS: usize = 32;
+const AMBIENT_MASK: usize = 33;
 const ACCUM_SPECULAR: usize = 34;
 const GENERIC0: usize = 55;
 /// $user$particle_lighting: the light of the lit particles, and what they let
@@ -427,21 +430,28 @@ struct LampMaps {
 
 static LAMP_MAPS_KEPT: Lock<Option<ThreadBound<LampMaps>>> = Lock::new(None);
 
-/// The map at `glass_layer.lamp_map`, its lamp, the place of its target among the stage's and that target; none for a
-/// lamp with maps of its own.
-fn map_at(ctx: &Context<'_>) -> Option<(MapId, Lamp, u32, raw::HwResource)> {
+/// Where a map at `glass_layer.lamp_map` is drawn.
+enum MapTarget {
+    /// The lamp's own, which it keeps from frame to frame.
+    Own,
+    /// The one of its size that all lamps share: its place among the stage's, and the texture.
+    Shared(u32, raw::HwResource),
+}
+
+fn map_at(ctx: &Context<'_>) -> Option<(MapId, Lamp, MapTarget)> {
     // SAFETY: render_to_hw_shadowmap's arguments by ESP at its entry: the lights' stage, a live light and a place of
     // the stage's shared maps, made with it.
     unsafe {
         let args = raw::site::glass_layer_lamp_map::args(ctx).expect("render_to_hw_shadowmap's arguments");
         let light = args.light().expect("its light");
-        if read(light.static_shadows()) != 0 {
-            return None;
-        }
         let of = MapId { lamp: light.address(), face: read(args.face()), frame: ENDED.with(ctx.thread(), |ended| *ended) };
-        let size = read(args.size());
-        let target = args.stage().expect("its stage").shadow_maps().at(size as usize).texture()?.hw_resource()?;
-        Some((of, lamp_of(light), size, target))
+        let target = if read(light.static_shadows()) != 0 {
+            MapTarget::Own
+        } else {
+            let size = read(args.size());
+            MapTarget::Shared(size, args.stage().expect("its stage").shadow_maps().at(size as usize).texture()?.hw_resource()?)
+        };
+        Some((of, lamp_of(light), target))
     }
 }
 
@@ -449,7 +459,7 @@ fn map_at(ctx: &Context<'_>) -> Option<(MapId, Lamp, u32, raw::HwResource)> {
 pub fn note_map(ctx: &Context<'_>) {
     let thread = ctx.thread();
     let Some(seen) = seen(thread) else { return };
-    let Some((of, lamp, size, target)) = map_at(ctx) else { return };
+    let Some((of, lamp, MapTarget::Shared(size, target))) = map_at(ctx) else { return };
     let lights = seen.is_lit_by(&lamp) && (lamp.kind != 0 || seen.faces(&lamp.position, of.face as usize));
     if lights {
         LAMP_MAPS_KEPT.with(thread, |kept| {
@@ -486,10 +496,15 @@ pub fn keep_map(thread: &Thread) {
     });
 }
 
-/// At `glass_layer.lamp_map` in the run: the map as the frame drew it, back in its target. False: it was not kept.
+/// At `glass_layer.lamp_map` in the run: the map as the frame drew it, back in its target, or in the lamp's own
+/// still. False: it was not kept.
 pub fn give_map(ctx: &Context<'_>) -> bool {
     let thread = ctx.thread();
-    let Some((of, _, size, target)) = map_at(ctx) else { return false };
+    let (of, size, target) = match map_at(ctx) {
+        None => return false,
+        Some((.., MapTarget::Own)) => return true,
+        Some((of, _, MapTarget::Shared(size, target))) => (of, size, target),
+    };
     LAMP_MAPS_KEPT.with(thread, |kept| {
         let maps = kept.as_ref().and_then(|kept| kept.get(thread)).map(|kept| &kept.maps);
         let map = maps.and_then(|maps| maps.iter().flatten().find(|map| map.of == of && map.size == size));
@@ -897,6 +912,8 @@ struct Kept {
     lit: Viewed,
     copy: Viewed,
     place: Viewed,
+    ones: Viewed,
+    red: Viewed,
     /// The mode of OPAQUE with the projection's two numbers in its second texel, and what they are.
     opaque: ColourTarget,
     planes: [f32; 2],
@@ -926,6 +943,8 @@ impl Kept {
             lit: fill_texture(frame.device, Fill::Lit)?,
             copy: fill_texture(frame.device, Fill::Copy)?,
             place: fill_texture(frame.device, Fill::Place)?,
+            ones: fill_texture(frame.device, Fill::Ones)?,
+            red: fill_texture(frame.device, Fill::Red)?,
             opaque: ColourTarget::make(thread, Size { width: 2, height: 1 }, R32G32B32A32_FLOAT)?,
             planes: [0.0; 2],
             rules: [rules(Part::ALL[0])?, rules(Part::ALL[1])?, rules(Part::ALL[2])?, rules(Part::ALL[3])?],
@@ -1697,14 +1716,10 @@ impl Pass {
         // Nothing in what the stages accumulate in, and a depth-stencil as it
         // is where the sky is: the glass alone will have a stencil.
         frame.bind([frame.target(ACCUM_DIFFUSE), frame.target(ACCUM_SPECULAR), frame.target(LOCAL_SPECULAR), None]);
-        // SAFETY: the frame-start clears of these targets, by the engine's own
-        // functions (perform_surfaces_clearing 0x13C660 and each stage's
-        // clear_surfaces); the run's own depth-stencil, whole.
+        // SAFETY: the frame-start clear of these targets, by the engine's own function (perform_surfaces_clearing
+        // 0x13C660); the run's own depth-stencil, whole.
         unsafe {
             raw::engine_clear_render_targets(Some(frame.backend), 0);
-            for stage in [AO, AMBIENT, SUN_MASK].into_iter().filter_map(|slot| frame.stage(slot)) {
-                raw::engine_stage_clear_surfaces(Some(stage));
-            }
             raw::engine_context_clear_depth_stencil(Some(frame.d3d), kept.depth.view() as usize as *mut c_void, CLEAR_DEPTH_STENCIL, 1.0, 0);
         }
         Some(Pass { frame, kept, region, depth, gbuffer })
@@ -1757,6 +1772,14 @@ impl Pass {
         self.fill(kept.room.target(), [null_mut(), null_mut(), frame.shader_view(GENERIC0)], &kept.copy);
         let position = frame.target(POSITION).expect("glass_layer: target 9");
         self.fill(position, [null_mut(), shader_view(&kept.shared.depth), null_mut()], &kept.place);
+        // What the ambient lights are gathered in and the sun's mask, as their stages clear them at the frame's start:
+        // whole, these clears cost more than all of the run's own draws. The AO's stage writes every pixel of the
+        // glass again, or, off, has written none since the frame's start.
+        for (index, reads) in [(AMBIENT_LIGHTS, &kept.ones), (AMBIENT_MASK, &kept.copy), (SUN_SHADOW, &kept.red)] {
+            if let Some(target) = frame.target(index) {
+                self.fill(target, [null_mut(); 3], reads);
+            }
+        }
         frame.slots([null_mut(), null_mut(), null_mut(), kept.step.view.ptr()]);
     }
 
