@@ -502,20 +502,26 @@ pub fn on_constructed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The render thread's frame, taken once for its two draws.
 static TAKEN: Lock<Shown> = Lock::new(Shown::Nothing);
 
-/// The slot of the stage before the particles, the distortion's.
-const BEFORE_PARTICLES: usize = 19;
+/// The slot before the particles', the distortion's.
+const DISTORTION: usize = 19;
 
-/// `glass_layer.stage_done`: the particles are next. What of the fog is
-/// behind the smoke of a grenade goes under it.
+/// The particles are next, the frame's or those behind the panes of the glass
+/// layer: what of the fog is behind the smoke of a grenade goes under it. At
+/// `glass_layer.stage_done`.
+pub(crate) fn before_particles(ctx: &Context<'_>) {
+    let shown = SHOWN.with(ctx.thread(), |shown| *shown);
+    TAKEN.with(ctx.thread(), |taken| *taken = shown);
+    if let Shown::In { scene, frame } = shown
+        && !frame.clouds.is_empty()
+    {
+        stage::draw(ctx, scene, &frame, Side::Behind);
+    }
+}
+
+/// `glass_layer.stage_done`.
 pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if vostok::glass_layer::slot_done(ctx) == BEFORE_PARTICLES {
-        let shown = SHOWN.with(ctx.thread(), |shown| *shown);
-        TAKEN.with(ctx.thread(), |taken| *taken = shown);
-        if let Shown::In { scene, frame } = shown
-            && !frame.clouds.is_empty()
-        {
-            stage::draw(ctx, scene, &frame, Side::Behind);
-        }
+    if vostok::glass_layer::slot_done(ctx) == DISTORTION {
+        before_particles(ctx);
     }
     Flow::Continue
 }

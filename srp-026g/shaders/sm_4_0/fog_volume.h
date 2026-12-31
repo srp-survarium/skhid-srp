@@ -210,7 +210,7 @@ struct fog
 };
 
 // Less than this of what is behind is nothing.
-#define FOG_NOTHING 0.05f
+#define FOG_NOTHING 0.06f
 
 // The probe's light from the four sides, their mean: the smoke cards, which face the eye, had it from there.
 float3 fog_ambient()
@@ -288,11 +288,11 @@ fog fog_of( float2 uv, float2 span, float start, const float first, const float 
 			float	middle	= ( at + next )*0.5f;
 			float3	place	= eye_position + way*middle;
 			// Thinner right before the eye: who stands in it sees the light around them.
-			float	passed	= ( next - at )*metres*smoothstep( 0.f, 2.2f, middle*metres );
+			float	passed	= ( next - at )*metres*smoothstep( 0.f, 1.9f, middle*metres );
 			float	thick	= 0.f;
 			float3	light	= 0.f;
 			float	lit		= -1.f;
-			bool	near	= fine && result.clear > 0.35f;	// past that the small things do not show
+			bool	near	= fine && result.clear > 0.4f;	// past that the small things do not show
 			for ( int v = 0; v < volumes; ++v )
 			{
 				float3	there	= fog_there( v, place, near );

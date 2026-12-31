@@ -49,7 +49,7 @@ the box around them:
    ray, the pixel walks its own.
 
 The ray (`fog_volume.h`) is clipped to the boxes and walked in steps from 0.65 m that grow by a third,
-and ends where 5 % is let through. At a step: the swirls (`textures/engine/fog_volume_shape`, a
+and ends where 6 % is let through. At a step: the swirls (`textures/engine/fog_volume_shape`, a
 64 x 64 x 64 volume of two noise fields that repeats, one bilinear read for all eight corners), which take
 the fog apart where it thins out; the sun by one or two reads of the nearest cascade that has the step's
 middle; what of the light the fog has let come that far, by the depth in it and one more read toward the
