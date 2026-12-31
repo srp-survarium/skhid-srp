@@ -35,9 +35,8 @@ marked [pick] is a worker's choice the owner may change.
 - Bots: one face a bot, fixed for the match (drawn over all the faces from the second the match
   is made and the bot's number in it). [pick]
 - Every game draws every player with that face: the match's players, its late joiners, its
-  bots. The server's bots never join late (they are put in when a match is made; the registry
-  takes none into a running match); a test bot (an srp-bot account) joins as any account, with
-  its account's face.
+  bots. A new bot that comes into a running match (`match.md` section 39) has its face by the
+  same draw; a test bot (an srp-bot account) joins as any account, with its account's face.
 
 ## What is drawn
 

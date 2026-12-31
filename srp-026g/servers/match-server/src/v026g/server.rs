@@ -201,7 +201,7 @@ pub fn bot_tuning_from_env() -> io::Result<Arc<LiveTuning>> {
 /// (`SRP_RELAYS`, parsed once by the caller). `bot_tuning` is what the
 /// matches' bots run on ([`bot_tuning_from_env`]): parsed by the caller, so that a
 /// restart of this server keeps the store the admin page changes. `bot_refill`: whether a
-/// bot that left for a human comes back (`SRP_BOT_REFILL_S`, parsed once by the caller).
+/// bot takes a human's part again once he left (`SRP_BOT_REFILL_S`, parsed once by the caller).
 // Each of `relays`, `bot_tuning`, `folders` and `bot_refill` is parsed once by the caller, srp.
 #[allow(clippy::too_many_arguments)]
 pub fn run_on_with_replays(

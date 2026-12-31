@@ -243,6 +243,12 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   (`ObjectiveMap::dial_reads`), each reading with a dead band of its own (`SkillTuning::dial_band`): the K/D against humans, by which
   a team is to be about even with them and the bots of a lone room to lose more duels than they win; in Catch the Artifact the best
   bot's held time over the best human's, and no kill. There it never steps down while a person leads by the whole match's held time.
+- **A bot that comes while the match runs** (`srp-026g/docs/notes/match.md` section 39). One that left for a human comes back to its
+  own place (`Bots::come_back`): made again of its role, in the kit and the Arms Race rung it left in. A new one's place is added
+  first (`Bots::push_place`) and its bot is made once every game has the place (`Bots::join`). Both are put together by
+  `BotMaker` at the crew's present skill, and no dial is made anew. What the match tells the bots by place stays through an
+  absence, and a new place is told what the places of the start were. Where every player is alone a new bot's side gets its state
+  then (`SideStates::add_lone`), and a returned bot's side plays as from a round's start.
 - **A life's skill** is made in one place (`CrewState::life_skill`) and taken at the spawn (`Bot::take_skill`): the dial's with the
   score's part (`score_skill.rs`; the commander's stage of that name looks at the score, two teams only). It is two numbers. A side
   behind gains in both; a side ahead loses in the first alone. `Bot::skill` is the aim's and the reactions' (the hit rate, the

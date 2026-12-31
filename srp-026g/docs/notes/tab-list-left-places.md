@@ -16,10 +16,12 @@ entry should be removed"). Patch 43 (own row gold): `patch_026g.py` `TAB_SELF`, 
   - the player leaves by its own word (Leave match, 0xE0): the server's 0xEA, 300 ms ahead;
   - the player's link is silent past `SRP_MATCH_CLIENT_TIMEOUT_SECONDS` (10 s): the server
     gives the place up the same way (0xEA);
-  - a server bot gives its place up (to a late joiner);
+  - a server bot gives its place up (to a late joiner, or to a player come back to a full
+    side);
   - a newcomer's join fails after its place was prepared (it never entered).
 - **A row comes (back) when:** the place enters (0xE9): at the start, as each player has loaded;
-  a late joiner when it is let in; a lost player whose game comes back to the same place.
+  a late joiner when it is let in; a lost player whose game comes back to the same place; a
+  server bot that comes back to its place, or a new one on its own.
 - **Coming back after leaving** is a new place (rooms): the old place's row is gone, the new
   one is its only row, with its fresh numbers. Two places of one name never both show.
 - **Places not in yet:** a place still loading at the match's start, or a newcomer being

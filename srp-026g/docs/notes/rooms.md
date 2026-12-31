@@ -99,10 +99,10 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - A bot round is 8 v 8 from its start to its end: the size a room with bots
     starts with in the create window (`pvb/default_size`, the one source of
     both). Bots fill each side to it, and each newcomer takes one bot's place:
-    four in a match, the 20 places it has less the 16 it starts with. A human
-    who leaves is not replaced by a bot; the next newcomer fills his place
-    before a bot's. A squad's second goes beside the first, in a bot's place if
-    their side has no other. Until 2026-12-23 a round started 5 v 5 and grew to
+    four in a match at most, the 20 places it has less the 16 it starts with. A
+    human who leaves is replaced by a bot again ("With bots", below), and a new
+    bot's place is one of the 20. A squad's second goes beside the first, in a
+    bot's place if their side has no other. Until 2026-12-23 a round started 5 v 5 and grew to
     8 v 8, for ten newcomers; so few come that full teams from the start are
     worth more (more than 5 people in 49 of 2,321 bot matches of 14 days).
     A joining player gets a fresh roster index. The server waits
@@ -113,13 +113,15 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     all (`pvb/ffa_default_size`), in every room with bots, whatever the room's size a
     side (`Room::bot_fill`). Members past it play too, with no bot. For each human
     who comes a bot leaves: the lowest by the mode's own count, never the
-    leader or the objective's holder (`late_join/retire.rs`); with none left
-    to leave, the human plays beside them. Once the leader has two thirds of
+    leader or the objective's holder (`late_join/retire.rs`); with none free
+    to leave, the human plays beside them (a bot leaves later, once one may,
+    while `SRP_BOT_REFILL_S` is on). Once the leader has two thirds of
     the goal nobody comes in any more (reason 9, "Late joins"). The window
     and the list count such a match's players in all ("10 players").
-  - A round has 20 roster indices including departed players, retired bots
-    and failed reservations. Once used, an index stays used through the end
-    of the map. Further arrivals queue for the next vote. The room list
+  - A round has 20 roster indices including departed players, retired bots,
+    new bots' places (dropped ones too) and failed reservations. Once used, an
+    index stays used through the end of the map; only the bot that had it comes
+    back to it. Further arrivals queue for the next vote. The room list
     appends the number of bots and the queue flag to mixed rows. The room
     header appends the bot count and the number of bot cards. Member
     indices still refer to humans.
@@ -510,13 +512,34 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
         place is open, else to the other; one who came during the match goes beside its squad
         mate, else to the team with fewer people. The owner's arrangement stays for the next
         match; only one who came during this one is listed on the team it played on.
-      - A match has 20 places and never gives one twice: 8 newcomers in 6 v 6, 4 in 8 v 8. The next one is let into the room, told the match has reached its player
-        limit (`J;-1;7`), and takes a bot's place at the next Start.
+      - A match has 20 places and never gives one twice: 8 newcomers in 6 v 6, 4 in 8 v 8, fewer
+        once new bots have taken places. The next one is let into the room, told the match has
+        reached its player limit (`J;-1;7`), and takes a bot's place at the next Start.
       - Its bots wait for their map before they enter, however long it loads, as in a public
         round.
+    - **A player who leaves is replaced by a bot** (every room's match with bots, the public
+      rounds too, of teams or every player alone; the mechanics: `match.md` §39). A side short of
+      its fill gets a bot again.
+      - When: at once after the player's own Leave or a removal as idle. A player whose link was
+        lost or game broke, or who never came in, is waited for `SRP_BOT_REFILL_S` (30 s) first;
+        a game connected within that gets the wait once more from then. A newcomer whose entry
+        failed is not waited for.
+      - Which bot: one that left for a human comes back to its own place, the longest out first,
+        in the kit it left in and with its Arms Race gun, and takes no new place. With none of
+        the side's out, the match asks for a new bot and the lobby gives it a new place of the
+        20, leaving `SRP_BOT_REFILL_KEEP` places (2) for newcomers.
+      - No bot comes with 30 s or less left, in Free for All once the leader has two thirds of
+        the goal, or into a team that respawns no more. A new bot is asked for only while the
+        match would take a newcomer ("Why it cannot go in now", below), and added only while no
+        member can go in (a player comes first) and no maintenance is near.
+      - A player who comes back after a bot came for them enters as before; the side is then one
+        over, and a bot leaves as soon as one safely can.
+      - `SRP_BOT_REFILL_S` = `0` or `off`: none of this, no bot comes into a running match.
     - Its free-for-all is a public one's: filled to Free for All's own size and not to the teams'
       (the teams stay the owner's for the next match of two).
-    - Its matches count towards `SRP_PVB_MAX_MATCHES` with Play vs Bots'; at that many Start
+    - Its matches count towards `SRP_PVB_MAX_MATCHES` with Play vs Bots', from their start, one
+      that starts full of players too (while `SRP_BOT_REFILL_S` is on: a bot may yet come, so it
+      holds the bots' map); at that many Start
       makes no match and says so with the two numbers (code 18; until 2026-12-23 the log alone did),
       as it says why for every other reason (next).
     - It pays as Player vs Bots with the [common rates](equipment-levels.md).
@@ -578,21 +601,22 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   that broke: its seat is kept and Play takes it back there, `Matchmaking::held_places`)
   while they are still members of the room; once the room lets them go (their game gone past
   its ~90 s, or Leave) their place is free. A place given up (left by its own word, a
-  failed join) does not count. The side with fewer players full that way, the other one; both full: it waits
-  ("The match is full."). The roster's 20 places, never used twice, are the match server's
+  failed join) does not count. A bot that comes in for such a player (**A player who leaves**,
+  above) does not free the place: it stays theirs. The side with fewer players full that way,
+  the other one; both full: it waits ("The match is full."). The roster's 20 places, never used twice, are the match server's
   own limit ("player limit"). Until then a joiner could fill a side a player came back to,
   past the room's size.
 - **What the list says of a room's places:** `free`, those a join takes ("7 open"; a private
   room's seats, whatever its match still takes), and since 2026-12-23 `to play` beside it, how
   many would play if they came now (`Room::places_to_play`): while a match is played no more than
-  its roster has left (20 less the places given, less the members not in the match, who each hold
-  one), before it every free seat. A private room with `free` places and none `to play` lets
-  players in for its next match.
+  its roster has left (20 less the places given, new bots' among them, less the members not in
+  the match, who each hold one), before it every free seat. A private room with `free` places
+  and none `to play` lets players in for its next match.
 - **An open room whose match has no place left** (the owner's of 2026-11-22: "people shouldn't
   be able to enter such rooms", "instead they should be in queue", "so that other one can be
   created for them"): while its match is played an open room has no more free places than its
-  match's roster has left (20 less the places given, less its members not in the match, who
-  each hold one). With none it is full to Play, Join, Switch and its queue's turn: Play takes
+  match's roster has left (20 less the places given, new bots' among them, less its members not
+  in the match, who each hold one). With none it is full to Play, Join, Switch and its queue's turn: Play takes
   another room or queues, Join puts the player in its queue, and three waiting open a room
   (**Play**, above). The match over, its places are the room's size again and its queue
   comes in. A private room is entered as before (nobody opens another one for its players).
@@ -605,7 +629,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
 - **Why it cannot go in now** (the owner's of 2026-10-20: players see why): the window's
   banner shows one line instead of the 15 s (`J;-1;<why>`, `lobby.md` §2.16.3); once the match
   takes players again the seconds are back, and one whose 15 s are over goes in at once.
-  - another joiner on its way in (one at a time): "Another player is joining the match; you go in after." (1)
+  - another joiner on its way in (one at a time), or a new bot's place being installed (20 s at
+    most): "Another player is joining the match; you go in after." (1)
   - a game of the match loading (at its start, as long as it takes; one that came again,
     30 s at most: `match.md` §33):
     "A player's game is loading; joining opens in a moment." (2)
