@@ -78,3 +78,27 @@ handler = "on_haze_particles"
 [[hook]]
 site = "distortion.model"
 handler = "on_haze_model"
+
+[[hook]]
+site = "glass_layer.normal_copy"
+handler = "on_normal_copy"
+gate = "Run"
+
+# What moves may uncover glass (glass_layer/moving.rs).
+[[hook]]
+site = "model.moved"
+handler = "on_model_moved"
+order = 10
+
+[[hook]]
+site = "model.placed"
+handler = "on_model_placed"
+
+[[hook]]
+site = "model.removed"
+handler = "on_model_removed"
+
+[[hook]]
+site = "render.skeleton_update"
+handler = "on_skeleton_update"
+order = 10

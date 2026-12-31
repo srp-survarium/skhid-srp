@@ -19,6 +19,7 @@
 #![forbid(unsafe_code)]
 
 pub(crate) mod look;
+pub(crate) mod moving;
 
 use look::Seen;
 
@@ -26,7 +27,7 @@ use crate::vostok::console::Fault;
 use crate::vostok::glass_layer::{self as stage, Replaced};
 use crate::vostok::glass_layer_gate_Run as RUN;
 use crate::vostok::{
-    Context, Flow, GateState, GlassLayerOnGodRaysExit, GlassLayerOnLightExit, GlassLayerOnRainAdvanceExit,
+    Context, Flow, GateState, GlassLayerOnGodRaysExit, GlassLayerOnLightExit, GlassLayerOnNormalCopyExit, GlassLayerOnRainAdvanceExit,
     GlassLayerOnRainMapExit, GlassLayerOnResolveExit, NoExit, Thread,
 };
 
@@ -107,6 +108,18 @@ impl Region {
         let low = |v: f32, most: u32| ((v - PAD).clamp(0.0, most as f32) as i32) / GRID * GRID;
         let high = |v: f32, most: u32| ((((v + PAD).clamp(0.0, most as f32) as i32) / GRID + 1) * GRID).min(most as i32);
         Region { rect: Rect { left: low(left, width), top: low(top, height), right: high(right, width), bottom: high(bottom, height) }, width, height }
+    }
+
+    /// What a distortion at it can read: its offsets are taken for shorter than this.
+    pub fn reached(&self) -> Rect {
+        const OFFSET: i32 = 256;
+        let Rect { left, top, right, bottom } = self.rect;
+        Rect {
+            left: (left - OFFSET).max(0),
+            top: (top - OFFSET).max(0),
+            right: (right + OFFSET).min(self.width as i32),
+            bottom: (bottom + OFFSET).min(self.height as i32),
+        }
     }
 
     /// In a target `halvings` times smaller than the scene.
@@ -402,7 +415,7 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Step::Forget => {
             RUN.transition(thread, |_| (Run::Opaque, ()));
             stage::lift(thread);
-            stage::open(thread);
+            stage::open(ctx);
         }
         Step::Lift => {
             RUN.transition(thread, |_| (Run::Opaque, ()));
@@ -420,6 +433,7 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 look.ask(thread);
                 RUN.transition(thread, |_| (Run::Opaque, ()));
             }
+            stage::frame_over(thread);
             // Without a run the frame goes on as one without panes.
             let Some((region, pass)) = seen.and_then(|shown| Some((shown.region, stage::Pass::begin(ctx, shown.region)?))) else {
                 stage::forget(thread);
@@ -471,14 +485,29 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// `distortion.particles`: the frame draws a distortion, of an emitter's.
 pub fn on_haze_particles(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    stage::Haze::drawn(ctx.thread());
+    if RUN.read(ctx.thread()) == Run::Opaque {
+        stage::haze_of_emitter(ctx);
+    }
     Flow::Continue
 }
 
 /// `distortion.model`: of a surface's.
 pub fn on_haze_model(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    stage::Haze::drawn(ctx.thread());
+    if RUN.read(ctx.thread()) == Run::Opaque {
+        stage::haze_of_surface(ctx);
+    }
     Flow::Continue
+}
+
+/// `glass_layer.normal_copy`: the decals of the run read the normals at the glass alone.
+pub fn on_normal_copy(ctx: &mut Context<'_>) -> Flow<GlassLayerOnNormalCopyExit> {
+    match RUN.read(ctx.thread()).region() {
+        None => Flow::Continue,
+        Some(region) => {
+            stage::copy_normals(ctx, &region);
+            Flow::Exit(GlassLayerOnNormalCopyExit::Copied)
+        }
+    }
 }
 
 /// `gbuffer.executed`: what draws the G-buffer's surfaces after it draws no
@@ -600,8 +629,32 @@ pub fn on_god_rays(ctx: &mut Context<'_>) -> Flow<GlassLayerOnGodRaysExit> {
 
 /// No G-buffer row holds a stipple: the resolve has nothing to do.
 pub fn on_resolve(ctx: &mut Context<'_>) -> Flow<GlassLayerOnResolveExit> {
-    stage::frame_to_generic1(ctx);
+    stage::frame_to_generic1(ctx, RUN.read(ctx.thread()).region().as_ref());
     Flow::Exit(GlassLayerOnResolveExit::Copied)
+}
+
+/// `model.moved`: the game gives a model of the scene another place.
+pub fn on_model_moved(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::model_moved(ctx);
+    Flow::Continue
+}
+
+/// `model.placed`: it is there.
+pub fn on_model_placed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::model_placed(ctx);
+    Flow::Continue
+}
+
+/// `model.removed`: a model leaves the scene.
+pub fn on_model_removed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::model_removed(ctx);
+    Flow::Continue
+}
+
+/// `render.skeleton_update`: a model's bones are posed.
+pub fn on_skeleton_update(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::skeleton_posed(ctx);
+    Flow::Continue
 }
 
 pub fn on_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -620,7 +673,7 @@ mod tests {
         let view = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0];
         let eye = look::Camera { eye: [0.0; 3], axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], lens: [1.0; 2] };
         let pane = look::Sheet { bounds: [-1.0, -1.0, 9.0, 1.0, 1.0, 10.0], key: crate::vostok::occlusion::BoundKey::test(1) };
-        let seen = look::shown(&eye, &view, [1920, 1080], &[pane], None);
+        let seen = look::shown(&eye, &view, [1920, 1080], &[pane], None, &moving::Moving::NONE).seen;
         assert!(seen.is_some());
         assert_eq!(step(Run::Opaque, WATER, seen), Step::Layer(seen));
         // The look can be due when none can.

@@ -15,7 +15,8 @@ use super::render_size::{ColourTarget, DepthTarget, Scratch, Size};
 use super::render_stage::RenderSceneId;
 use super::world::{floats, read, write_floats};
 use super::{Context, Lock, Reg, Thread, ThreadBound};
-use crate::glass_layer::look::{self, Answer, Asked, Camera, Few, Mark, STEPS, Seen, Sheet, Volume};
+use crate::glass_layer::look::{self, Answer, Asked, COVERS, Camera, Few, LASTS, Mark, STEPS, Seen, Sheet, Volume};
+use crate::glass_layer::moving::{Box6, ModelId, Moving};
 use crate::glass_layer::{Ball, Blend, Decal, Lamp, Part, Rect, Region, Rule};
 use crate::raw;
 
@@ -147,6 +148,8 @@ struct Sheets {
     view: Option<View>,
     /// Where the scene can show any of them, from the end of the list on.
     seen: Option<Seen>,
+    /// Another look could tell more than the answer in use, from the end of the list on.
+    look: bool,
 }
 
 static DRAWN: Lock<Sheets> = Lock::new(Sheets {
@@ -157,14 +160,85 @@ static DRAWN: Lock<Sheets> = Lock::new(Sheets {
     lit: 0,
     view: None,
     seen: None,
+    look: false,
 });
 
 static FIRST_PERSON_GLASS: Fault = Fault::new(c"glass: a first-person model has a one-layer glass material; its see-through parts are not drawn");
 static TOO_MANY: Fault = Fault::new(c"glass: more than 1024 glass surfaces in a frame; the see-through parts of the rest are not drawn");
 static NO_TARGETS: Fault = Fault::new(c"glass: the render device refused the glass layer's targets; no glass is drawn");
 
+/// What moves of the scene's models.
+static MOVING: Lock<Moving> = Lock::new(Moving::NONE);
+/// The renderer's count of frames ended, at the last frame's first stage.
+static ENDED: Lock<u32> = Lock::new(0);
+
+/// A model of the scene the view drew of late, and its world box: another hides nothing.
+fn drawn_model(thread: &Thread, model: raw::ModelInstance) -> Option<(ModelId, Box6)> {
+    /// A skinned model's limbs reach past its authored box: an arm, a leg of one that lies.
+    const LIMBS: f32 = 1.0;
+    // SAFETY: a model of the scene, held by the engine's function whose site this is, on the render thread.
+    let (seen, first_person, rigid, bounds) = unsafe {
+        (read(model.seen()), read(model.foreground()) != 0, read(model.vtable()) == raw::image::STATIC_INSTANCE_VTABLE, floats::<6>(model.tree_object().aabb()))
+    };
+    // A frame marks what it draws with the count of frames ended before it, and one.
+    let ago = ENDED.with(thread, |ended| ended.wrapping_add(1).wrapping_sub(seen));
+    let by = if rigid { 0.0 } else { LIMBS };
+    (!first_person && ago <= 3).then(|| (ModelId(model.address()), core::array::from_fn(|k| if k < 3 { bounds[k] - by } else { bounds[k] + by })))
+}
+
+/// At `model.moved`: the box it is in still.
+pub fn model_moved(ctx: &Context<'_>) {
+    use raw::site::model_moved as site;
+    // SAFETY: the site's ESI is update_model's model, and its frame's transform the 16 f32 that
+    // set_transform copies over the model's next (0x158CBE).
+    let (model, same) = unsafe {
+        let model = site::model(ctx).expect("update_model's model");
+        let new = site::frame(ctx).expect("update_model's frame").transform();
+        (model, floats::<16>(model.world()).map(f32::to_bits) == floats::<16>(new).map(f32::to_bits))
+    };
+    if let Some((id, was)) = (!same).then(|| drawn_model(ctx.thread(), model)).flatten() {
+        MOVING.with(ctx.thread(), |moving| moving.changed(id, &was, None));
+    }
+}
+
+/// At `model.placed`: the box it is in now.
+pub fn model_placed(ctx: &Context<'_>) {
+    // SAFETY: the site's ESI is update_model's model, held by it.
+    let model = unsafe { raw::site::model_placed::model(ctx) }.expect("update_model's model");
+    if let Some((id, now)) = drawn_model(ctx.thread(), model) {
+        MOVING.with(ctx.thread(), |moving| moving.placed(id, &now));
+    }
+}
+
+/// At `model.removed`: the box it was in.
+pub fn model_removed(ctx: &Context<'_>) {
+    // SAFETY: the site's ESI is remove_model's model, held by it, still in the scene; or null.
+    let model = unsafe { raw::site::model_removed::model(ctx) };
+    if let Some((id, was)) = model.and_then(|model| drawn_model(ctx.thread(), model)) {
+        MOVING.with(ctx.thread(), |moving| moving.changed(id, &was, None));
+    }
+}
+
+/// At `render.skeleton_update`: a model whose bones get another pose.
+pub fn skeleton_posed(ctx: &Context<'_>) {
+    // SAFETY: the site's EDI is the instance being posed.
+    let model = unsafe { raw::site::render_skeleton_update::instance(ctx).map(|skeleton| skeleton.model()) };
+    if let Some((id, at)) = model.and_then(|model| drawn_model(ctx.thread(), model)) {
+        MOVING.with(ctx.thread(), |moving| moving.changed(id, &at, Some(&at)));
+    }
+}
+
+/// The frame's look is asked, or none was due: the changes that come next are another frame's.
+pub fn frame_over(thread: &Thread) {
+    MOVING.with(thread, |moving| moving.next_frame(LASTS));
+}
+
 /// The frame begins: nothing drawn yet.
-pub fn open(thread: &Thread) {
+pub fn open(ctx: &Context<'_>) {
+    let thread = ctx.thread();
+    // SAFETY: the site's EDI is the renderer whose stages are running, with its count of frames.
+    let ended = unsafe { raw::site::glass_layer_stage_done::renderer(ctx).and_then(|renderer| renderer.frame_count()).map(|count| read(count.ended())) };
+    ENDED.with(thread, |held| *held = ended.expect("the renderer's count of frames"));
     forget(thread);
     HAZE.with(thread, |haze| *haze = Haze::None);
     DRAWN.with(thread, |sheets| sheets.list = List::Open);
@@ -176,12 +250,16 @@ pub fn close_list(thread: &Thread) {
     Looks::hear(thread);
     DRAWN.with(thread, |drawn| {
         drawn.list = List::Closed;
-        let seen = drawn.view.as_ref().and_then(|view| {
+        let shows = drawn.view.as_ref().map(|view| {
             let Size { width, height } = view.size;
             ANSWER.with(thread, |answer| {
-                look::shown(&view.camera, &view.view_projection, [width, height], &drawn.sheets[..drawn.count], answer.as_ref().map(|(answer, _)| answer))
+                MOVING.with(thread, |moving| {
+                    look::shown(&view.camera, &view.view_projection, [width, height], &drawn.sheets[..drawn.count], answer.as_ref(), moving)
+                })
             })
         });
+        drawn.look = shows.is_some_and(|shows| shows.look);
+        let seen = shows.and_then(|shows| shows.seen);
         drawn.lit = 0;
         if let Some(seen) = &seen {
             for place in 0..drawn.count {
@@ -838,11 +916,14 @@ fn draw(ctx: &Context<'_>, gbuffer: raw::Stage, of: Of) {
     unsafe { raw::engine_gbuffer_render_models(range.as_ptr().cast(), Some(gbuffer), &mut draws, 0, 0) };
 }
 
-/// Whether the frame draws a distortion: its stage had something in the view.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Haze {
+/// Where the frame draws a distortion: its stage had something in the view.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Haze {
     None,
-    Drawn,
+    /// Beside the glass alone: the frame's own offsets are right with the panes and without.
+    Beside,
+    /// Where glass can show, before it or behind.
+    Glass,
 }
 
 static HAZE: Lock<Haze> = Lock::new(Haze::None);
@@ -852,10 +933,25 @@ impl Haze {
         HAZE.with(thread, |haze| *haze)
     }
 
-    /// At `distortion.particles` and `distortion.model`.
-    pub fn drawn(thread: &Thread) {
-        HAZE.with(thread, |haze| *haze = Haze::Drawn);
+    /// The frame's distortion stage draws something on `volume`.
+    fn drawn(thread: &Thread, volume: &Volume) {
+        let on_glass = seen(thread).is_some_and(|seen| seen.sight.from_the_eye().holds(volume));
+        HAZE.with(thread, |haze| *haze = (*haze).max(if on_glass { Haze::Glass } else { Haze::Beside }));
     }
+}
+
+/// At `distortion.particles`: an emitter's.
+pub fn haze_of_emitter(ctx: &Context<'_>) {
+    // SAFETY: the site's EBP is the emitter being drawn, of the frame's list.
+    let volume = unsafe { raw::site::distortion_particles::emitter(ctx) }.map(<Emitters as Walked>::volume);
+    Haze::drawn(ctx.thread(), &volume.expect("the emitter being drawn"));
+}
+
+/// At `distortion.model`: a surface's.
+pub fn haze_of_surface(ctx: &Context<'_>) {
+    // SAFETY: the site's EBP is the surface being drawn, of the frame's list.
+    let volume = unsafe { raw::site::distortion_model::surface(ctx) }.map(<Forward as Walked>::volume);
+    Haze::drawn(ctx.thread(), &volume.expect("the surface being drawn"));
 }
 
 /// One of the scene view's lists of what the stages walk: pointers from a
@@ -1045,11 +1141,8 @@ impl<L: Walked> Drop for Narrowed<L> {
 /// The lists of what is drawn after the water, narrowed while it is drawn in the region alone.
 static LATER: Lock<Option<ThreadBound<(Option<Narrowed<Forward>>, Option<Narrowed<Emitters>>)>>> = Lock::new(None);
 
-/// How many frames from one look to the next.
+/// The least frames from one look to the next.
 const EVERY: u32 = 2;
-/// The frames an answer is used for at most, from the look's on: what the world
-/// itself uncovers (a door, a box that breaks) shows its glass by then.
-const LASTS: u32 = 8;
 /// Looks on their way at once: an answer is read two or three frames after it was asked.
 const FLIGHTS: usize = 3;
 
@@ -1077,7 +1170,7 @@ struct Looks {
     grid: Viewed,
     coarser: Viewed,
     cell: Viewed,
-    /// The mode of MARKS with the frame's lens in its second texel.
+    /// The mode of MARKS with the frame's lens in its second texel, and what moves in the next ones.
     lens: ColourTarget,
     flights: [Flight; FLIGHTS],
 }
@@ -1114,7 +1207,7 @@ impl Looks {
             grid: fill_texture(device, Fill::Grid)?,
             coarser: fill_texture(device, Fill::Coarser)?,
             cell: fill_texture(device, Fill::Cells)?,
-            lens: target(Size { width: 2, height: 1 })?,
+            lens: target(Size { width: 2 * (1 + COVERS as u32), height: 1 })?,
             flights: [flight()?, flight()?, flight()?],
         })
     }
@@ -1203,7 +1296,7 @@ impl Look {
     /// sheets' boxes show.
     pub fn begin(ctx: &Context<'_>) -> Option<Look> {
         let thread = ctx.thread();
-        if SINCE.with(thread, |since| *since) < EVERY {
+        if SINCE.with(thread, |since| *since) < EVERY || !DRAWN.with(thread, |drawn| drawn.look) {
             return None;
         }
         // SAFETY: the site, on the render thread.
@@ -1213,7 +1306,7 @@ impl Look {
         let view = unsafe { View::of(frame.context, size) };
         let asked = DRAWN.with(thread, |drawn| match drawn.count {
             0 => None,
-            count => Asked::of(view.camera, [size.width, size.height], &drawn.sheets[..count]),
+            count => Asked::of(view.camera, [size.width, size.height], MOVING.with(thread, |moving| moving.frame()), &drawn.sheets[..count]),
         })?;
         let held = LOOKS.with(thread, |slot| slot.take()).and_then(|bound| bound.into_inner(thread).ok());
         let looks = match held.filter(|looks| looks.device == frame.device && looks.size == size) {
@@ -1252,9 +1345,11 @@ impl Look {
         fill(grid, [frame.shader_view(POSITION), shader_view(&looks.shared.depth), null_mut()], looks.grid.view.ptr());
         fill(coarse, [shader_view(grid), null_mut(), null_mut()], coarser);
         fill(coarsest, [shader_view(coarse), null_mut(), null_mut()], coarser);
-        looks.say_lens(frame, &view.camera);
+        looks.say_lens(frame, view, MOVING.with(thread, |moving| {
+            look::covers(&view.view_projection, [view.size.width, view.size.height], moving.covers())
+        }));
         fill(&looks.marks, [grid, coarse, coarsest].map(shader_view), shader_view(&looks.lens));
-        fill(&looks.cells, [shader_view(&looks.marks), null_mut(), null_mut()], looks.cell.view.ptr());
+        fill(&looks.cells, [shader_view(&looks.marks), shader_view(&looks.shared.depth), null_mut()], looks.cell.view.ptr());
         // SAFETY: a target we hold, and its texture.
         let cells = unsafe { looks.cells.target().texture().and_then(|texture| texture.hw_resource()) };
         frame.copy(looks.flights[self.flight].copy.0, cells.expect("glass_layer: the look's answer"));
@@ -1265,15 +1360,19 @@ impl Look {
 }
 
 impl Looks {
-    /// The mode of MARKS: its fill, then the scene's size and the pixels a tangent of 1 is.
-    fn say_lens(&self, frame: &Frame, camera: &Camera) {
+    /// The mode of MARKS: its fill and how many things move, the scene's size and the pixels a
+    /// tangent of 1 is, then two texels for each of those.
+    fn say_lens(&self, frame: &Frame, view: &View, (covers, count): ([[f32; 8]; COVERS], usize)) {
         let [width, height] = [self.size.width, self.size.height].map(|side| side as f32);
-        let [across, down] = camera.lens;
-        let texels = [0.0, Fill::Marks as u8 as f32 / 255.0, 0.0, 0.0, width, height, across * width * 0.5, down * height * 0.5];
-        // SAFETY: a target we hold, its two texels of four f32, copied in the call.
+        let [across, down] = view.camera.lens;
+        let mut texels = [[0.0; 8]; 1 + COVERS];
+        texels[0] = [0.0, Fill::Marks as u8 as f32 / 255.0, count as f32, 0.0, width, height, across * width * 0.5, down * height * 0.5];
+        texels[1..].copy_from_slice(&covers);
+        let bytes = size_of_val(&texels) as u32;
+        // SAFETY: a target we hold, one row of its texels of four f32, copied in the call.
         unsafe {
             let texture = self.lens.target().texture().and_then(|texture| texture.hw_resource());
-            raw::engine_context_update_subresource(Some(frame.d3d), texture, 0, null(), texels.as_ptr().cast(), 32, 32);
+            raw::engine_context_update_subresource(Some(frame.d3d), texture, 0, null(), texels.as_ptr().cast(), bytes, bytes);
         }
     }
 }
@@ -1546,7 +1645,7 @@ impl Pass {
             frame.execute(slot);
         }
         frame.keep_to(None);
-        if Haze::of(thread) == Haze::Drawn {
+        if Haze::of(thread) == Haze::Glass {
             frame.offsets();
         }
     }
@@ -1555,7 +1654,7 @@ impl Pass {
     /// the panes, which reads both at their pixels alone.
     pub fn keep_room(&self, thread: &Thread) {
         let Pass { frame, kept, .. } = self;
-        if Haze::of(thread) == Haze::Drawn {
+        if Haze::of(thread) == Haze::Glass {
             self.fill(kept.room.target(), [null_mut(), null_mut(), frame.shader_view(GENERIC0)], &kept.copy);
             self.fill(kept.haze.target(), [null_mut(), null_mut(), frame.shader_view(DISTORTION_MASK)], &kept.copy);
         }
@@ -1579,7 +1678,7 @@ impl Pass {
         }
         tell(thread, Part::RoomPicture, Reads::Particles);
         let haze = Haze::of(thread);
-        for slot in ROOM_PICTURE.into_iter().filter(|&slot| slot != DISTORTION || haze == Haze::Drawn) {
+        for slot in ROOM_PICTURE.into_iter().filter(|&slot| slot != DISTORTION || haze == Haze::Glass) {
             self.confine();
             frame.execute(slot);
         }
@@ -1683,15 +1782,20 @@ pub fn keep_to(ctx: &Context<'_>, region: Option<&Region>) {
 pub fn distort(ctx: &Context<'_>) {
     let thread = ctx.thread();
     LATER.with(thread, |slot| *slot = None);
-    if Haze::of(thread) == Haze::Drawn {
-        tell(thread, Part::OverPicture, Reads::Nearest);
-        // SAFETY: the site, on the render thread.
-        unsafe { Frame::at(ctx) }.expect("glass_layer: the frame's renderer, context and device").offsets();
-        tell(thread, Part::OverPicture, Reads::Room);
-    } else {
-        // SAFETY: the site, on the render thread.
-        unsafe { Frame::at(ctx) }.expect("glass_layer: the frame's renderer, context and device").no_offsets();
-        tell(thread, Part::OverPicture, Reads::Nearest);
+    // SAFETY: the site, on the render thread.
+    let frame = unsafe { Frame::at(ctx) }.expect("glass_layer: the frame's renderer, context and device");
+    match Haze::of(thread) {
+        Haze::Glass => {
+            tell(thread, Part::OverPicture, Reads::Nearest);
+            frame.offsets();
+            tell(thread, Part::OverPicture, Reads::Room);
+        }
+        // As the frame's stage left them.
+        Haze::Beside => tell(thread, Part::OverPicture, Reads::Nearest),
+        Haze::None => {
+            frame.no_offsets();
+            tell(thread, Part::OverPicture, Reads::Nearest);
+        }
     }
 }
 
@@ -1954,9 +2058,28 @@ pub fn rain_matrix(ctx: &Context<'_>) {
     }
 }
 
+/// The pixels of `rect` of one texture into another of its descriptor, no depth-stencil's.
+fn copy_part(to: Option<raw::HwResource>, from: Option<raw::HwResource>, rect: Rect) {
+    // A D3D11_BOX: left, top, front, right, bottom, back.
+    let part = [rect.left, rect.top, 0, rect.right, rect.bottom, 1];
+    // SAFETY: two live textures of one descriptor on the device, a box inside them (a `Region`'s), read in the call.
+    unsafe {
+        raw::engine_context_copy_subresource_region(Some(immediate()), to, 0, rect.left as u32, rect.top as u32, 0, from, 0, part.as_ptr().cast());
+    }
+}
+
+/// At `glass_layer.normal_copy`: the region's normals for the decals, in place of all.
+pub fn copy_normals(ctx: &Context<'_>, region: &Region) {
+    use raw::site::glass_layer_normal_copy as site;
+    // SAFETY: the site's EAX and EDI: the copy's texture and the normals' resource.
+    let (to, from) = unsafe { (site::destination(ctx).and_then(|texture| texture.hw_resource()), site::source(ctx)) };
+    copy_part(to, from, region.rect);
+}
+
 /// At `glass_layer.resolve`: generic1 as the distortion reads it, in place
-/// of the one-layer resolve's draw (no G-buffer row holds a stipple).
-pub fn frame_to_generic1(ctx: &Context<'_>) {
+/// of the one-layer resolve's draw (no G-buffer row holds a stipple). `region`:
+/// the panes' alone, with what an offset at them can reach.
+pub fn frame_to_generic1(ctx: &Context<'_>, region: Option<&Region>) {
     const GENERIC1: usize = 56;
     // SAFETY: the site's ESI is the stage; its context's targets 55 and 56
     // are made; the engine's own copy between them is the same call (0x1ABA64).
@@ -1964,7 +2087,9 @@ pub fn frame_to_generic1(ctx: &Context<'_>) {
         let stage = raw::site::glass_layer_resolve::stage(ctx).expect("the distortion stage");
         let table = stage.context().and_then(|context| context.targets()).expect("the render targets");
         let texture = |index| table.places().at(index).target()?.texture()?.hw_resource();
-        let d3d = raw::image::device_global().device().and_then(|device| device.context());
-        raw::engine_context_copy_resource(d3d, texture(GENERIC1), texture(GENERIC0));
+        match region {
+            Some(region) => copy_part(texture(GENERIC1), texture(GENERIC0), region.reached()),
+            None => raw::engine_context_copy_resource(Some(immediate()), texture(GENERIC1), texture(GENERIC0)),
+        }
     }
 }

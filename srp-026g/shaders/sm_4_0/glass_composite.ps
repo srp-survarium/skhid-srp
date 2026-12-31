@@ -15,7 +15,7 @@
 // without any), below 0 where a pixel shows it. COARSER: x, y, z of 4x4 texels. MARKS: for each of
 // STEPS, whether glass of the texel is seen or could be uncovered by a step of the eye as long. CELLS:
 // for each step and 16x16 marks the marked texels' rectangle (across and down, each 4096 times its
-// first texel and its last), the least depth of the glass in them and their number.
+// first texel and its last), and the least and the greatest depth of the nearest glass in them.
 //
 // Compiled twice, for Shader Model 4 and with GATHER for 5 (patch 500 takes it on feature level 11):
 // GRID then reads four pixels at once, the same ones.
@@ -29,7 +29,7 @@ Texture2D t_mode : register(t125);
 static const int LIT = 1, COPY = 2, PLACE = 3, GRID = 4, COARSER = 5, MARKS = 6, CELLS = 7;
 static const float NONE = 3.402823466e+38f;
 static const float FAR = 1e6f;
-static const float STEPS[4] = { 0.004f, 0.03f, 0.12f, 0.35f };  // glass_layer/look.rs STEPS
+static const float STEPS[4] = { 0.004f, 0.06f, 0.2f, 0.6f };  // glass_layer/look.rs STEPS
 
 struct Input
 {
@@ -184,6 +184,26 @@ bool range_of(int2 lo, int2 hi, out float3 range)
     return true;
 }
 
+// Whether what covers the glass of the pixels lo .. hi may go before the answer is used: a thing that
+// moves is there. The mode's texels from the third on, two each: its sides in pixels (left, top, right,
+// bottom), its least and greatest view depth; its first texel's blue how many.
+bool leaves(float2 lo, float2 hi, float4 own, float glass, float2 pixels, float step)
+{
+    int covers = (int)t_mode.Load(int3(0, 0, 0)).z;
+    bool leaves = false;
+    [loop] for (int i = 0; i < covers && !leaves; ++i)
+    {
+        float4 sides = t_mode.Load(int3(2 + 2 * i, 0, 0));
+        float2 depths = t_mode.Load(int3(3 + 2 * i, 0, 0)).xy;
+        float2 reach = pixels / max(depths.x - step, 0.05f);
+        bool there = all(lo < sides.zw) && all(hi > sides.xy) && own.y <= depths.y && own.x >= depths.x;
+        bool beside = any(lo >= sides.zw) || any(hi <= sides.xy);
+        bool comes = beside && all(lo - reach < sides.zw) && all(hi + reach > sides.xy);
+        leaves = glass > depths.x && (there || comes);
+    }
+    return leaves;
+}
+
 // t_a the grid, t_b and t_c the two coarser; the mode's second texel: the scene's size in pixels and
 // how many of them the tangent 1 is, across and down.
 //
@@ -204,21 +224,21 @@ float4 marks(int2 at)
         float step = STEPS[i];
         bool open = own.w < 0;
         float nearest = own.y;
+        float2 lo = at * 8, hi = min(at * 8 + 8, lens.xy);
+        float2 tangent = max(abs(lo - lens.xy * 0.5f), abs(hi - lens.xy * 0.5f)) / lens.zw;
+        float2 pixels = step * sqrt(1 + tangent * tangent) * lens.zw;
+        open = open || leaves(lo, hi, own, glass, pixels, step);
         bool settled = open;
         [loop] for (int round = 0; round < 4 && !settled; ++round)
         {
             open = true;
             if (nearest <= step)
                 break;
-            float2 lo = at * 8, hi = min(at * 8 + 8, lens.xy);
-            float2 tangent = max(abs(lo - lens.xy * 0.5f), abs(hi - lens.xy * 0.5f)) / lens.zw;
-            float2 pixels = step * sqrt(1 + tangent * tangent) * lens.zw;
-            lo -= pixels / (nearest - step);
-            hi += pixels / (nearest - step);
-            if (any(lo < 0) || any(hi > lens.xy))
+            float2 from = lo - pixels / (nearest - step), to = hi + pixels / (nearest - step);
+            if (any(from < 0) || any(to > lens.xy))
                 break;
             float3 range;
-            if (!range_of(int2(lo) / 8, (int2(ceil(hi)) - 1) / 8, range))
+            if (!range_of(int2(from) / 8, (int2(ceil(to)) - 1) / 8, range))
                 break;
             if (range.x + coarseness(range.x) >= glass || max(pixels.x, pixels.y) * range.z > 1)
                 break;
@@ -232,7 +252,29 @@ float4 marks(int2 at)
     return float4(marked, glass, 0, 0);
 }
 
-// t_a the marks: a quarter of the target's height for each step.
+// The greatest of the nearest sheets' view depths in a texel's 8x8 pixels, t_b, 0 without any.
+float farthest_glass(int2 texel)
+{
+    float farthest = 0;
+#if GATHER
+    float2 size = size_of(t_b);
+    [unroll] for (int i = 0; i < 16; ++i)
+    {
+        float4 sheet = t_b.GatherRed(s_any, min(texel * 8 + float2(i & 3, i >> 2) * 2 + 1, size - 1) / size);
+        farthest = max(farthest, largest(sheet < NONE ? sheet : 0));
+    }
+#else
+    int2 last = size_of(t_b) - 1;
+    [loop] for (int i = 0; i < 64; ++i)
+    {
+        float sheet = t_b.Load(int3(min(texel * 8 + int2(i & 7, i >> 3), last), 0)).x;
+        farthest = max(farthest, sheet < NONE ? sheet : 0);
+    }
+#endif
+    return farthest;
+}
+
+// t_a the marks: a quarter of the target's height for each step. t_b the nearest sheets' view depth.
 float4 cells(int2 at)
 {
     uint2 size = size_of(t_a);
@@ -240,21 +282,22 @@ float4 cells(int2 at)
     int bit = 1 << (uint)at.y / rows;
     int2 first = int2(at.x, (uint)at.y % rows) * 16;
     float2 lo = 4095, hi = 0;
-    float glass = NONE;
-    float count = 0;
+    float glass = NONE, farthest = 0;
     [loop] for (int y = 0; y < 16; ++y)
-        [unroll] for (int x = 0; x < 16; ++x)
+        [loop] for (int x = 0; x < 16; ++x)
         {
             // Beyond the marks a load gives 0, which marks nothing.
             int2 texel = first + int2(x, y);
             float2 mark = t_a.Load(int3(texel, 0)).xy;
-            bool marked = ((int)mark.x & bit) != 0;
-            lo = marked ? min(lo, texel) : lo;
-            hi = marked ? max(hi, texel) : hi;
-            glass = marked ? min(glass, mark.y) : glass;
-            count += marked;
+            [branch] if (((int)mark.x & bit) != 0)
+            {
+                lo = min(lo, texel);
+                hi = max(hi, texel);
+                glass = min(glass, mark.y);
+                farthest = max(farthest, farthest_glass(texel));
+            }
         }
-    return float4(lo * 4096 + hi, glass, count);
+    return float4(lo * 4096 + hi, glass, farthest);
 }
 
 float4 main(Input input) : SV_Target
