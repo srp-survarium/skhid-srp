@@ -154,7 +154,7 @@ fn a_man_back_at_his_post_remembers_the_first_faint_sign_for_twenty_seconds() {
 #[test]
 fn each_level_goes_down_by_its_own_time() {
     // From the level, to the second in which he leaves it, and what he is then.
-    for (level, until, then) in [(Suspicious, 5.0, Calm), (Looking, 45.0, Wary), (Fighting, 8.0, Searching), (Searching, 30.0, Wary)] {
+    for (level, until, then) in [(Suspicious, 5.0, Calm), (Looking, 20.0, Wary), (Fighting, 8.0, Searching), (Searching, 30.0, Wary)] {
         let man = Soldier::at(level);
         assert_eq!((man.level_at(until - 0.001), man.level_at(until)), (level, then), "from {level:?}");
     }
@@ -166,8 +166,8 @@ fn each_level_goes_down_by_its_own_time() {
 #[test]
 fn a_small_scare_is_forgotten_and_an_alarm_is_not() {
     let mut man = Soldier::at(Looking);
-    assert_eq!(man.gets(45.0, Event::Quiet), [Call::Nothing(sign(SignKind::Heard(Noise::Step), 0.0))]);
-    assert_eq!((man.level_at(134.9), man.level_at(135.0)), (Wary, Calm));
+    assert_eq!(man.gets(20.0, Event::Quiet), [Call::Nothing(sign(SignKind::Heard(Noise::Step), 0.0))]);
+    assert_eq!((man.level_at(109.9), man.level_at(110.0)), (Wary, Calm));
     assert_eq!(Soldier::at(Searching).level_at(100_000.0), Wary);
     // A scare does not make a man less watchful than he was.
     let mut man = Soldier::at(Wary);
@@ -178,8 +178,9 @@ fn a_small_scare_is_forgotten_and_an_alarm_is_not() {
 #[test]
 fn a_man_has_two_seconds_from_the_first_thing_he_has_to_tell() {
     for (times, until) in [(EASY, 3.0), (NORMAL, 2.0), (HARD, 1.2)] {
-        for level in [Calm, Suspicious, Looking] {
-            let expected = if level == Calm { until } else { until * 0.65 };
+        for level in [Calm, Wary, Suspicious, Looking] {
+            // Who is wary already, or looks into something, is the quicker.
+            let expected = if matches!(level, Wary | Looking) { until * 0.65 } else { until };
             let mut man = Soldier { numbers: numbers(times), ..Soldier::at(level) };
             assert_eq!(man.gets(0.0, Event::Enemy(place(7.0))), []);
             assert_eq!(man.gets(expected - 0.01, Event::Quiet), []);
@@ -333,15 +334,15 @@ fn a_man_goes_to_look_when_his_group_sends_him_and_says_so() {
 fn a_man_goes_on_to_the_next_noise_and_his_way_still_has_its_end() {
     let [second, third] = [20.0, 60.0].map(|s| sign(SignKind::Heard(Noise::Step), s));
     let mut man = Soldier::at(Looking);
-    assert_eq!(man.gets(19.0, Event::Sent(third)), []);
-    assert_eq!(man.gets(20.0, Event::Sign(second)), []);
+    assert_eq!(man.gets(9.0, Event::Sent(third)), []);
+    assert_eq!(man.gets(10.0, Event::Sign(second)), []);
     let mut arrives = man.clone();
-    assert_eq!(man.gets(45.0, Event::Quiet), [Call::Nothing(second)]);
+    assert_eq!(man.gets(20.0, Event::Quiet), [Call::Nothing(second)]);
 
     // Who has looked round and hears it again says that there was nothing, and sets out once more.
-    arrives.gets(40.0, Event::Arrived);
-    assert_eq!(arrives.gets(47.9, Event::Sign(third)), [Call::Nothing(second), Call::Look(third)]);
-    assert_eq!(arrives.gets(92.9, Event::Quiet), [Call::Nothing(third)]);
+    arrives.gets(14.0, Event::Arrived);
+    assert_eq!(arrives.gets(21.9, Event::Sign(third)), [Call::Nothing(second), Call::Look(third)]);
+    assert_eq!(arrives.gets(41.9, Event::Quiet), [Call::Nothing(third)]);
 }
 
 #[test]
@@ -388,7 +389,7 @@ fn a_man_watches_the_mate_who_looks_until_that_mate_says_that_there_was_nothing(
     man.gets(10.0, Event::Heard { by: MATE, call: Call::Nothing(step) });
     assert_eq!(man.is.level(), Wary);
 
-    // Missing-investigator wait is capped at walk.min(20 s) + report.min(8 s) = 28 s (`S-16`).
+    // He is missed 29 s after he set out: the 20 s his way may take and the 9 s to report.
     let mut hears_a_step = waits_in_vain.clone();
     hears_a_step.senses(20.0, SignKind::Heard(Noise::CrouchedStep));
     assert_eq!(hears_a_step.level_at(25.0), Suspicious, "he watches again");
@@ -397,8 +398,8 @@ fn a_man_watches_the_mate_who_looks_until_that_mate_says_that_there_was_nothing(
     let mut at_a_new_post = waits_in_vain.clone();
     at_a_new_post.gets(20.0, Event::Order(Order::Hold));
     for man in [&mut waits_in_vain, &mut hears_a_step, &mut goes_himself, &mut at_a_new_post] {
-        assert_eq!((man.level_at(27.9).max(Looking), man.level_at(28.0)), (Looking, Searching));
-        assert_eq!(man.gets(30.0, Event::Quiet), [trouble(News::Missed(MATE), place(0.0))]);
+        assert_eq!((man.level_at(28.9).max(Looking), man.level_at(29.0)), (Looking, Searching));
+        assert_eq!(man.gets(31.0, Event::Quiet), [trouble(News::Missed(MATE), place(0.0))]);
     }
 }
 
@@ -414,8 +415,8 @@ fn a_man_misses_each_mate_who_went() {
     let mut man = whose_mate_is_gone();
     man.gets(1.0, Event::Heard { by: OTHER_MATE, call: Call::Look(sign(SignKind::Heard(Noise::Step), 1.0)) });
     man.gets(10.0, Event::Heard { by: 5, call: Call::Look(sign(SignKind::Heard(Noise::Step), 10.0)) });
-    assert_eq!(man.gets(30.0, Event::Quiet), [trouble(News::Missed(MATE), place(0.0)), trouble(News::Missed(OTHER_MATE), place(1.0))]);
-    assert_eq!(man.gets(38.0, Event::Quiet), [trouble(News::Missed(5), place(10.0))], "who has told says it at once");
+    assert_eq!(man.gets(31.0, Event::Quiet), [trouble(News::Missed(MATE), place(0.0)), trouble(News::Missed(OTHER_MATE), place(1.0))]);
+    assert_eq!(man.gets(39.0, Event::Quiet), [trouble(News::Missed(5), place(10.0))], "who has told says it at once");
 }
 
 /// A mate is told to go where he looks. Once he says that he goes, or that something else calls him, nobody misses him for it.
@@ -456,12 +457,12 @@ fn a_man_who_searches_or_fights_says_that_a_mate_is_missing_and_goes_on() {
     for (event, level) in [(Event::Enemy(place(50.0)), Fighting), (Event::Bell(place(50.0)), Searching)] {
         let mut man = whose_mate_is_gone();
         man.gets(20.0, event);
-        man.gets(27.9, event);
+        man.gets(28.9, event);
         let before = man.awareness().clone();
-        assert_eq!(man.gets(28.0, Event::Quiet), [trouble(News::Missed(MATE), place(0.0))]);
+        assert_eq!(man.gets(29.0, Event::Quiet), [trouble(News::Missed(MATE), place(0.0))]);
         assert_eq!((man.awareness(), man.is.level()), (&before, level));
         // Nor does it move a mate who hears it.
-        man.gets(29.0, Event::Heard { by: OTHER_MATE, call: trouble(News::Missed(MATE), place(0.0)) });
+        man.gets(30.0, Event::Heard { by: OTHER_MATE, call: trouble(News::Missed(MATE), place(0.0)) });
         assert_eq!(man.awareness(), &before);
     }
 }

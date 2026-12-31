@@ -210,7 +210,8 @@ pub(crate) struct AlertTuning {
     pub(crate) look_s: Positive,
     /// What he senses this near the place belongs to the same look.
     pub(crate) one_look_m: Metres,
-    /// His mates miss him if he has not reported this long after the time his way may take.
+    /// His mates miss him if he has not reported this long after the time his way may take: `walk_s` and this are 29 s
+    /// together. It is longer than `look_s` by the second in which his word reaches them.
     pub(crate) report_s: Positive,
     /// Whoever walks or sits with a man misses him after this once he gives no answer.
     pub(crate) answer_s: Positive,
