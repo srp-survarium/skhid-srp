@@ -25,7 +25,7 @@ site = "game.frame_end"
 handler = "on_frame_end"
 order = 3
 
-# effect_exponential_volume_fog compiled again: technique 1 the fog at half size, 2 that over the scene.
+# effect_exponential_volume_fog compiled again: technique 1 the fog at half size, 2 that evened out, 3 that over the scene.
 [[hook]]
 site = "volume_fog.begin_pass"
 handler = "on_begin_pass"
@@ -37,6 +37,12 @@ handler = "on_textures"
 [[hook]]
 site = "volume_fog.compiled"
 handler = "on_compiled"
+
+# What is behind the smoke of a grenade, before the particles; after the glass layer's own steps.
+[[hook]]
+site = "glass_layer.stage_done"
+handler = "on_stage_done"
+order = 6
 
 # The stage: its constants' hosts, and the draw, before the engine's own fog boxes.
 [[hook]]

@@ -1,15 +1,16 @@
 //! The fog volumes' engine side (patch 590, docs/notes/fog-volumes.md): the
-//! zones that are on, the constants of the two programs, their half-size
+//! zones that are on, the constants of the programs, their half-size
 //! targets, and the draws in stage_volume_fog::execute.
 
 use core::ffi::{CStr, c_void};
 use core::ptr::{null, null_mut, write};
 
+use super::collection::BoundedVec;
 use super::render_size::{ColourTarget, Size};
-use super::render_stage::register_host;
+use super::render_stage::{RenderSceneId, register_host};
 use super::world::{ZoneState, floats, for_each_damage_zone, read};
 use super::{Context, Lock, Thread, ThreadBound};
-use crate::fog_volumes::{Bounds, Drawn, Frame, Pass, VOLUMES, ZoneIndex};
+use crate::fog_volumes::{Bounds, CLOUDS, Drawn, Frame, Pass, ProbeReach, Side, VOLUMES, ZoneIndex};
 use crate::raw;
 
 /// The damage zones of the loaded project that are on, by their place among
@@ -49,10 +50,11 @@ const HIGH: usize = 2;
 const SUN: usize = 3;
 const SHADE: usize = 4;
 const DRIFT: usize = 5;
-const SHADOWS: usize = 6;
+const CLOUD: usize = 6;
+const SHADOWS: usize = 7;
 const CASCADES: usize = 4;
 const NAMES: [&CStr; SHADOWS + CASCADES] = [
-    c"srp_fog_frame", c"srp_fog_low", c"srp_fog_high", c"srp_fog_sun", c"srp_fog_shade", c"srp_fog_drift",
+    c"srp_fog_frame", c"srp_fog_low", c"srp_fog_high", c"srp_fog_sun", c"srp_fog_shade", c"srp_fog_drift", c"srp_fog_clouds",
     c"m_shadow0", c"m_shadow1", c"m_shadow2", c"m_shadow3",
 ];
 const MAPS: [&CStr; CASCADES] =
@@ -79,17 +81,19 @@ pub fn register(ctx: &Context<'_>) {
 /// DXGI_FORMAT_R16G16B16A16_FLOAT and R16G16_FLOAT.
 const LIGHT: u32 = 10;
 const DEPTH: u32 = 34;
-/// The pixel slots the second program reads the first's targets from by
-/// number, as the glass layer's: the engine binds none so high.
-const FIRST_SLOT: u32 = 119;
+/// The pixel slots the programs read by number, as the glass layer's: the
+/// engine binds none so high. The probe's cube, a half-size light, the
+/// half-size depths.
+const FIRST_SLOT: u32 = 118;
 /// $user$generic0, the scene.
 const SCENE: usize = 55;
 
-/// What the first pass draws and the second reads.
+/// What the passes before the last draw.
 struct Half {
     size: Size,
     light: ColourTarget,
     depth: ColourTarget,
+    smooth: ColourTarget,
 }
 
 static HALF: Lock<Option<ThreadBound<Half>>> = Lock::new(None);
@@ -102,8 +106,20 @@ pub fn let_go(thread: &Thread) {
 fn half(thread: &Thread, size: Size) -> Option<Half> {
     match HALF.with(thread, |slot| slot.take()).and_then(|bound| bound.into_inner(thread).ok()) {
         Some(kept) if kept.size == size => Some(kept),
-        _ => Some(Half { size, light: ColourTarget::make(thread, size, LIGHT)?, depth: ColourTarget::make(thread, size, DEPTH)? }),
+        _ => Some(Half {
+            size,
+            light: ColourTarget::make(thread, size, LIGHT)?,
+            depth: ColourTarget::make(thread, size, DEPTH)?,
+            smooth: ColourTarget::make(thread, size, LIGHT)?,
+        }),
     }
+}
+
+/// What lights the fog in the shade.
+struct Probe {
+    /// Its diffuse cube's shader view.
+    cube: u32,
+    strength: f32,
 }
 
 /// What a draw needs of the frame.
@@ -117,13 +133,17 @@ struct Drawing {
 }
 
 impl Drawing {
-    /// SAFETY: at `volume_fog.execute`, on the render thread.
-    unsafe fn at(ctx: &Context<'_>) -> Option<Drawing> {
+    /// At the site `side` is drawn at.
+    fn at(ctx: &Context<'_>, side: Side) -> Option<Drawing> {
         let hosts = HOSTS.with(ctx.thread(), |slot| *slot)?;
-        // SAFETY: the site's EBP is the stage executing; its context is the
+        // SAFETY: the renderer whose stages are running (EDI), its fog stage
+        // in their vector, or that stage executing (EBP); its context is the
         // frame's; the globals are made before any stage runs.
         unsafe {
-            let stage = raw::site::volume_fog_execute::stage(ctx)?;
+            let stage = match side {
+                Side::Behind => raw::site::glass_layer_stage_done::renderer(ctx)?.stages()?.volume_fog()?,
+                Side::Over => raw::site::volume_fog_execute::stage(ctx)?,
+            };
             Some(Drawing {
                 backend: raw::image::backend_global().backend()?,
                 d3d: raw::image::device_global().device()?.context()?,
@@ -143,7 +163,7 @@ impl Drawing {
 
     fn set_volumes(&self, host: usize, frame: &Frame, of: impl Fn(&Drawn) -> [f32; 4]) {
         let mut values = [[0.0; 4]; VOLUMES];
-        for (value, volume) in values.iter_mut().zip(frame.iter()) {
+        for (value, volume) in values.iter_mut().zip(frame.volumes.iter()) {
             *value = of(volume);
         }
         self.set(host, values.as_flattened().as_ptr());
@@ -177,10 +197,34 @@ impl Drawing {
         }
     }
 
-    /// Both of the half-size views, or none, where the second program reads them.
-    fn slots(&self, views: [*mut c_void; 2]) {
+    /// What the programs read by slot, or none of it.
+    fn slots(&self, views: [u32; 3]) {
+        let views = views.map(|view| view as usize as *mut c_void);
         // SAFETY: slots the engine never binds; the views are alive for the draw.
-        unsafe { raw::engine_context_ps_set_shader_resources(Some(self.d3d), FIRST_SLOT, 2, views.as_ptr()) };
+        unsafe { raw::engine_context_ps_set_shader_resources(Some(self.d3d), FIRST_SLOT, 3, views.as_ptr()) };
+    }
+
+    /// The light of the probe a place is in: the smallest that has it, else
+    /// the largest of the scene. (The engine's own choice for the lit
+    /// particles, 0x1964F6, takes a box that does not have it: abi.tsv,
+    /// 0x001c3150.)
+    fn probe(&self, at: [f32; 3]) -> Option<Probe> {
+        // SAFETY: the scene's list of probes and the probes, the render thread's.
+        unsafe {
+            let (scene, view) = (self.context.scene()?, self.context.scene_view()?);
+            let first = scene.probes()?;
+            let count = scene.probes_end()?.index_from(first)?;
+            let reach = |probe: &raw::EnvironmentProbe| match read(probe.geometry()) {
+                0 => ProbeReach::sphere(floats(probe.world()), read(probe.radius())),
+                _ => ProbeReach::cuboid(floats(probe.world())),
+            };
+            let (probe, _) = (0..count).filter_map(|i| first.at(i).probe()).map(|probe| (probe, reach(&probe)))
+                .min_by(|(_, a), (_, b)| a.before(b, at))?;
+            Some(Probe {
+                cube: read(probe.cube()?.shader_view()),
+                strength: read(probe.diffuse_multiplier()) * read(view.probes_diffuse_intensity()),
+            })
+        }
     }
 
     /// The frame's sun cascades: three at the lowest shadow quality, none
@@ -196,6 +240,15 @@ impl Drawing {
             (true, true) => CASCADES - 1,
             (true, false) => CASCADES,
         }
+    }
+
+    /// The smoke grenades' clouds, and which side of them this draws.
+    fn set_clouds(&self, frame: &Frame, side: Side) {
+        let mut values = [[0.0; 4]; CLOUDS];
+        for (value, [x, y, z]) in values.iter_mut().zip(frame.clouds.iter()) {
+            *value = [*x, *y, *z, if side == Side::Behind { 2.0 } else { 1.0 }];
+        }
+        self.set(CLOUD, values.as_flattened().as_ptr());
     }
 
     fn set_sun(&self, cascades: usize) {
@@ -217,7 +270,7 @@ impl Drawing {
 
     /// One pass over the pixels of `bounds`, by the engine's own box and its
     /// vertex program: the box's far sides, so it is drawn from inside too.
-    fn draw(&self, pass: Pass, frame: &Frame, bounds: &Bounds) {
+    fn draw(&self, pass: Pass, side: Side, frame: &Frame, bounds: &Bounds, probe: f32) {
         // SAFETY: the stage's effect, with the techniques its compile appended.
         unsafe {
             write(self.effect.technique(), pass.technique());
@@ -225,8 +278,8 @@ impl Drawing {
             raw::engine_set_ps_constant(self.stage.eye_ray(), Some(self.backend), self.context.eye_ray_x().cast_const());
         }
         let cascades = self.cascades();
-        let most = frame.iter().map(|volume| volume.look.extinction).fold(0.0, f32::max);
-        self.set(FRAME, [frame.len() as f32, cascades as f32, most, 0.0].as_ptr());
+        let most = frame.volumes.iter().map(|volume| volume.look.extinction).fold(0.0, f32::max);
+        self.set(FRAME, [frame.volumes.len() as f32, cascades as f32, most, probe].as_ptr());
         let with = |[x, y, z]: [f32; 3], w: f32| [x, y, z, w];
         self.set_volumes(LOW, frame, |v| with(v.bounds.low(), v.look.extinction));
         self.set_volumes(HIGH, frame, |v| with(v.bounds.high(), v.look.whole_to));
@@ -234,6 +287,7 @@ impl Drawing {
         self.set_volumes(SHADE, frame, |v| with(v.look.shade, 1.0 / v.look.swirl));
         self.set_volumes(DRIFT, frame, |v| with(v.drifted, 0.0));
         self.set_sun(cascades);
+        self.set_clouds(frame, side);
         let (low, high) = (bounds.low(), bounds.high());
         let mut world = [0.0f32; 16];
         for axis in 0..3 {
@@ -250,43 +304,59 @@ impl Drawing {
     }
 }
 
-/// The frame's volumes, those in view, over its scene.
-pub fn draw(ctx: &Context<'_>, frame: &Frame) {
-    // SAFETY: the handler is the site's.
-    let Some(drawing) = (unsafe { Drawing::at(ctx) }) else { return };
-    // SAFETY: the frame's matrix, and its scene target.
-    let (view_projection, scene) = unsafe {
-        let scene = drawing.context.targets().and_then(|table| table.places().at(SCENE).target());
-        (floats::<16>(drawing.context.view_projection()), scene)
+/// The frame's volumes, those in view, over its scene: one side of the
+/// smoke grenades' clouds.
+pub fn draw(ctx: &Context<'_>, scene: RenderSceneId, frame: &Frame, side: Side) {
+    let Some(drawing) = Drawing::at(ctx, side) else { return };
+    // SAFETY: the frame's scene, its matrix, and one of its targets.
+    let (drawn, view_projection, target) = unsafe {
+        (drawing.context.scene().map(RenderSceneId::of), floats::<16>(drawing.context.view_projection()),
+         drawing.context.targets().and_then(|table| table.places().at(SCENE).target()))
     };
-    let mut seen = Frame::new();
-    for volume in frame.iter().filter(|volume| volume.bounds.in_view(&view_projection)) {
-        seen.push(*volume).expect("no more than the frame's");
+    if drawn != Some(scene) {
+        return;
     }
-    let Some(bounds) = seen.iter().map(|volume| volume.bounds).reduce(|all, one| all.with(&one)) else { return };
+    let mut seen = Frame { volumes: BoundedVec::new(), clouds: frame.clouds };
+    for volume in frame.volumes.iter().filter(|volume| volume.bounds.in_view(&view_projection)) {
+        seen.volumes.push(*volume).expect("no more than the frame's");
+    }
+    let Some(bounds) = seen.volumes.iter().map(|volume| volume.bounds).reduce(|all, one| all.with(&one)) else { return };
     // SAFETY: the targets' size the context's shaders are told (screen_res), and the viewport to put back.
     let ([width, height], viewport) = unsafe { (floats::<2>(drawing.context.screen_res()), floats::<6>(drawing.backend.viewport())) };
     let size = Size { width: (width as u32).div_ceil(2), height: (height as u32).div_ceil(2) };
     let Some(half) = half(ctx.thread(), size) else { return };
+    let heart = seen.volumes.iter().next().map_or([0.0; 3], |volume| volume.heart);
+    let probe = drawing.probe(heart).unwrap_or(Probe { cube: 0, strength: 0.0 });
 
-    // SAFETY: the two targets' own views, on the immediate context. Where no
-    // fog is drawn the second pass reads no light, all let through, and a fog that ends at once.
-    unsafe {
-        let clear = |target: &ColourTarget, value: [f32; 4]| {
-            let view = read(target.target().view()) as usize as *mut c_void;
-            raw::engine_context_clear_render_target_view(Some(drawing.d3d), view, value.as_ptr());
-        };
-        clear(&half.light, [0.0, 0.0, 0.0, 1.0]);
-        clear(&half.depth, [60000.0, 0.0, 0.0, 0.0]);
+    // Once, for both sides. Behind panes each pixel walks its own ray.
+    let first = side == Side::Behind || frame.clouds.is_empty();
+    if first && !crate::glass_layer::behind_panes(ctx.thread()) {
+        // SAFETY: the two targets' own views, on the immediate context. Where no
+        // fog is drawn the later passes read no light, all let through, and a fog that ends at once.
+        unsafe {
+            let clear = |target: &ColourTarget, value: [f32; 4]| {
+                let view = read(target.target().view()) as usize as *mut c_void;
+                raw::engine_context_clear_render_target_view(Some(drawing.d3d), view, value.as_ptr());
+            };
+            clear(&half.light, [0.0, 0.0, 0.0, 1.0]);
+            clear(&half.depth, [60000.0, 0.0, 0.0, 0.0]);
+            clear(&half.smooth, [0.0, 0.0, 0.0, 1.0]);
+        }
+        drawing.target([Some(half.light.target()), Some(half.depth.target())], [size.width as f32, size.height as f32]);
+        drawing.slots([probe.cube, 0, 0]);
+        drawing.draw(Pass::Fog, side, &seen, &bounds, probe.strength);
+        drawing.release();
+
+        drawing.target([Some(half.smooth.target()), None], [size.width as f32, size.height as f32]);
+        drawing.slots([0, half.light.shader_view(), half.depth.shader_view()]);
+        drawing.draw(Pass::Smooth, side, &seen, &bounds, probe.strength);
+        drawing.release();
     }
-    drawing.target([Some(half.light.target()), Some(half.depth.target())], [size.width as f32, size.height as f32]);
-    drawing.draw(Pass::Fog, &seen, &bounds);
-    drawing.release();
 
-    drawing.target([scene, None], [width, height]);
-    drawing.slots([&half.light, &half.depth].map(|target| target.shader_view() as usize as *mut c_void));
-    drawing.draw(Pass::Apply, &seen, &bounds);
-    drawing.slots([null_mut(); 2]);
+    drawing.target([target, None], [width, height]);
+    drawing.slots([probe.cube, half.smooth.shader_view(), half.depth.shader_view()]);
+    drawing.draw(Pass::Apply, side, &seen, &bounds, probe.strength);
+    drawing.slots([0; 3]);
     drawing.release();
     // SAFETY: the viewport and the depth-stencil every stage starts from.
     unsafe {

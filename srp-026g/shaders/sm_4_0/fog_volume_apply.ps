@@ -1,57 +1,104 @@
-// The fog volumes over the scene (exe patch 590, technique 2 of effect_exponential_volume_fog): the four
-// half-size pixels around, those of them that are right for this pixel: its ray ends elsewhere, but the fog
-// between the two ends would not show. Where none is (a branch the half size missed), and where a pane
-// splits the ray, the pixel's own.
-// Blended SRC_ALPHA, INV_SRC_ALPHA.
+// The fog volumes over the scene (exe patch 590, technique 3 of effect_exponential_volume_fog). Blended
+// SRC_ALPHA, INV_SRC_ALPHA.
+//
+// A pixel takes the four half-size pixels around, read as one; at an edge those of them that are right for it;
+// where none is (a branch the half size missed), and where a pane or a cloud of smoke splits the ray, it walks its own.
+//
+// The smoke of a grenade is a particle, drawn over the scene before the fog. The fog behind it must not lie over it:
+// someone between the two would show as a hole in the fog. So the fog is split at the middle of such a cloud, and
+// this draws twice while there is one: what is behind it before the particles, the rest after them.
 #include "fog_volume.h"
+#include "fog_volume_half.h"
 
-#ifdef SRP_EXE_SLOTS
-// fog_volume.ps's targets, bound by the exe as the glass layer's
-Texture2D	srp_fog_light	: register( t119 );
-Texture2D	srp_fog_depth	: register( t120 );
-#endif
+#define CLOUDS 15
+// The smoke grenades' clouds: where they lie; w 0 past the last, 2 where what is behind them is drawn, else 1.
+uniform float4	srp_fog_clouds[CLOUDS];
+
+// The view depth of the middle of the nearest cloud on a ray, 0 without one. A cloud's cards reach 10 m around it and
+// 6 m up (smoke_pattern.rs).
+float cloud_middle( float3 way )
+{
+	const float3	scale	= float3( 0.1f, 0.25f, 0.1f );
+	float3	along	= way*scale;
+	float	a		= dot( along, along );
+	float	nearest	= 0.f;
+	[loop] for ( int i = 0; i < CLOUDS && srp_fog_clouds[i].w > 0.f; ++i )
+	{
+		float3	from	= ( eye_position - srp_fog_clouds[i].xyz - float3( 0.f, 2.f, 0.f ) )*scale;
+		float	b		= dot( from, along );
+		float	inner	= b*b - a*( dot( from, from ) - 1.f );
+		if ( inner > 0.f )
+		{
+			float	root	= sqrt( inner );
+			float	middle	= ( max( -b - root, 0.f ) + root - b )*0.5f/a;
+			if ( root > b && ( nearest == 0.f || middle < nearest ) )
+				nearest		= middle;
+		}
+	}
+	return nearest;
+}
 
 float4 main( float4 hpos : SV_Position ) : SV_Target
 {
 	int2	pixel	= int2( hpos.xy );
+	float2	uv		= hpos.xy*screen_res.zw;
 	float2	span	= fog_span( pixel );
+	bool	whole	= span.x == 0.f && span.y == t_position.Load( int3( pixel, 0 ) ).x;
+	[branch] if ( srp_fog_clouds[0].w > 0.f )
+	{
+		bool	behind	= srp_fog_clouds[0].w > 1.f;
+		float3	way		= mul( (float3x3)m_V2W, fog_view( uv ) );
+		float	split	= cloud_middle( way );
+		float2	reach	= fog_reach( way, span );
+		if ( split > reach.x && split < reach.y )
+		{
+			whole	= false;
+			span	= behind ? float2( split, span.y ) : float2( span.x, split );
+		}
+		else if ( behind != ( split > 0.f && split <= reach.x ) )
+			span	= 0.f;
+	}
 	if ( span.y <= span.x )
 		discard;
 
-	float2	place	= hpos.xy*0.5f - 0.5f;
-	int2	corner	= int2( floor( place ) );
-	float2	part	= place - corner;
-	int2	most	= int2( ( screen_res.xy + 1.f )*0.5f ) - 1;
-	float	whole	= t_position.Load( int3( pixel, 0 ) ).x;
-
-	float4	sum		= 0.f;
-	float	weight	= 0.f;
+	float4	seen	= 0.f;
+	bool	found	= false;
 #ifdef SRP_EXE_SLOTS
-	[unroll] for ( int i = 0; i < 4; ++i )
+	[branch] if ( whole )
 	{
-		int2	step	= int2( i & 1, i >> 1 );
-		int3	at		= int3( clamp( corner + step, 0, most ), 0 );
-		float2	depth	= srp_fog_depth.Load( at ).xy;
-		float2	near	= step ? part : 1.f - part;
-		float	much	= near.x*near.y + 0.01f;
-		float4	light	= srp_fog_light.Load( at );
-		// What the fog from one end to the other takes at most of what the shorter ray lets through.
-		// A ray that ended before a surface saw all of the fog there is.
-		float	apart	= span.y < depth.y ? depth.y - span.y : depth.y < depth.x ? 0.f : span.y - depth.x;
-		if ( apart*srp_fog_frame.z*light.a < 0.05f )
+		float2	most	= half_size();
+		float2	place	= hpos.xy*0.5f - 0.5f;	// the half pixel fog_volume_smooth.ps moved them
+		float2	middle	= srp_fog_depth.Load( int3( clamp( place, 0.f, most - 1.f ), 0 ) ).xy;
+		float2	depth	= srp_fog_depth.SampleLevel( s_rtlinear, place/most, 0 ).xy;
+		seen			= srp_fog_light.SampleLevel( s_rtlinear, place/most, 0 );
+		found			= even( depth, middle ) && right( depth, seen.a, span.y );
+		[branch] if ( !found )
 		{
-			sum		+= light*much;
-			weight	+= much;
+			float2	corner	= floor( place - 0.5f );
+			float2	part	= place - 0.5f - corner;
+			float	weight	= 0.f;
+			seen			= 0.f;
+			[unroll] for ( int i = 0; i < 4; ++i )
+			{
+				float2	step	= float2( i & 1, i >> 1 );
+				int3	at		= int3( clamp( corner + step, 0.f, most - 1.f ), 0 );
+				float2	near	= abs( 1.f - step - part );
+				float	much	= near.x*near.y + 0.01f;
+				float4	light	= srp_fog_light.Load( at );
+				if ( right( srp_fog_depth.Load( at ).xy, light.a, span.y ) )
+				{
+					seen		+= light*much;
+					weight		+= much;
+				}
+			}
+			found			= weight > 0.1f;
+			seen			/= max( weight, 0.0001f );
 		}
 	}
 #endif
-
-	float4	seen;
-	[branch] if ( weight > 0.1f && span.x == 0.f && span.y == whole )
-		seen		= sum/weight;
-	else
+	[branch] if ( !found )
 	{
-		fog		f	= fog_of( hpos.xy*screen_res.zw, span, 0.6f );
+		fog		f	= fog_of( uv, span, 0.5f, 0.6f, 1.45f, 11, !whole );	// 78 m
 		seen		= float4( f.light, f.clear );
 	}
 	float	fogged	= 1.f - seen.a;

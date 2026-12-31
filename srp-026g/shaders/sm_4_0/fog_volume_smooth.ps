@@ -1,0 +1,43 @@
+// The half-size fog evened out (exe patch 590, technique 2 of effect_exponential_volume_fog): fog_volume.ps's sixteen
+// neighbours begin their walks at sixteen places, and each pixel here is the mean of the 4 x 4 from the one
+// before it to the second after it, of those that are right for it. So it lies half a pixel on.
+#include "fog_volume.h"
+#include "fog_volume_half.h"
+
+float4 main( float4 hpos : SV_Position ) : SV_Target
+{
+	float4	seen	= 0.f;
+#ifdef SRP_EXE_SLOTS
+	float2	most	= half_size();
+	float2	middle	= srp_fog_depth.Load( int3( hpos.xy, 0 ) ).xy;
+	bool	flat	= true;
+	[unroll] for ( int i = 0; i < 4; ++i )
+	{
+		float2	uv		= ( hpos.xy + float2( i & 1, i >> 1 )*2.f - 0.5f )/most;
+		float4	light	= srp_fog_light.SampleLevel( s_rtlinear, uv, 0 );
+		float2	depth	= srp_fog_depth.SampleLevel( s_rtlinear, uv, 0 ).xy;
+		seen			+= light*0.25f;
+		flat			= flat && even( depth, middle ) && right( depth, light.a, middle.x );
+	}
+	[branch] if ( !flat )
+	{
+		float	count	= 0.f;
+		seen			= 0.f;
+		[loop] for ( int j = 0; j < 16; ++j )
+		{
+			int3	at		= int3( clamp( hpos.xy - 1.5f + float2( j & 3, j >> 2 ), 0.f, most - 1.f ), 0 );
+			float4	light	= srp_fog_light.Load( at );
+			if ( right( srp_fog_depth.Load( at ).xy, light.a, middle.x ) )
+			{
+				seen		+= light;
+				count		+= 1.f;
+			}
+		}
+		seen			= count > 0.f ? seen/count : srp_fog_light.Load( int3( hpos.xy, 0 ) );
+	}
+#else
+	// for the reflection, which the engine reads: the same sampler and constants
+	seen				= t_position.SampleLevel( s_rtlinear, hpos.xy*screen_res.zw, 0 )*srp_fog_frame.z;
+#endif
+	return seen;
+}

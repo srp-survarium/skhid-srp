@@ -13,6 +13,15 @@ struct Instance(u32);
 
 static LAYOUTS: Lock<Layouts<Instance>> = Lock::new(Layouts::new());
 
+/// Where the clouds that were set off lie, for the fog volumes (patch 590):
+/// the latest, until their grenades are gone.
+static CLOUDS: Lock<[Option<(Instance, [f32; 3])>; crate::fog_volumes::CLOUDS]> = Lock::new([None; crate::fog_volumes::CLOUDS]);
+
+/// Each cloud's place, the newest first.
+pub(crate) fn clouds(thread: &Thread) -> impl Iterator<Item = [f32; 3]> {
+    CLOUDS.with(thread, |clouds| *clouds).into_iter().flatten().map(|(_, at)| at)
+}
+
 /// Only on the game's thread, inside grenade::explode, before the queued
 /// play. Use the level ray of Return to Sender. A grenade and the players
 /// cannot block a card. Never call physics from the particle append.
@@ -23,10 +32,20 @@ pub(super) fn prepare(ctx: &Context<'_>, system: raw::ParticleSystemInstance, ow
     });
     let key = Instance(system.address());
     LAYOUTS.with(ctx.thread(), |all| all.replace(key, layout));
+    CLOUDS.with(ctx.thread(), |clouds| {
+        // The newest first; it takes its own old place, else the oldest's.
+        let last = clouds.iter().position(|cloud| cloud.is_some_and(|(own, _)| own == key)).unwrap_or(clouds.len() - 1);
+        clouds[..=last].rotate_right(1);
+        clouds[0] = Some((key, origin));
+    });
 }
 
 pub(super) fn forget(thread: &Thread, system: raw::ParticleSystemInstance) {
-    LAYOUTS.with(thread, |all| all.replace(Instance(system.address()), None));
+    let key = Instance(system.address());
+    LAYOUTS.with(thread, |all| all.replace(key, None));
+    CLOUDS.with(thread, |clouds| {
+        clouds.iter_mut().filter(|cloud| cloud.is_some_and(|(own, _)| own == key)).for_each(|cloud| *cloud = None);
+    });
 }
 
 pub(crate) fn arrange(ctx: &Context<'_>) {

@@ -3,8 +3,8 @@
 
     tools/dev python3 srp-026g/shaders/fog_volume_pack.py <version> <new pack folder>
 
-- shaders/sm_4_0/fog_volume.ps, fog_volume_apply.ps: sm_4_0/fog_volume.ps and fog_volume_apply.ps, techniques 1
-  and 2 the exe appends to effect_exponential_volume_fog. Built with SRP_EXE_SLOTS; the reflection is of the
+- shaders/sm_4_0/fog_volume.ps, fog_volume_smooth.ps, fog_volume_apply.ps: the programs of those names in sm_4_0,
+  techniques 1, 2 and 3 the exe appends to effect_exponential_volume_fog. Built with SRP_EXE_SLOTS; the reflection is of the
   build without it, so the engine does not see the textures the exe binds by slot.
 - textures/engine/fog_volume_shape: the swirls, `shape()`.
 """
@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / 'scripts/research-mode'), str(HERE.parent / 'scripts/weapon-decal-uv')]
 import bcw  # noqa: E402
 from recover import Fxc  # noqa: E402
-from shaders import Program  # noqa: E402
+from shaders import Program, resources  # noqa: E402
 
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
 SIDE = 64       # the swirls' volume, a side; it repeats
@@ -39,6 +39,12 @@ def program(name):
     ours, engine = built
     if any(ours.chunks[tag] != engine.chunks[tag] for tag in (b'ISGN', b'OSGN')):
         raise ValueError(f'{name}: the slots change its interface')
+    # The engine sets what the reflection names: all the code reads but the exe's textures, at the code's slots.
+    ours_reads, named = ({(name, kind, slot) for name, _, kind, slot, _ in resources(built.chunks[b'RDEF'])}
+                         for built in (ours, engine))
+    missing = sorted(row for row in ours_reads - named if not row[0].startswith('srp_'))
+    if missing:
+        raise ValueError(f'{name}: the engine would not set {missing}')
     ours.chunks[b'RDEF'] = engine.chunks[b'RDEF']
     # No include records: the engine has no source of them.
     return bytes(4) + ours.finish()[4:]
@@ -142,7 +148,7 @@ def main():
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
-    files = {f'shaders/sm_4_0/{name}/' + '_' * 67: program(name) for name in ('fog_volume.ps', 'fog_volume_apply.ps')}
+    files = {f'shaders/sm_4_0/{name}/' + '_' * 67: program(name) for name in ('fog_volume.ps', 'fog_volume_smooth.ps', 'fog_volume_apply.ps')}
     files['textures/engine/fog_volume_shape.dds'] = shape()
     files['textures/engine/fog_volume_shape.options'] = bcw.dump({'options': {
         'ver': '1.2', 'has_mip_levels': 0, 'srgb': 0, 'texture_dimension': 1, 'format': 'UNCOMPRESSED',

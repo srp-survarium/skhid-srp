@@ -16,7 +16,7 @@ A table `srp_fog_volumes` at a project's root, a volume a key:
 | `extinction` | the part of the light the fog takes, a metre, where it is whole |
 | `whole_to` | the height it is whole up to; from there it thins out to its box's top |
 | `edge` | the metres it thins out over at the box's sides |
-| `sun`, `shade` | what it scatters of the sun's light, and its light in the shade |
+| `sun`, `shade` | what it scatters of the sun's light, and of the light of the probe it stands in |
 | `swirl`, `drift` | the metres its swirls repeat after, and how fast they move (m/s) |
 | `box` | `low` and `high`, two corners: a volume that is always there |
 | `stages`, `seconds` | in place of `box`: a list of `zone` (a damage zone's full name), `low`, `high` |
@@ -35,32 +35,46 @@ to the render thread under a lock. Presentation only.
 ## How they are drawn
 
 `stage_volume_fog::execute` (slot 21, 0x1AEB50), before its own tests: `r_enabled_volume_fog_stage` does
-not take these away. `effect_exponential_volume_fog` compiles two more techniques with the engine's own
-vertex program (a box, its far sides, so the eye may be inside):
+not take these away. `effect_exponential_volume_fog` compiles three more techniques with the engine's own
+vertex program (a box, its far sides, so the eye may be inside). One draw each for all volumes in view, over
+the box around them:
 
 1. `fog_volume.ps` into two targets of half the size: the fog's light and what it lets through, and the
    depths its ray ends at. A half-size pixel takes the nearest of its four depths, the next one the
-   farthest.
-2. `fog_volume_apply.ps` over `$user$generic0`: the four half-size pixels around, those that are right for this
-   pixel (the fog between their ends would not show). Where there is none, or a pane splits the ray
-   (glass-layer.md), the pixel walks its own ray.
+   farthest. Sixteen neighbours begin their walk at sixteen places of a first step.
+2. `fog_volume_smooth.ps`, half size: the mean of those sixteen, of the ones that are right for the pixel:
+   the fog between their two ends would not show.
+3. `fog_volume_apply.ps` over `$user$generic0`: the four half-size pixels around, by the same rule. Where none
+   is right (a branch the half size missed), and where a pane (glass-layer.md) or a grenade's cloud splits the
+   ray, the pixel walks its own.
 
-One draw each for all volumes in view, over the box around them. The ray (`fog_volume.h`) is clipped to
-the boxes and walked in steps from 0.35 m that grow by a fifth, at most 20, and ends where 3 % is let
-through. At a step: the swirls (`textures/engine/fog_volume_shape`, a 64 x 64 x 64 volume of two noise
-fields that repeats, one bilinear read for all eight corners), which take the fog apart where it thins
-out; the sun by two reads of its cascades; what of it the fog has let come that far, by the depth in it
-and one more read toward the sun; the light in the shade. It is brighter toward the sun, and thinner in
-the 8 m before the eye.
+The ray (`fog_volume.h`) is clipped to the boxes and walked in steps from 0.65 m that grow by a third,
+and ends where 5 % is let through. At a step: the swirls (`textures/engine/fog_volume_shape`, a
+64 x 64 x 64 volume of two noise fields that repeats, one bilinear read for all eight corners), which take
+the fog apart where it thins out; the sun by one or two reads of the nearest cascade that has the step's
+middle; what of the light the fog has let come that far, by the depth in it and one more read toward the
+sun, or upward in the shade; the probe's light, the mean of its four sides (`t_probe_cubemap_diffuse`). It is
+brighter toward the sun, and thinner in the two metres before the eye.
 
-No history and no noise of time: nothing ghosts. The first step's length differs between four neighbours,
-which the second pass mixes.
+The probe is the smallest that has the middle of all the volume can reach. The lit particles' own choice
+(0x1964F6..0x1965BB) is another: `calc_attenuation` (0x1C3150) puts a point through a box probe's world matrix
+in place of its inverse, so on a map with box probes a particle gets the first box of the list, wherever it is,
+and boxes of one radius are listed by a hash of their addresses. On this map those have multipliers from 1 to
+11.4: the cards' shade changed from one start of the game to the next.
+
+No history and no noise of time: nothing ghosts.
+
+**Smoke grenades.** Slot 21 comes after the particles (slot 20), so fog behind a grenade's smoke would be laid
+over the smoke. Seen in the game: dark holes in the cloud where the fog is behind it, and whoever stands between
+the two shows as a bright shape in them, through smoke that hides them. So `smoke_card.rs` keeps where each cloud
+lies while its grenade is there, and while there is one the third pass draws twice, each ray split at the middle
+of the nearest cloud on it (10 m around, 6 m high: `smoke_pattern.rs`): what is behind after slot 19
+(`glass_layer.stage_done`), so that the smoke is drawn over it, the rest at slot 21. The first two passes run once,
+with the first of them. Other particles are not split: the fog lies over them, also over a flash or sparks before it.
 
 `shaders/fog_volume_pack.py` builds the programs and the swirls.
 
 ## Known
 
-- Particles are drawn before slot 21 (as for the engine's own fog boxes): fog behind a grenade's smoke is
-  laid over it.
-- The fog's light in the shade is the table's, not the map's probes'.
-- Local lamps do not light it.
+- Local lamps do not light the fog.
+- All volumes of a frame have the light of the first one's probe.

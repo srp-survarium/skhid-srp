@@ -17,6 +17,7 @@
 
 #![forbid(unsafe_code)]
 
+use alloc::vec::Vec;
 use core::ffi::CStr;
 
 use crate::vostok::collection::BoundedVec;
@@ -25,15 +26,13 @@ use crate::vostok::effect_compile::{self, CompileSite, End, PassSite, Rounds};
 use crate::vostok::fog_volume::{self as stage, ZonesOn};
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::project::{ProjectId, ProjectView};
-use crate::vostok::render_stage::{self, RenderSceneId, StageSite};
-use crate::vostok::{self, Context, Flow, Lock, NoExit};
+use crate::vostok::render_stage::RenderSceneId;
+use crate::vostok::{self, Context, Flow, Lock, NoExit, smoke_card};
 
 /// The key of a project config's root that holds its fog volumes.
 pub const MAP_KEY: &CStr = c"srp_fog_volumes";
 /// A project's volumes at most: what the programs have room for.
 pub const VOLUMES: usize = 8;
-/// A volume's stages at most.
-const STAGES: usize = 32;
 
 /// A box of the world, its low corner below its high one on every axis.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -97,7 +96,8 @@ pub struct Look {
     pub edge: f32,
     /// What it scatters of the sun's light.
     pub sun: [f32; 3],
-    /// Its light in the shade.
+    /// What it scatters of the light of the probe it stands in, its light in
+    /// the shade.
     pub shade: [f32; 3],
     /// The metres its swirls repeat after.
     pub swirl: f32,
@@ -127,10 +127,9 @@ struct Stage {
 }
 
 /// How far a volume reaches.
-#[derive(Clone, Copy)]
 enum Extent {
     Always(Bounds),
-    Grows { stages: BoundedVec<Stage, STAGES>, seconds: f32, grown: Grown },
+    Grows { stages: Vec<Stage>, seconds: f32, grown: Grown },
 }
 
 /// How many of its stages a volume has grown by, a part of one on the way.
@@ -156,7 +155,7 @@ impl Grown {
 
     /// The box and how much of the fog is there: the first stage thickens in
     /// its box, each later one moves the box on to its own.
-    fn reach(self, stages: &BoundedVec<Stage, STAGES>) -> Option<(Bounds, f32)> {
+    fn reach(self, stages: &[Stage]) -> Option<(Bounds, f32)> {
         let Grown::By(grown) = self else { return None };
         let whole = grown as usize;
         let part = grown - whole as f32;
@@ -170,10 +169,12 @@ impl Grown {
     }
 }
 
-#[derive(Clone, Copy)]
 struct Volume {
     look: Look,
     extent: Extent,
+    /// Where the probe that lights it is asked for: the middle of all it can
+    /// reach, so its light does not change as it grows.
+    heart: [f32; 3],
 }
 
 /// A volume as a frame draws it.
@@ -183,11 +184,74 @@ pub struct Drawn {
     pub look: Look,
     /// How far its swirls have drifted, in swirls, 0 to 1.
     pub drifted: [f32; 3],
+    pub heart: [f32; 3],
 }
 
-type Volumes = BoundedVec<Volume, VOLUMES>;
-/// The volumes of a frame.
-pub type Frame = BoundedVec<Drawn, VOLUMES>;
+/// The smoke grenades' clouds the programs have room for.
+pub const CLOUDS: usize = 15;
+
+/// What a frame draws.
+#[derive(Clone, Copy)]
+pub struct Frame {
+    pub volumes: BoundedVec<Drawn, VOLUMES>,
+    /// Where the clouds of smoke grenades lie. Their smoke is drawn before
+    /// the volumes: what is behind it is drawn before it.
+    pub clouds: BoundedVec<[f32; 3], CLOUDS>,
+}
+
+/// Which side of the clouds a draw is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// Behind them, before the particles are drawn.
+    Behind,
+    /// Before them, and where there is none.
+    Over,
+}
+
+/// What a probe lights: a sphere, or a box of any turn.
+#[derive(Clone, Copy, Debug)]
+pub struct ProbeReach {
+    middle: [f32; 3],
+    /// From the middle to its sides; a sphere's are its radius long.
+    sides: [[f32; 3]; 3],
+    round: bool,
+}
+
+impl ProbeReach {
+    /// `world` as the engine keeps a matrix: the axes, then the middle.
+    pub fn cuboid(world: [f32; 16]) -> ProbeReach {
+        let row = |r: usize| core::array::from_fn(|axis| world[r * 4 + axis]);
+        ProbeReach { middle: row(3), sides: [row(0), row(1), row(2)], round: false }
+    }
+
+    pub fn sphere(world: [f32; 16], radius: f32) -> ProbeReach {
+        let side = |r: usize| core::array::from_fn(|axis| if r == axis { radius } else { 0.0 });
+        ProbeReach { middle: ProbeReach::cuboid(world).middle, sides: [side(0), side(1), side(2)], round: true }
+    }
+
+    fn has(&self, at: [f32; 3]) -> bool {
+        let along = self.sides.map(|side| {
+            let sum = |of: &dyn Fn(usize) -> f32| (0..3).map(of).sum::<f32>();
+            sum(&|i| (at[i] - self.middle[i]) * side[i]) / sum(&|i| side[i] * side[i])
+        });
+        if self.round { along.iter().map(|part| part * part).sum::<f32>() < 1.0 } else { along.iter().all(|part| part.abs() < 1.0) }
+    }
+
+    /// How much it lights: the sides' squares, whose order is their boxes'.
+    fn size(&self) -> f32 {
+        self.sides.iter().map(|side| side.iter().map(|part| part * part).sum::<f32>()).product()
+    }
+
+    /// The one that lights a place comes first: of those that have it the
+    /// smallest, of the others the largest.
+    pub fn before(&self, other: &ProbeReach, at: [f32; 3]) -> core::cmp::Ordering {
+        match (self.has(at), other.has(at)) {
+            (true, true) => self.size().total_cmp(&other.size()),
+            (false, false) => other.size().total_cmp(&self.size()),
+            (own, _) => other.has(at).cmp(&own),
+        }
+    }
+}
 
 impl Volume {
     /// From its table: the look's keys, then either `box` or `stages` with
@@ -221,18 +285,24 @@ impl Volume {
         let extent = match (value(c"box"), value(c"stages")) {
             (Some(ConfigValue::Table(whole)), None) => Extent::Always(bounds(&whole)),
             (None, Some(list)) => {
-                let mut stages = BoundedVec::new();
+                let mut stages = Vec::new();
                 for stage in list.entries().expect("a fog volume's stages are a list").iter() {
                     let stage = stage.and_then(ConfigValue::table).expect("a fog volume's stage is a table");
                     let name = stage.required(c"zone").and_then(ConfigValue::text).expect("a fog volume's stage names its zone");
                     let zone = zone(name).unwrap_or_else(|| panic!("no damage zone {name:?} for a fog volume's stage"));
-                    stages.push(Stage { zone, bounds: bounds(&stage) }).expect("a fog volume has 32 stages at most");
+                    stages.push(Stage { zone, bounds: bounds(&stage) });
                 }
+                assert!(!stages.is_empty(), "a fog volume's stages are one or more");
                 Extent::Grows { stages, seconds: above_0(c"seconds"), grown: Grown::Unseen }
             }
             _ => panic!("a fog volume has a box or stages, one of the two"),
         };
-        Volume { look, extent }
+        let whole = match &extent {
+            Extent::Always(bounds) => *bounds,
+            Extent::Grows { stages, .. } => stages.iter().map(|stage| stage.bounds).reduce(|all, one| all.with(&one)).expect("one or more"),
+        };
+        let heart = core::array::from_fn(|axis| (whole.low[axis] + whole.high[axis]) * 0.5);
+        Volume { look, extent, heart }
     }
 
     /// A frame later, as it is drawn then; none while no stage is on.
@@ -250,15 +320,14 @@ impl Volume {
             let swirls = f64::from(speed / look.swirl) * clock;
             (swirls - (swirls as i64) as f64) as f32
         });
-        Some(Drawn { bounds, look, drifted })
+        Some(Drawn { bounds, look, drifted, heart: self.heart })
     }
 }
 
 /// The map whose fog is drawn, if one with fog is loaded.
-#[derive(Clone, Copy)]
 enum Map {
     Clear,
-    Fogged { project: ProjectId, scene: RenderSceneId, volumes: Volumes, clock: f64 },
+    Fogged { project: ProjectId, scene: RenderSceneId, volumes: Vec<Volume>, clock: f64 },
 }
 
 static MAP: Lock<Map> = Lock::new(Map::Clear);
@@ -285,11 +354,12 @@ pub fn on_project_insert(ctx: &mut Context<'_>) -> Flow<NoExit> {
         });
         zones.position(|object| matches!(object.get(c"full_name"), Ok(Some(ConfigValue::Text(own))) if own == name)).and_then(ZoneIndex::new)
     };
-    let mut volumes = Volumes::new();
+    let mut volumes = Vec::new();
     for volume in table.entries().expect("srp_fog_volumes is a table").iter() {
         let volume = volume.and_then(ConfigValue::table).expect("a fog volume is a table");
-        volumes.push(Volume::parse(&volume, zone)).expect("a project has 8 fog volumes at most");
+        volumes.push(Volume::parse(&volume, zone));
     }
+    assert!(volumes.len() <= VOLUMES, "a project has 8 fog volumes at most");
     let scene = project.render_scene().expect("a project being inserted has its scene");
     log::line(&[Text("fog volumes: "), Dec(volumes.len() as u32)]);
     MAP.with(ctx.thread(), |map| *map = Map::Fogged { project: project.id(), scene, volumes, clock: 0.0 });
@@ -297,8 +367,8 @@ pub fn on_project_insert(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 fn gone(ctx: &Context<'_>, project: Option<ProjectId>) {
-    let ended = MAP.with(ctx.thread(), |map| match *map {
-        Map::Fogged { project: own, .. } if Some(own) == project => {
+    let ended = MAP.with(ctx.thread(), |map| match map {
+        Map::Fogged { project: own, .. } if Some(*own) == project => {
             *map = Map::Clear;
             true
         }
@@ -329,9 +399,12 @@ pub fn on_frame_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let Map::Fogged { scene, volumes, clock, .. } = map else { return None };
         *clock += f64::from(elapsed);
         let zones = ZonesOn::now(ctx.thread());
-        let mut frame = Frame::new();
+        let mut frame = Frame { volumes: BoundedVec::new(), clouds: BoundedVec::new() };
         for drawn in volumes.iter_mut().filter_map(|volume| volume.step(&zones, elapsed, *clock)) {
-            frame.push(drawn).expect("as many as the map's volumes");
+            frame.volumes.push(drawn).expect("as many as the map's volumes");
+        }
+        for cloud in smoke_card::clouds(ctx.thread()) {
+            frame.clouds.push(cloud).expect("as many as are kept");
         }
         Some(Shown::In { scene: *scene, frame })
     });
@@ -349,6 +422,8 @@ pub fn on_frame_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub enum Pass {
     /// The fog at half the screen's size.
     Fog,
+    /// That evened out.
+    Smooth,
     /// That over the scene.
     Apply,
 }
@@ -357,13 +432,15 @@ impl Pass {
     pub const fn technique(self) -> u32 {
         match self {
             Pass::Fog => 1,
-            Pass::Apply => 2,
+            Pass::Smooth => 2,
+            Pass::Apply => 3,
         }
     }
 
     fn shader(self) -> &'static CStr {
         match self {
             Pass::Fog => c"fog_volume",
+            Pass::Smooth => c"fog_volume_smooth",
             Pass::Apply => c"fog_volume_apply",
         }
     }
@@ -391,7 +468,7 @@ pub fn on_textures(ctx: &mut Context<'_>) -> Flow<vostok::FogVolumesOnTexturesEx
     let Some(pass) = round(ctx, CompileSite::VolumeFogTextures) else { return Flow::Continue };
     effect_compile::bind_fog_volume(ctx);
     Flow::Exit(match pass {
-        Pass::Fog => vostok::FogVolumesOnTexturesExit::End,
+        Pass::Fog | Pass::Smooth => vostok::FogVolumesOnTexturesExit::End,
         Pass::Apply => vostok::FogVolumesOnTexturesExit::Blend,
     })
 }
@@ -402,7 +479,8 @@ pub fn on_compiled(ctx: &mut Context<'_>) -> Flow<vostok::FogVolumesOnCompiledEx
     let compiler = effect_compile::compiler_id(ctx, CompileSite::VolumeFogEnd);
     let end = ROUNDS_NOW.with(ctx.thread(), |rounds| {
         rounds.end_rounds(compiler, Pass::Fog, |pass| match pass {
-            Pass::Fog => Some(Pass::Apply),
+            Pass::Fog => Some(Pass::Smooth),
+            Pass::Smooth => Some(Pass::Apply),
             Pass::Apply => None,
         })
     });
@@ -421,16 +499,33 @@ pub fn on_constructed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The render thread's frame, taken once for its two draws.
+static TAKEN: Lock<Shown> = Lock::new(Shown::Nothing);
+
+/// The slot of the stage before the particles, the distortion's.
+const BEFORE_PARTICLES: usize = 19;
+
+/// `glass_layer.stage_done`: the particles are next. What of the fog is
+/// behind the smoke of a grenade goes under it.
+pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if vostok::glass_layer::slot_done(ctx) == BEFORE_PARTICLES {
+        let shown = SHOWN.with(ctx.thread(), |shown| *shown);
+        TAKEN.with(ctx.thread(), |taken| *taken = shown);
+        if let Shown::In { scene, frame } = shown
+            && !frame.clouds.is_empty()
+        {
+            stage::draw(ctx, scene, &frame, Side::Behind);
+        }
+    }
+    Flow::Continue
+}
+
 /// `volume_fog.execute`: the frame's volumes over its scene, whatever the
 /// console says of the engine's own fog stage: a player cannot see through.
 pub fn on_execute(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    match SHOWN.with(ctx.thread(), |shown| *shown) {
+    match TAKEN.with(ctx.thread(), |taken| *taken) {
         Shown::Nothing => stage::let_go(ctx.thread()),
-        Shown::In { scene, frame } => {
-            if render_stage::drawn_scene(ctx, StageSite::VolumeFog) == Some(scene) {
-                stage::draw(ctx, &frame);
-            }
-        }
+        Shown::In { scene, frame } => stage::draw(ctx, scene, &frame, Side::Over),
     }
     Flow::Continue
 }
@@ -443,12 +538,8 @@ mod tests {
         Bounds::new([0.0, 0.0, 0.0], [10.0, 5.0, to]).unwrap()
     }
 
-    fn stages() -> BoundedVec<Stage, STAGES> {
-        let mut stages = BoundedVec::new();
-        for i in 0..3 {
-            stages.push(Stage { zone: ZoneIndex(i), bounds: slab(10.0 * (f32::from(i) + 1.0)) }).unwrap();
-        }
-        stages
+    fn stages() -> Vec<Stage> {
+        (0..3).map(|i| Stage { zone: ZoneIndex(i), bounds: slab(10.0 * (f32::from(i) + 1.0)) }).collect()
     }
 
     #[test]
@@ -475,6 +566,15 @@ mod tests {
         assert_eq!(Grown::By(0.5).step(3, 15.0, 0.02), Grown::By(3.0));
         assert_eq!(Grown::By(2.5).step(1, 15.0, 0.02), Grown::By(1.0));
         assert_eq!(Grown::By(2.5).step(0, 15.0, 0.02).reach(&stages()), None);
+    }
+
+    #[test]
+    fn a_place_has_the_light_of_the_smallest_probe_around_it() {
+        let at = |x: f32, half: [f32; 3]| ProbeReach::cuboid([half[0], 0.0, 0.0, 0.0, 0.0, half[1], 0.0, 0.0, 0.0, 0.0, half[2], 0.0, x, 0.0, 0.0, 1.0]);
+        let world = ProbeReach::sphere([0.0; 16], 300.0);
+        let probes = [at(40.0, [2.0; 3]), at(0.0, [30.0; 3]), world, at(1.0, [9.0, 4.0, 30.0])];
+        let lit = |place| (0..4).min_by(|a, b| probes[*a].before(&probes[*b], place)).expect("four");
+        assert_eq!((lit([0.0; 3]), lit([0.0, 20.0, 0.0]), lit([0.0, 100.0, 0.0]), lit([0.0, 900.0, 0.0])), (3, 1, 2, 2));
     }
 
     #[test]
