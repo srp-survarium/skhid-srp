@@ -775,3 +775,4 @@ engine_listeners_end	0x391db0	EAX:channel	void engine_listeners_end(unsigned int
 engine_set_world	0x149d10	EAX:world ESP+4:context	void engine_set_world(const float *world, struct renderer_context *context)	thunk	
 engine_geometry_apply	0x3d1740	ESP+4:geometry	void engine_geometry_apply(struct res_geometry *geometry)	stdcall	
 engine_render_indexed	0x3c92f0	EAX:count ESI:backend ESP+4:topology ESP+8:start ESP+12:base	void engine_render_indexed(unsigned int count, struct backend *backend, unsigned int topology, unsigned int start, unsigned int base)	thunk	
+engine_render_particle_entries	0x14bfd0	EAX:header ESP+4:owner ESP+8:selector	void engine_render_particle_entries(struct particle_draw_list *header, struct particle_draw_stage *owner, unsigned int selector)	thunk	

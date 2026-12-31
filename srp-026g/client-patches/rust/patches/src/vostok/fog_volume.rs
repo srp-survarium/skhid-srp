@@ -10,7 +10,7 @@ use super::render_size::{ColourTarget, Size};
 use super::render_stage::{RenderSceneId, register_host};
 use super::world::{ZoneState, floats, for_each_damage_zone, read};
 use super::{Context, Lock, Thread, ThreadBound};
-use crate::fog_volumes::{Bounds, CLOUDS, Drawn, Frame, Pass, ProbeReach, Side, VOLUMES, ZoneIndex};
+use crate::fog_volumes::{Bounds, CLOUDS, Drawn, Frame, Pass, ProbeReach, Side, VOLUMES, Volumes, ZoneIndex};
 use crate::raw;
 
 /// The damage zones of the loaded project that are on, by their place among
@@ -302,6 +302,23 @@ impl Drawing {
             raw::engine_render_indexed(36, Some(self.backend), 4, 0, 0);
         }
     }
+}
+
+/// At `particles.partitioned`: the eye of the frame the stage draws and the
+/// volumes it has in view, if it is the stage after the distortion, in
+/// `scene`, with any in view.
+pub fn at_particles(ctx: &Context<'_>, scene: RenderSceneId, frame: &Frame) -> Option<([f32; 3], Volumes)> {
+    // SAFETY: the stage executing (EBP) and its frame's context.
+    let (pass, drawn, eye, view_projection) = unsafe {
+        let stage = raw::site::particles_partitioned::stage(ctx)?;
+        let context = stage.context()?;
+        (read(stage.pass()), context.scene().map(RenderSceneId::of), floats::<3>(context.eye()), floats::<16>(context.view_projection()))
+    };
+    let mut seen = Volumes::new();
+    for volume in frame.volumes.iter().filter(|volume| volume.bounds.in_view(&view_projection)) {
+        seen.push(*volume).expect("no more than the frame's");
+    }
+    (pass == super::particle_draw::AFTER_DISTORTION && drawn == Some(scene) && !seen.is_empty()).then_some((eye, seen))
 }
 
 /// The frame's volumes, those in view, over its scene: one side of the
