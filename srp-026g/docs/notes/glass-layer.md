@@ -461,5 +461,5 @@ the half-size depth, the sun's mask and the AO's targets and histories, which no
 Each is a red console line, once a run of the game, and nothing is drawn in its place (`vostok::console::Fault`):
 
 - a decal with a blend other than the three of `Decal::of`: it is not drawn on the glass;
-- a one-layer material on a first-person model, or a surface past the 1024th of a frame: its see-through parts;
+- a one-layer material on a first-person model, or a surface past the 512th of a frame: its see-through parts;
 - the render device refusing the layer's targets: the frame goes on as one without panes.

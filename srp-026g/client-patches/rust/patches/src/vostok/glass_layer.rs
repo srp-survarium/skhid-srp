@@ -168,7 +168,7 @@ static DRAWN: Lock<Sheets> = Lock::new(Sheets {
 });
 
 static FIRST_PERSON_GLASS: Fault = Fault::new(c"glass: a first-person model has a one-layer glass material; its see-through parts are not drawn");
-static TOO_MANY: Fault = Fault::new(c"glass: more than 1024 glass surfaces in a frame; the see-through parts of the rest are not drawn");
+static TOO_MANY: Fault = Fault::new(c"glass: more than 512 glass surfaces in a frame; the see-through parts of the rest are not drawn");
 static NO_TARGETS: Fault = Fault::new(c"glass: the render device refused the glass layer's targets; no glass is drawn");
 
 /// What moves of the scene's models.

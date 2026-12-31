@@ -24,7 +24,7 @@ pub type Box6 = [f32; 6];
 /// How many frames a model that was changed counts as moving: a pose every other frame is one motion.
 const RESTS: u32 = 4;
 /// The most models that move at once: past them every answer is dropped ([`Left::Unknown`]).
-const MODELS: usize = 96;
+const MODELS: usize = 64;
 
 #[derive(Clone, Copy, Debug)]
 struct Mover {

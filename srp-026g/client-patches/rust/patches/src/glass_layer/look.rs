@@ -65,7 +65,7 @@ pub struct Sheet {
 }
 
 /// The most sheets of a frame. The most any map has is 198 (Vector Laboratory).
-pub const SHEETS: usize = 1024;
+pub const SHEETS: usize = 512;
 
 /// Which of a frame's sheets can show, by their places in its list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -308,8 +308,9 @@ pub struct Asked {
     pub size: [u32; 2],
     /// Its frame, as [`Moving`] counts them.
     frame: u32,
-    /// Its sheets by their keys, sorted, each with whether all of it was on the screen.
-    sheets: [Option<(BoundKey, Shown)>; LOOKED],
+    /// The keys of its sheets, sorted, and by the same places which were whole on its screen, a bit each.
+    keys: [Option<BoundKey>; LOOKED],
+    whole: [u32; LOOKED / 32],
     count: usize,
 }
 
@@ -327,7 +328,11 @@ impl Asked {
         let held = asked.get_mut(..sheets.len())?;
         held.iter_mut().zip(sheets).for_each(|(asked, sheet)| *asked = Some((sheet.key, camera.shows(&sheet.bounds))));
         held.sort_unstable();
-        Some(Asked { camera, size, frame, sheets: asked, count: sheets.len() })
+        let mut whole = [0; LOOKED / 32];
+        for (place, _) in asked.iter().enumerate().filter(|(_, asked)| asked.is_some_and(|(_, shown)| shown == Shown::Whole)) {
+            whole[place / 32] |= 1 << (place % 32);
+        }
+        Some(Asked { camera, size, frame, keys: asked.map(|asked| asked.map(|(key, _)| key)), whole, count: sheets.len() })
     }
 
     /// The box of the world around what a rectangle of its screen shows between two depths.
@@ -340,9 +345,8 @@ impl Asked {
 
     /// How much of a sheet it had, none of one it did not draw.
     fn had(&self, sheet: &Sheet) -> Option<Shown> {
-        let sheets = &self.sheets[..self.count];
-        let at = sheets.partition_point(|asked| asked.is_some_and(|(key, _)| key < sheet.key));
-        sheets.get(at).copied().flatten().and_then(|(key, shown)| (key == sheet.key).then_some(shown))
+        let place = self.keys[..self.count].binary_search(&Some(sheet.key)).ok()?;
+        Some(if self.whole[place / 32] >> (place % 32) & 1 != 0 { Shown::Whole } else { Shown::Part })
     }
 }
 
