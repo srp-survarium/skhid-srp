@@ -4,8 +4,8 @@ Heavy fog and smoke drawn once a screen pixel instead of as particles. Made for 
 along the tracks of Chemical Plant v0.11: 100 emitters, 10,000 lit smoke cards, 4 to 12 ms of GPU a
 frame and most of the render thread's time.
 
-Status, 2026-12-31: draws in the game (headless, a replay on Chemical Plant v0.11, day, every stage on).
-Not played. Evening, rain, glass in front of the fog and the growth in real time are not looked at yet.
+Status, 2026-12-31: draws in the game, headless, on Chemical Plant v0.11 (day, evening, rain; every stage on,
+the stages at their own times, and a replay that starts at 203 s). Not played, not run on Windows.
 
 ## Where they are
 
@@ -49,9 +49,9 @@ the box around them:
    ray, the pixel walks its own.
 
 The ray (`fog_volume.h`) is clipped to the boxes and walked in steps from 0.7 m that grow by a half,
-and ends where 6 % is let through. At a step: the swirls (`textures/engine/fog_volume_shape`, a
+and ends where 8 % is let through. At a step: the swirls (`textures/engine/fog_volume_shape`, a
 64 x 64 x 64 volume of two noise fields that repeats, one bilinear read for all eight corners), which take
-the fog apart where it thins out; the sun by one or two reads of the nearest cascade that has the step's
+the fog apart where it thins out, the small ones going as less shows (a switch there drew blocks); the sun by one or two reads of the nearest cascade that has the step's
 middle; what of the light the fog has let come that far, by the depth in it and one more read toward the
 sun, or upward in the shade; the probe's light, the mean of its four sides (`t_probe_cubemap_diffuse`). It is
 brighter toward the sun, and thinner in the two metres before the eye.
@@ -73,6 +73,26 @@ of the nearest cloud on it (10 m around, 6 m high: `smoke_pattern.rs`): what is 
 with the first of them. Other particles are not split: the fog lies over them, also over a flash or sparks before it.
 
 `shaders/fog_volume_pack.py` builds the programs and the swirls.
+
+## Chemical Plant v0.11
+
+`content-edit/chemical-v011-fog-volume-1.json`: in the 12 projects the 25 `fog_zone`s of
+`logic/fill/track_anomaly/stage_01..25` lose their `idle_particle` and `effect_zones` (the cards), and the
+table's one volume grows by them. Extinction 1.2 a metre, whole up to y 3.7 (the ground is at 2.2) and gone at 7.4.
+`shade` is set for each weather, to the colour the cards had there: their light came from another probe than
+the one the fog stands in (above).
+
+What of a vending machine's fine structure comes through, of what does without fog, by its distance from the
+eye (four moments, the mean; standing eye at y 3.9, crouching at 3.3), at the owner's settings:
+
+| | 3 m | 5 m | 8 m | 12 m | 20 m |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| standing, cards | 6.5 % | 1.4 % | 1.1 % | 0.2 % | 1.1 % |
+| standing, volume | 1.7 % | 0.2 % | 0.4 % | 0.2 % | 1.4 % |
+| crouching, cards | 11.5 % | 4.7 % | 0 | 0.1 % | 0 |
+| crouching, volume | 7.3 % | 0.1 % | 0.8 % | 0.1 % | 0 |
+
+GPU, 2560x1440, RTX 3060 Ti: the volume MARCH ms, the cards 4.4 to 12.2 ms in the same views.
 
 ## Known
 

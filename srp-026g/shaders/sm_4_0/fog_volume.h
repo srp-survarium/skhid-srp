@@ -112,8 +112,9 @@ float3 fog_swirl( int volume, float3 at )
 }
 
 // The volume's fog at a place: x its part of the whole fog's extinction, y its shape there (0 to 1, half of
-// it 0.5), z how far in from where it begins. Without the small swirls where it is not `near`.
-float3 fog_there( int volume, float3 at, bool near )
+// it 0.5), z how far in from where it begins. `near`: how much of the small swirls
+// is there, 0 to 1.
+float3 fog_there( int volume, float3 at, float near )
 {
 	float3	low		= srp_fog_low[volume].xyz;
 	float4	high	= srp_fog_high[volume];
@@ -126,8 +127,8 @@ float3 fog_there( int volume, float3 at, bool near )
 		float3	swirl	= fog_swirl( volume, at );
 		float2	large	= fog_shape( swirl );
 		float2	small	= large.x;
-		[branch] if ( near )
-			small		= fog_shape( swirl.zxy*3.f + float3( large.y, -large.x, large.x )*0.35f - srp_fog_drift[volume].yzx*5.f );
+		[branch] if ( near > 0.f )
+			small		= lerp( small, fog_shape( swirl.zxy*3.f + float3( large.y, -large.x, large.x )*0.35f - srp_fog_drift[volume].yzx*5.f ), near );
 		float	shape	= large.x*0.55f + small.x*0.25f + small.y*0.2f;
 		float	inward	= max( ( shape - 1.f + body )*3.5f, 0.f );
 		there			= float3( saturate( inward )*( 0.35f + 1.3f*shape ), shape, inward );
@@ -210,7 +211,7 @@ struct fog
 };
 
 // Less than this of what is behind is nothing.
-#define FOG_NOTHING 0.06f
+#define FOG_NOTHING 0.08f
 
 // The probe's light from the four sides, their mean: the smoke cards, which face the eye, had it from there.
 float3 fog_ambient()
@@ -292,20 +293,21 @@ fog fog_of( float2 uv, float2 span, float start, const float first, const float 
 			float	thick	= 0.f;
 			float3	light	= 0.f;
 			float	lit		= -1.f;
-			bool	near	= fine && result.clear > 0.4f;	// past that the small things do not show
+			// Where little of it shows the small things go, by and by.
+			float	near	= fine ? saturate( result.clear*4.f - 1.5f ) : 0.f;
 			for ( int v = 0; v < volumes; ++v )
 			{
 				float3	there	= fog_there( v, place, near );
 				[branch] if ( there.x > 0.f )
 				{
 					[branch] if ( lit < 0.f )
-						lit			= fog_sunlit( sun, at, next, near );
+						lit			= fog_sunlit( sun, at, next, near > 0.f );
 					// What of the light the fog itself has let come this far: the less, the thicker the swirl on its
 					// way, from the sun or in the shade from above.
-					float3	toward	= lit > 0.f ? to_sun_direction : float3( 0.f, 1.f, 0.f );
+					float3	toward	= lerp( float3( 0.f, 1.2f, 0.f ), to_sun_direction*1.2f, saturate( lit*2.f ) );
 					float	relief	= 1.f;
-					[branch] if ( near )
-						relief		= 1.7f - 1.4f*fog_shape( fog_swirl( v, place + toward*1.2f ) ).x;
+					[branch] if ( near > 0.f )
+						relief		= lerp( 1.f, 1.7f - 1.4f*fog_shape( fog_swirl( v, place + toward ) ).x, near );
 					float	much	= there.x*srp_fog_low[v].w;
 					thick			+= much;
 					light			+= much*relief*( srp_fog_shade[v].rgb*ambient
