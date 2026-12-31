@@ -10,7 +10,9 @@
 //! out up to pixels wrong a few hundred metres from the map's origin.
 //!
 //! Here the pass is drawn right after the G-buffer, whenever something
-//! reads it (a temporal resolve, the motion blur), with:
+//! reads it (a temporal resolve, the motion blur; a frame whose resolve draws
+//! it again at the pixels' centres has here what the game moves alone,
+//! `Purpose`), with:
 //! - grass, by the scene's own grass draw with the motion technique, and
 //!   statics the wind moves: the pack `motion-vectors` gives their vertex
 //!   programs one more output, the same sway at the frame before's time and
@@ -88,17 +90,42 @@ fn sways(key: u32, wind: u8) -> bool {
     matches!(wind, 1 | 2) || (wind == 3 && key == COLOURED_STATIC)
 }
 
+/// What a frame's pass is drawn for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Purpose {
+    /// The pixels every reader of the target takes: every surface the pass has.
+    Whole,
+    /// The samples of a frame whose resolve draws the pass again at the
+    /// pixels' centres (patch 451, a sample for each pixel). That resolve
+    /// asks of this pass one thing: whether a detail thinner than a pixel,
+    /// which a sample hit and no centre did, moves apart from the surface
+    /// behind it. So it holds the surfaces the game moves; what only the
+    /// wind sways is taken there by the camera's motion at its depth.
+    Samples,
+}
+
+static PURPOSE: Lock<Purpose> = Lock::new(Purpose::Whole);
+
 /// Whether the pass draws a listed surface: everything the G-buffer drew
 /// that is not a static visual of the map, at rest or not. The moved models'
 /// list holds no other surface the frame shows (what enters the scene is on
 /// it too, a map's visuals included), so nothing is taken from it.
-fn keeps(listed: &Listed) -> bool {
+fn keeps(listed: &Listed, purpose: Purpose) -> bool {
     listed.has_effect
         && listed.list == List::Gbuffer
-        && (Mesh::of(listed.key) == Mesh::Skinned
-            || listed.drawn == Drawn::FirstPerson
-            || listed.moved
-            || sways(listed.key, listed.wind))
+        && (transformed(listed.key, listed.drawn, listed.moved) || (purpose == Purpose::Whole && sways(listed.key, listed.wind)))
+}
+
+/// Whether the game itself moves a surface: by bones, with the view, or by
+/// its model's matrix.
+fn transformed(key: u32, drawn: Drawn, moved: bool) -> bool {
+    Mesh::of(key) == Mesh::Skinned || drawn == Drawn::FirstPerson || moved
+}
+
+/// Whether the pass ever draws a surface of the G-buffer's with these: all
+/// but the map's static visuals.
+pub(crate) fn draws(key: u32, wind: u8, drawn: Drawn, moved: bool) -> bool {
+    transformed(key, drawn, moved) || sways(key, wind)
 }
 
 /// A row-vector 4x4 affine matrix in f64.
@@ -458,8 +485,12 @@ pub fn on_hosts(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// `gbuffer.executed`: the frame's depth is drawn: the motion pass.
 pub fn on_gbuffer_executed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
     if motion_vectors::has_reader() {
+        let purpose = if crate::frame_resolve::draws_motion_at_centres(thread) { Purpose::Samples } else { Purpose::Whole };
+        PURPOSE.with(thread, |slot| *slot = purpose);
         motion_vectors::draw_pass(ctx);
+        PURPOSE.with(thread, |slot| *slot = Purpose::Whole);
     }
     Flow::Continue
 }
@@ -565,13 +596,17 @@ pub fn on_clear_gate(_: &mut Context<'_>) -> Flow<vostok::MotionDataOnClearGateE
 
 /// `motion_vectors.filter`: which surfaces the pass draws.
 pub fn on_filter(ctx: &mut Context<'_>) -> Flow<vostok::MotionDataOnFilterExit> {
-    let keep = Listed::at(ctx).is_some_and(|listed| keeps(&listed));
+    let purpose = PURPOSE.with(ctx.thread(), |slot| *slot);
+    let keep = Listed::at(ctx).is_some_and(|listed| keeps(&listed, purpose));
     motion_vectors::decide(ctx, keep);
     Flow::Exit(vostok::MotionDataOnFilterExit::Decided)
 }
 
 /// `motion_vectors.world_models`: the grass, with the world's surfaces.
 pub fn on_world_models(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if PURPOSE.with(ctx.thread(), |slot| *slot) == Purpose::Samples {
+        return Flow::Continue;
+    }
     GRASS_INTO.with(ctx.thread(), |into| *into = GrassInto::MotionPass);
     motion_vectors::draw_grass(ctx);
     GRASS_INTO.with(ctx.thread(), |into| *into = GrassInto::Frame);
@@ -752,16 +787,27 @@ mod tests {
     #[test]
     fn what_is_no_static_visual_of_the_map_is_drawn_once() {
         for (key, wind, drawn) in [(8, 0, Drawn::World), (2, 1, Drawn::World), (2, 0, Drawn::FirstPerson), (0x40, 0, Drawn::FirstPerson)] {
-            assert!(keeps(&listed(key, wind, drawn, List::Gbuffer)));
-            assert!(!keeps(&listed(key, wind, drawn, List::Moved)));
+            assert!(keeps(&listed(key, wind, drawn, List::Gbuffer), Purpose::Whole));
+            assert!(!keeps(&listed(key, wind, drawn, List::Moved), Purpose::Whole));
         }
         // a rigid model of the world: once the game has moved it, at rest too
-        assert!(!keeps(&listed(2, 0, Drawn::World, List::Gbuffer)));
-        assert!(!keeps(&listed(2, 3, Drawn::World, List::Moved)));
-        assert!(keeps(&Listed { moved: true, ..listed(2, 0, Drawn::World, List::Gbuffer) }));
+        assert!(!keeps(&listed(2, 0, Drawn::World, List::Gbuffer), Purpose::Whole));
+        assert!(!keeps(&listed(2, 3, Drawn::World, List::Moved), Purpose::Whole));
+        assert!(keeps(&Listed { moved: true, ..listed(2, 0, Drawn::World, List::Gbuffer) }, Purpose::Whole));
         // London's coloured statics sway where they stand
-        assert!(keeps(&listed(4, 3, Drawn::World, List::Gbuffer)));
-        assert!(!keeps(&Listed { has_effect: false, ..listed(8, 0, Drawn::World, List::Gbuffer) }));
+        assert!(keeps(&listed(4, 3, Drawn::World, List::Gbuffer), Purpose::Whole));
+        assert!(!keeps(&Listed { has_effect: false, ..listed(8, 0, Drawn::World, List::Gbuffer) }, Purpose::Whole));
+    }
+
+    #[test]
+    fn the_samples_of_a_frame_drawn_again_at_its_centres_have_what_the_game_moves() {
+        for (key, wind, drawn) in [(8, 0, Drawn::World), (2, 0, Drawn::FirstPerson), (0x40, 1, Drawn::FirstPerson)] {
+            assert!(keeps(&listed(key, wind, drawn, List::Gbuffer), Purpose::Samples));
+        }
+        assert!(keeps(&Listed { moved: true, ..listed(2, 1, Drawn::World, List::Gbuffer) }, Purpose::Samples));
+        // what the wind alone sways waits for the centres' pass
+        assert!(!keeps(&listed(2, 1, Drawn::World, List::Gbuffer), Purpose::Samples));
+        assert!(!keeps(&listed(4, 3, Drawn::World, List::Gbuffer), Purpose::Samples));
     }
 
     #[test]

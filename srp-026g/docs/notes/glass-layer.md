@@ -232,9 +232,9 @@ programs, 2026-12-22):
 
 | Drawn with the jitter | Read after the resolve by | Now |
 | --- | --- | --- |
-| depth-stencil, 9 (view depth), 18 (motion) | the run, every later draw | drawn again without it before the resolve |
+| depth-stencil, 9 (view depth), 18 (motion) | the run, every later draw | drawn again without it before the resolve (the map's static surfaces by their effects' depth-only technique, renderer-026g.md 10.1) |
 | 16, 17 the haze's offsets (slot 3) | 19 the haze's apply | drawn again without it; with glass in view the split draws them itself |
-| 31 the light | the water's foam, the 0.11 weathers' rain | resolved by the picture's rule and put back (a frame that draws neither: not made) |
+| 31 the light | the water's foam, the 0.11 weathers' rain | resolved by the picture's rule, in its draw, and put back: where the eye's ray meets the water's box before the opaque surface, for the rain everywhere (a frame that draws neither: not made) |
 | 15 the parameters' y, the gloss | the water's sun highlight | the same draw, the same rule |
 | 0 half-size depth, 8 the sun's mask, 20 to 30 the AO, 4 and 5 the god rays | nothing: the AO, slots 8 to 12, are before it; the particles' half-size depth (58) is made in slot 16 from 9; the post-process clears 4 and 5 before it binds them | - |
 | 35, 36, 37, 7, 56 the smooth reflections | the run, at a glass pixel's own texel; the resolve pass's other texels are cleared and weigh 0 | - |
