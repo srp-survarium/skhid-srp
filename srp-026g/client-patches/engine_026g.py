@@ -805,7 +805,7 @@ def raw_kind(k, kinds_):
                   "    #[inline(always)]",
                   "    pub fn index_from(self, first: Self) -> Option<usize> {",
                   "        let offset = (self.0.as_ptr() as usize).checked_sub(first.0.as_ptr() as usize)?;",
-                  "        (offset % Self::SIZE == 0).then_some(offset / Self::SIZE)", "    }"]
+                  "        offset.is_multiple_of(Self::SIZE).then_some(offset / Self::SIZE)", "    }"]
     lines.append("}")
     if size:
         n = size["offset"]

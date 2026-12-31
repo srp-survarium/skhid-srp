@@ -4,11 +4,14 @@
 
 use core::marker::PhantomData;
 
-use animation::tree::{self, ObjectId, Removal, Tree as _};
+use animation::matrix::Matrix;
+use animation::tree::{self, Moment, ObjectId, Removal, Tree as _};
 use engine_math::GameTime;
 
-use super::{Context, Listeners, channels, Node, Reg, Tree, WeightNode, image, raw, read, site};
+use super::{Context, Heard, Listeners, channels, Node, Reg, Tree, WeightNode, image, raw, read, site};
 use animation::weight::Weight;
+
+use crate::vostok::pose::place_of;
 
 // In-memory free-block tag written by the arena owner at 0x39182B.
 const FREE: u32 = u32::from_le_bytes([0xdd, 0xdd, 0xbd, 0xff]);
@@ -56,7 +59,7 @@ impl<'t> Held<'t> {
     /// # Safety
     /// The player is live on the update thread. Its current tree is
     /// owned by its arena and stays there while any reference remains.
-    unsafe fn retain(ctx: &'t Context<'_>, player: raw::EventChannels) -> Option<Self> {
+    pub(super) unsafe fn retain(ctx: &'t Context<'_>, player: raw::EventChannels) -> Option<Self> {
         // SAFETY: the player owns a reference. No callback can run
         // between reading that reference and adding ours.
         unsafe {
@@ -75,6 +78,17 @@ impl<'t> Held<'t> {
             player.set_tree(None);
             Some(Self(Tree::of(ctx, tree)))
         }
+    }
+
+    /// # Safety
+    /// The tree has one reference, which is now this guard's, and is one
+    /// in a block, whose words come before it.
+    pub(super) unsafe fn from_only(tree: Tree<'t>) -> Self {
+        Self(tree)
+    }
+
+    pub(super) fn tree(&self) -> &Tree<'t> {
+        &self.0
     }
 }
 
@@ -96,7 +110,7 @@ impl Drop for Held<'_> {
 
 /// Defers compaction across nested calls. The held reference is scoped
 /// to run(), so the old tree is released before the dispatch guard.
-struct Dispatch<'t> {
+pub(super) struct Dispatch<'t> {
     ctx: &'t Context<'t>,
     player: raw::EventChannels,
     previous: u16,
@@ -105,7 +119,7 @@ struct Dispatch<'t> {
 impl<'t> Dispatch<'t> {
     /// # Safety
     /// The player is live on its update thread at 0x3917D0.
-    unsafe fn enter(ctx: &'t Context<'t>, player: raw::EventChannels) -> Self {
+    pub(super) unsafe fn enter(ctx: &'t Context<'t>, player: raw::EventChannels) -> Self {
         // SAFETY: this is the only writer on entry. The counter is
         // restored even when a nested call replaces the active tree.
         let previous = unsafe {
@@ -116,7 +130,16 @@ impl<'t> Dispatch<'t> {
         Self { ctx, player, previous }
     }
 
-    fn run(&self, to: GameTime) -> bool {
+    /// What was heard of a moment, for who listens. One of them may set
+    /// another target meanwhile.
+    pub(super) fn tell(&self, moment: Moment<Heard>) {
+        // SAFETY: the dispatch owns the player for this call, and the buffer
+        // stays in place until the outer dispatch returns.
+        let listeners = unsafe { Listeners::new(self.ctx, self.player.subscriptions(), self.player.clean()) };
+        listeners.tell(moment);
+    }
+
+    pub(super) fn run(&self, to: GameTime) -> bool {
         let player = self.player;
         // SAFETY: the dispatch owns the player for this call.
         let Some(mut held) = (unsafe { Held::retain(self.ctx, player) }) else { return false };
@@ -165,6 +188,80 @@ pub fn remove(ctx: &Context<'_>) {
         unsafe { (Held::retain(ctx, at::player(ctx).expect("animation player")), ObjectId(at::object(ctx))) };
     if let Some(mut held) = held {
         held.0.take_out(Removal::Object(id));
+    }
+}
+
+/// An object of the player's tree is set to a place (0x391960); a player without a tree has nothing to set.
+pub fn set(ctx: &Context<'_>) {
+    use site::lexemes_player_set as at;
+    // SAFETY: at set_object_transform's start: a live player on its thread and the asker's matrix.
+    unsafe {
+        let Some(held) = Held::retain(ctx, at::player(ctx).expect("animation player")) else { return };
+        let object = ObjectId(read(at::arguments(ctx).expect("the arguments").object()));
+        let stands = Matrix((at::matrix(ctx) as usize as *const [[f32; 4]; 4]).read_unaligned());
+        tree::set(held.tree(), object, stands);
+    }
+}
+
+/// Where the clips of the player's tree have brought an object (0x3919A0), in the asker's room.
+pub fn stands(ctx: &mut Context<'_>) {
+    use site::lexemes_player_stands as at;
+    // SAFETY: at get_object_transform's start: a live player on its thread, whose tree has the object, and room for a matrix.
+    let room = unsafe {
+        let room = at::matrix(ctx);
+        let held = Held::retain(ctx, at::player(ctx).expect("animation player")).expect("a player's tree");
+        let matrix = place_of(held.tree().tree, at::object(ctx));
+        (room as usize as *mut Matrix).write_unaligned(matrix);
+        room
+    };
+    ctx.set_reg(Reg::Eax, room);
+}
+
+/// The player's tree, held for as long as its bones are asked for.
+///
+/// # Safety
+/// The player is live on its thread.
+unsafe fn held<'t>(ctx: &'t Context<'_>, player: Option<raw::EventChannels>) -> Option<Held<'t>> {
+    // SAFETY: the caller's.
+    unsafe { Held::retain(ctx, player.expect("animation player")) }
+}
+
+/// Every bone against its object, of the player's tree (0x391AF0).
+pub fn bones(ctx: &Context<'_>) {
+    use site::lexemes_player_bones as at;
+    // SAFETY: at compute_bones_matrices' start: the asker's skeleton and room, handed on to the tree's own (0x39F750).
+    unsafe {
+        let told = at::arguments(ctx).expect("the arguments");
+        let held = held(ctx, at::player(ctx));
+        let (scaled, readers) = (u32::from(read(told.scaled())), at::readers(ctx));
+        let tree = held.as_ref().map(|held| held.tree().tree);
+        raw::engine_tree_bones(tree, scaled, read(told.object()), told.skeleton(), told.matrices(), told.resolver(), readers);
+    }
+}
+
+/// Every bone against its parent (0x391B40).
+pub fn local_bones(ctx: &Context<'_>) {
+    use site::lexemes_player_local_bones as at;
+    // SAFETY: as `bones`, for 0x39F7A0.
+    unsafe {
+        let told = at::arguments(ctx).expect("the arguments");
+        let held = held(ctx, at::player(ctx));
+        let (readers, scaled) = (u32::from(read(told.readers())), at::scaled(ctx));
+        let tree = held.as_ref().map(|held| held.tree().tree);
+        raw::engine_tree_local_bones(tree, told.resolver(), read(told.object()), told.skeleton(), told.matrices(), readers, scaled);
+    }
+}
+
+/// Matrices against their parents made matrices against the object (0x391B90).
+pub fn joined(ctx: &Context<'_>) {
+    use site::lexemes_player_joined as at;
+    // SAFETY: as `bones`, for 0x39F7F0; the matrices are the asker's, changed in place.
+    unsafe {
+        let told = at::arguments(ctx).expect("the arguments");
+        let held = held(ctx, at::player(ctx));
+        let tree = held.as_ref().map(|held| held.tree().tree);
+        let matrices = at::matrices(ctx) as usize as *mut f32;
+        raw::engine_tree_join_bones(tree, u32::from(read(told.readers())), read(told.object()), told.skeleton(), matrices);
     }
 }
 

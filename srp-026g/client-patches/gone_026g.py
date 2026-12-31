@@ -93,9 +93,15 @@ CONVENTIONS = {
     0x344830: "engine_battery_state_hears",
 }
 
+#: the tables of what our own code makes and gives to the game, which calls their methods: the targets of a scene, and the
+#: dumper that finds which leg a player stands on (posture.rs), whose only maker in the game is gone
+HANDED = {"scene_target", "leg_dumper_methods"}
+
 #: parts of a tick that has them in Rust, where the game's own gets to them no more: a check still calls each for itself
 PROVED_ALONE = {
     0x3A19F0: "animation playback on a tree without a player", 0x3A1BF0: "forget an object in a tree",
+    # the playback's check makes each of its trees with these two; the game makes them in the change of target, which is Rust
+    0x39EC60: "a tree is made of its nodes", 0x3A1BA0: "a tree's events are put in order",
     0x7F5C0: "where a controller stands", 0x2DC010: "how far a second's steps go", 0x2DBCD0: "what the last hits do",
     0x2FB980: "a tick of how a player stands and moves", 0x2E5040: "a tick of a body", 0x329790: "a tick of a player's stamina",
     0x329B20: "what a player's burden costs them",
@@ -196,7 +202,7 @@ class Reach:
                 self.mentions[value].append(at)
         self.relocated = set(self.image.relocated)
         #: the tables our own code hands on: of functors, and of the targets of a scene
-        self.handed = {va for name, va in constants() if name.endswith("functor") or name == "scene_target"}
+        self.handed = {va for name, va in constants() if name.endswith("functor") or name in HANDED}
         self.live = self._reach()
 
     def _decoded(self, start, end):

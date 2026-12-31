@@ -9,10 +9,11 @@
 //! - [`quaternion`]: turns, and turns mixed by weight;
 //! - [`matrix`]: a place and a turn as the engine's row-vector 4x4;
 //! - [`skeleton`]: how a skeleton is made of its config, whose child a bone is, and which of a clip's tracks is its own;
-//! - [`pose`]: the clips that play mixed bone by bone, layer over layer;
-//! - [`movement`]: their weighted displacement from the last object transform.
-//!
-//! - [`scene`]: a few clips, their mixes and what plays after what, for an object of a map.
+//! - [`pose`]: the clips that play mixed bone by bone, layer over layer, as a bullet meets them; `shown` is the same for the
+//!   picture, faster and to a hundredth of a millimetre;
+//! - [`movement`]: their weighted displacement from the last object transform;
+//! - [`detail`]: how much of a far player's pose is worked out on a frame;
+//! - [`scene`]: a few clips, their mixes and what plays after what, for an object of a map;
 //! - [`track`]: another kind, curves of keys with tangents, along which a camera flies.
 //!
 //! What plays is a tree of lexemes, and it goes on in time:
@@ -23,7 +24,9 @@
 //! - [`listen`] delivers completions and named clip events in subscription order.
 //! - [`order`] compares nodes and manages the event queue.
 //! - [`tree`]: all of them together, from one event to the next, and where they bring their objects;
-//! - [`saved`]: what a world has of them, and what a game makes of that.
+//! - [`saved`]: what a world has of them, and what a game makes of that;
+//! - [`build`]: a tree made of what the game says is to play;
+//! - [`transition`]: another mix is given, and the tree that plays becomes one with the changes to it.
 //!
 //! What is done to the bones after their pose, for the picture alone:
 //!
@@ -31,15 +34,18 @@
 
 #![no_std]
 #![forbid(unsafe_code)]
-#![feature(core_float_math, portable_simd)]
+#![feature(core_float_math, optimize_attribute, portable_simd)]
 
 extern crate alloc;
 
 pub mod blend;
+pub mod build;
 pub mod clip;
 pub mod cook;
+pub mod detail;
 pub mod events;
 pub mod ik;
+mod lanes;
 pub mod lexeme;
 pub mod listen;
 pub mod matrix;
@@ -49,11 +55,14 @@ pub mod pose;
 pub mod quaternion;
 pub mod saved;
 pub mod scene;
+mod shown;
 pub mod skeleton;
 pub mod speed;
 pub mod spline;
 pub mod track;
+pub mod transition;
 pub mod tree;
+mod turns;
 pub mod weight;
 
 /// The square root, correctly rounded: the executable's `fsqrt` at 24-bit precision.

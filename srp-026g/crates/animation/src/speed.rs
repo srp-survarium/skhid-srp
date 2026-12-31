@@ -41,27 +41,33 @@ pub struct Before {
 struct Measured<S> {
     speed: f32,
     rest: Option<S>,
+    /// How many changes were asked on the way.
+    changes: u32,
 }
 
 /// The speed at a moment. With `before` the changes inside it that are over are taken out.
 fn measure<S: Speed>(speed: S, now: GameTime, before: Option<Before>) -> Measured<S> {
     let change = match speed.kind() {
-        Kind::Steady(steady) => return Measured { speed: steady.speed, rest: None },
+        Kind::Steady(steady) => return Measured { speed: steady.speed, rest: None, changes: 0 },
         Kind::Changing(change) => change,
     };
     let inner = |speed| measure(speed, now, before);
-    let ends_at = match change.gone(now) {
-        Gone::All => inner(change.to).speed,
+    let (ends_at, changes) = match change.gone(now) {
+        Gone::All => {
+            let to = inner(change.to);
+            (to.speed, 1 + to.changes)
+        }
         Gone::Part(part) => {
             let from = inner(change.from);
             if let Some(rest) = from.rest {
                 speed.set_from(rest);
             }
             let to = inner(change.to);
+            let changes = 1 + from.changes + to.changes;
             if from.rest.is_none() || from.speed != to.speed {
-                return Measured { speed: between(from.speed, to.speed, part), rest: to.rest };
+                return Measured { speed: between(from.speed, to.speed, part), rest: to.rest, changes };
             }
-            to.speed
+            (to.speed, changes)
         }
     };
     let rest = before.map(|before| {
@@ -70,12 +76,18 @@ fn measure<S: Speed>(speed: S, now: GameTime, before: Option<Before>) -> Measure
         change.to.count_from(ended, kept_within(since * 0.001 * ends_at + before.seconds, before.length));
         change.to
     });
-    Measured { speed: ends_at, rest }
+    Measured { speed: ends_at, rest, changes }
 }
 
 /// The speed at a moment; the tree stays as it is.
 pub fn at<S: Speed>(speed: S, now: GameTime) -> f32 {
     measure(speed, now, None).speed
+}
+
+/// The same, and how many changes it was asked of on the way (0x3B1450 for one who only looks at a tree).
+pub fn seen<S: Speed>(speed: S, now: GameTime) -> (f32, u32) {
+    let measured = measure(speed, now, None);
+    (measured.speed, measured.changes)
 }
 
 /// The speed of a lexeme at a moment, one without any. The changes that are over by then are taken out of the tree, and

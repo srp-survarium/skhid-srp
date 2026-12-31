@@ -43,6 +43,10 @@ UNTOUCHED = 0xABABABAB
 WORD, BYTE = "a word", "a byte"
 
 
+def as_float(word):
+    return struct.unpack("<f", struct.pack("<I", word))[0]
+
+
 def code(setup, extra):
     return f"""
 bits 32
@@ -181,17 +185,19 @@ times {EXTRA - DATA} - ($ - $$) db 0
 
 
 class Program:
-    """The calls of one case, and the things they are about."""
+    """The calls of one case, and the things they are about. `most`: how much room these have, if not as in all others."""
 
-    def __init__(self, what):
+    def __init__(self, what, most=None):
         self.what, self.ops, self.things, self.left, self.compared = what, [], b"", 0, []
+        self.most = most or THINGS_SIZE
+        assert FRAME + THINGS + self.most <= ROOM, self.most
 
     def put(self, made, size=0):
         """Room for a thing, with what it holds at first."""
         at = FRAME + THINGS + len(self.things)
         self.things += made + struct.pack("<I", UNTOUCHED) * (max(size - len(made), 0) // 4)
         self.things += b"\xAB" * (-len(self.things) % 16)
-        assert len(self.things) <= THINGS_SIZE, len(self.things)
+        assert len(self.things) <= self.most, len(self.things)
         return at
 
     def fill(self, at, made):
@@ -233,14 +239,14 @@ class Program:
 
     def keep(self, of, what, at, size):
         """Compares a thing as the calls leave it. For one that was put no room is taken."""
-        if FRAME + THINGS <= at and at + size <= FRAME + FRAME_SIZE:
+        if FRAME + THINGS <= at and at + size <= FRAME + THINGS + self.most:
             self.compared.append((at - FRAME, size, of, what))
         else:
             self.dump(of, what, size, esi=at)
 
     def frame(self):
         made = b"".join(self.ops).ljust(LEFT, b"\0") + struct.pack("<I", UNTOUCHED) * (LEFT_SIZE // 4)
-        return made + self.things.ljust(THINGS_SIZE, b"\0")
+        return made + self.things.ljust(self.most, b"\0")
 
 
 @dataclass
@@ -266,6 +272,8 @@ class Check:
     #: what the program does first, and what stands at EXTRA
     setup: str = ""
     extra: str = ""
+    #: by what a dump is of, how far from the original's its floats may be, where the port is not to have its bits
+    near: dict = field(default_factory=dict)
     #: the size of a dump's parts, if it is of several things (their words are named alike)
     parts: dict = field(default_factory=dict)
     #: what we ship of the original's code that was ported, where that is not the original's: (where, its bytes, ours)
@@ -299,6 +307,10 @@ class Check:
             return None
         ours = self.words(program, other, one)
         for (n, what, at), value in self.words(program, one, other).items():
+            near = self.near.get(program.compared[n][2])
+            # what is no number is not near anything
+            if near and abs(as_float(value) - as_float(ours[n, what, at])) <= near:
+                continue
             # an address in the memory each exe hands out is another in each
             if value not in (UNTOUCHED, ours[n, what, at]) \
                     and not all(ROOM <= v < ROOM + ROOM_SIZE for v in (value, ours[n, what, at])):
@@ -314,12 +326,17 @@ class Check:
         memory = made.ljust(ROOM + ROOM_SIZE + self.room - DATA, b"\0")
         return programs, native.Job(DATA, (), DATA, memory, FRAME, [p.frame() for p in programs])
 
+    def given(self, exe, programs, job):
+        """The job as an exe is to find it: a check whose things are of an exe's own making puts them in here."""
+        return job
+
     def group(self, seed, group, original, built):
         """What a group of rows was of, and those that differ."""
         programs, job = self.make(seed, group)
         runner, lines, seen = native.Runner(), [], {}
         run = runner.each if self.endless else runner.run
-        for n, (program, one, other) in enumerate(zip(programs, run(original, job), run(built, job))):
+        both = (run(exe, self.given(exe, programs, job)) for exe in (original, built))
+        for n, (program, one, other) in enumerate(zip(programs, *both)):
             seen[program.what] = seen.get(program.what, 0) + 1
             if isinstance(other, native.Stopped):
                 lines.append(f"  FAIL case {group}/{n}, {program.what}: the built exe: {other}")
@@ -335,7 +352,6 @@ class Check:
                 found = "the registers", 0, 0, 0
             if found:
                 what, at, was, now = found
-                as_float = lambda v: struct.unpack("<f", struct.pack("<I", v))[0]
                 lines.append(f"  FAIL case {group}/{n}, {program.what}: {what} +{at:X}h is {now:#x} ({as_float(now):.8g}), "
                              f"the original's {was:#x} ({as_float(was):.8g})")
         return seen, lines
@@ -381,6 +397,7 @@ class Check:
 
     def told_by(self, made, original, some):
         programs, job = made
+        job = self.given(original, programs, job)
         if self.endless:
             # only the rows the original comes back from; a turn that keeps it from one of them is told. In a quarter of the
             # time, so that no row is over the limit only because the machine is busy.
@@ -408,7 +425,8 @@ class Check:
 GROUP, TURN_SECONDS, NOTHING = 500, 20, 1e-12
 #: what the rows the original does not come back from are counted as, and how long a row may take, in microseconds
 NO_RETURN, NO_RETURN_LIMIT = "rows the original never comes back from", 20_000
-TURN_GROUPS = ("turns", "more turns", "still more turns", "the last turns")
+#: the groups of rows that turns are asked of, as many as it takes: some are told by one made-up row in two thousand
+TURN_GROUPS = ("turns", "more turns", "still more turns", "the last turns", *(f"turns, once more {n}" for n in range(36)))
 #: how the original lets a functor go: is there one, is it plain bytes, has it a manager. All that a case has are plain bytes, and
 #: letting those go does nothing, so its three branches tell nothing whichever way they turn
 LETS_GO = re.compile(rb"(?:\x85\xC0|\x3B[\xC0-\xC7])(\x74.|\x0F\x84....)\xA8\x01(\x75.|\x0F\x85....)\x83\xE0\xFE\x8B\x00"
@@ -484,4 +502,4 @@ def main(check, doc, seed, says, cases=20_000):
           f" of the original's, turned one at a time, are told; not {', '.join(missed) or 'told: none'}")
     if lines or share < check.told:
         sys.exit(f"{len(lines)} cases differ" if lines else 1)
-    print(f"ok: {says}, bit for bit")
+    print(f"ok: {says}, bit for bit" + "".join(f"; {of} within {bound:g}" for of, bound in check.near.items()))

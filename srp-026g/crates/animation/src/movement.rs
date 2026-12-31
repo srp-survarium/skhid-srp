@@ -17,7 +17,7 @@ impl Moved<'_> {
     pub fn place(self) -> Vec3 {
         match self {
             Self::Gathered(place) => place,
-            Self::Since { clip, seconds, start } => clip.root().place(seconds * FRAMES_A_SECOND) - start,
+            Self::Since { clip, seconds, start } => clip.place(seconds * FRAMES_A_SECOND) - start,
         }
     }
 }

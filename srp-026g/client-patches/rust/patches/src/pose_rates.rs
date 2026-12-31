@@ -1,377 +1,159 @@
-//! Patch 563. Optional half-rate local poses for small, off-axis players.
-//! Leave time, simulation and damage queries alone. The remainder of mt_draw
-//! still places the body, adjusts the weapon and solves IK every frame.
+//! Patch 563 (off unless `SKHID_DISTANT_POSES` says how much): less of a far player's pose is worked out. Who gets how much
+//! and what is shown of it are the rules of `animation::detail`; here they are told what the game has, and their answer is
+//! put where the game wants it.
+//!
+//! The one decision about a body is made where mt_draw is about to ask for its bones, on the thread that draws it, and that
+//! thread is marked with it until mt_draw has them. The question of its bones, which comes on the same thread between the
+//! two, finds the mark. A question of anybody else, and one of what a bullet hits, finds none and is answered whole.
 
 #![forbid(unsafe_code)]
 
-use alloc::vec::Vec;
 use core::mem;
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicU8, Ordering};
 
+use animation::detail::{Body, Crowd, Due, Eye, Less};
 use animation::matrix::Matrix;
-use engine_math::Vec3;
+use animation::skeleton::BoneSet;
 
 use crate::vostok::camera::Director;
+use crate::vostok::ik::Fingers;
 use crate::vostok::memory_profile::environment;
-use crate::vostok::pose::{Draw, DrawFrame, LocalBones};
-use crate::vostok::types::{GameTime, Place};
-use crate::vostok::{Context, Flow, Lock, NoExit};
+use crate::vostok::pose::{Asked, BodyKey, LocalBones, Picture, frame_step};
+use crate::vostok::types::Place;
+use crate::vostok::{Context, Flow, Lock, NoExit, ThreadId};
 
-const BODY: f32 = 1.8;
-const MAX_STEP_MS: u32 = 17;
-const _: () = assert!(Place::COUNT <= u32::BITS as usize);
+/// How much the player lets us leave out, by its number (0: nothing). Read once at the start; a frame takes it as it is
+/// then, so a setting may store another at any time.
+static MOST: AtomicU8 = AtomicU8::new(0);
+static DRAWN: Lock<Drawn> = Lock::new(Drawn::new());
 
-/// Read once at startup. Disabled costs one relaxed load on a local query.
-static ENABLED: AtomicBool = AtomicBool::new(false);
-static SCENE: Lock<Scene> = Lock::new(Scene::new());
-
-#[derive(Clone, Copy)]
-struct Eye {
-    at: Vec3,
-    forward: Vec3,
-    focal: f32,
-}
-
-impl Eye {
-    fn of(view: [f32; 16], projection: [f32; 16]) -> Option<Self> {
-        let focal = projection[5];
-        let forward = Vec3::new(view[8], view[9], view[10]);
-        let at = Vec3::new(view[12], view[13], view[14]);
-        if focal.is_finite()
-            && focal > 0.0
-            && at.to_array().iter().all(|x| x.is_finite())
-            && (0.99..=1.01).contains(&forward.dot(forward))
-        {
-            Some(Self { at, forward: forward * (1.0 / forward.length()), focal })
-        } else {
-            None
-        }
-    }
-
-    fn distant(self, feet: [f32; 3], already: bool) -> bool {
-        let to = Vec3::from_array(feet) + Vec3::Y * (BODY * 0.5) - self.at;
-        let depth = to.dot(self.forward);
-        // Screen height is BODY * focal / (2 * depth). Enter at 1/14,
-        // leave at 1/12. Full rate inside a two-metre corridor around aim.
-        let threshold = if already { 12.0 } else { 14.0 };
-        // Avoid subtracting two large nearly equal squares at long range.
-        let across = to.cross(self.forward);
-        let squared = across.dot(across);
-        squared.is_finite() && squared > 4.0 && depth > BODY * 0.5 * self.focal * threshold
+fn most() -> Option<Less> {
+    match MOST.load(Ordering::Relaxed) {
+        0 => None,
+        1 => Some(Less::Small),
+        2 => Some(Less::Half),
+        _ => Some(Less::Quarter),
     }
 }
 
-/// One bit per eligible place. Only a pose actually evaluated last frame
-/// can be reused. Select at most half, rounding up. With a stable roster
-/// the complementary group is selected on the following frame.
-#[derive(Default)]
-struct Roster {
-    prior: u32,
-    allowed: u32,
-    seen: u32,
-    fresh: u32,
+/// The bodies of the match, and those being drawn at this moment.
+struct Drawn {
+    crowd: Crowd<BodyKey, { Place::COUNT }>,
+    marks: [Option<Mark>; Place::COUNT],
 }
 
-impl Roster {
-    fn following(&self) -> Self {
-        let mut allowed = self.fresh;
-        let limit = self.seen.count_ones().div_ceil(2);
-        while allowed.count_ones() > limit {
-            allowed &= allowed - 1;
-        }
-        Self { prior: self.seen, allowed, ..Self::default() }
-    }
-
-    fn permit(&mut self, bit: u32) -> bool {
-        self.seen |= bit;
-        self.allowed & bit != 0
-    }
+/// A thread that draws a body with less, from before mt_draw asks for its bones until it has them.
+struct Mark {
+    thread: ThreadId,
+    place: Place,
+    key: BodyKey,
+    work: Work,
 }
 
-struct Frame {
-    world: DrawFrame,
-    eye: Eye,
-    roster: Roster,
+enum Work {
+    Due(Due),
+    Posed(Body),
 }
 
-type Written = Vec<(usize, Matrix)>;
-
-struct Slot {
-    sample: Option<Draw>,
-    matrices: Written,
-}
-
-impl Slot {
+impl Drawn {
     const fn new() -> Self {
-        Self { sample: None, matrices: Vec::new() }
-    }
-}
-
-struct Scene {
-    camera: Option<Eye>,
-    frame: Option<Frame>,
-    slots: [Slot; Place::COUNT],
-}
-
-enum Job {
-    Mix(Written),
-    Reuse(Written),
-}
-
-fn continuous(last: GameTime, now: GameTime, moved: Vec3) -> bool {
-    (1..=MAX_STEP_MS).contains(&now.since(last)) && moved.dot(moved) < 0.25 * 0.25
-}
-
-impl Scene {
-    const fn new() -> Self {
-        Self { camera: None, frame: None, slots: [const { Slot::new() }; Place::COUNT] }
+        Self { crowd: Crowd::new(), marks: [const { None }; Place::COUNT] }
     }
 
-    fn begin(&mut self, world: Option<DrawFrame>) {
-        let previous = self.frame.take();
-        let Some((eye, world)) = self.camera.take().zip(world) else { return };
-        if !(1..=MAX_STEP_MS).contains(&world.elapsed) {
-            return;
+    fn mark(&mut self, thread: ThreadId, Picture { place, key, clips_at, feet }: Picture) {
+        self.marks[place.index()] =
+            self.crowd.draw(place.index(), key, clips_at, feet).map(|due| Mark { thread, place, key, work: Work::Due(due) });
+    }
+
+    /// The mark of the body whose picture this thread asks for, taken off while it is posed.
+    fn due(&mut self, thread: ThreadId, asked: &Asked<'_>) -> Option<Mark> {
+        let is_theirs =
+            |mark: &mut Mark| mark.thread == thread && matches!(mark.work, Work::Due(_)) && asked.is_picture_of(mark.key);
+        self.marks.iter_mut().find_map(|mark| mark.take_if(is_theirs))
+    }
+
+    /// This thread has drawn: what it posed is there for the next frame.
+    fn unmark(&mut self, thread: ThreadId) {
+        let mark = self.marks.iter_mut().find_map(|mark| mark.take_if(|mark| mark.thread == thread));
+        if let Some(Mark { place, key, work: Work::Posed(body), .. }) = mark {
+            self.crowd.drawn(place.index(), key, body);
         }
-        let roster = match previous {
-            Some(old) if old.world.game == world.game && old.world.local == world.local => old.roster.following(),
-            _ => Roster::default(),
-        };
-        self.frame = Some(Frame { world, eye, roster });
-    }
-
-    fn take(&mut self, draw: Draw) -> Option<Job> {
-        let frame = self.frame.as_mut()?;
-        let bit = 1 << draw.place.index();
-        if frame.world.local == Some(draw.place)
-            || frame.roster.seen & bit != 0
-            || !frame.eye.distant(draw.feet, frame.roster.prior & bit != 0)
-        {
-            return None;
-        }
-        let slot = &mut self.slots[draw.place.index()];
-        let matrices = mem::take(&mut slot.matrices);
-        let last = slot.sample.take();
-        if frame.roster.permit(bit)
-            && last.is_some_and(|last| {
-                last.key == draw.key
-                    && continuous(last.time, draw.time, Vec3::from_array(draw.feet) - Vec3::from_array(last.feet))
-            })
-        {
-            Some(Job::Reuse(matrices))
-        } else {
-            Some(Job::Mix(matrices))
-        }
-    }
-
-    /// The world joins all player jobs before advancing or leaving the scene.
-    fn finish(&mut self, draw: Draw, job: Job) {
-        let slot = &mut self.slots[draw.place.index()];
-        slot.matrices = match job {
-            Job::Reuse(matrices) => matrices,
-            Job::Mix(matrices) => {
-                if let Some(frame) = &mut self.frame {
-                    frame.roster.fresh |= 1 << draw.place.index();
-                    slot.sample = Some(draw);
-                }
-                matrices
-            }
-        };
     }
 }
 
 pub fn on_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let choice = environment(ctx.thread(), b"SKHID_DISTANT_POSES\0", &mut [0; 8]) == Some(b"on");
-    ENABLED.store(choice, Ordering::Relaxed);
+    let most = match environment(ctx.thread(), b"SKHID_DISTANT_POSES\0", &mut [0; 8]) {
+        Some(b"1") => 1,
+        Some(b"2") => 2,
+        Some(b"3" | b"on") => 3,
+        _ => 0,
+    };
+    MOST.store(most, Ordering::Relaxed);
     Flow::Continue
 }
 
 pub fn on_camera(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if ENABLED.load(Ordering::Relaxed) {
-        let eye = Director::at_apply(ctx).and_then(|d| Eye::of(d.view(), d.projection()));
-        SCENE.with(ctx.thread(), |scene| scene.camera = eye);
+    if most().is_some() {
+        let eye = Director::at_apply(ctx).and_then(|director| Eye::new(director.view(), director.projection()));
+        DRAWN.with(ctx.thread(), |drawn| drawn.crowd.look(eye));
     }
     Flow::Continue
 }
 
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if ENABLED.load(Ordering::Relaxed) {
-        let frame = DrawFrame::at(ctx);
-        SCENE.with(ctx.thread(), |scene| scene.begin(frame));
+    if let Some(most) = most() {
+        let step = frame_step(ctx);
+        DRAWN.with(ctx.thread(), |drawn| drawn.crowd.begin(step, Some(most)));
     }
     Flow::Continue
 }
 
 pub fn on_leave(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if ENABLED.load(Ordering::Relaxed) {
-        // Free the detached vectors outside the lock.
-        drop(SCENE.with(ctx.thread(), |scene| mem::replace(scene, Scene::new())));
+    if most().is_some() {
+        // the memory is given back after the lock
+        drop(DRAWN.with(ctx.thread(), |drawn| mem::replace(drawn, Drawn::new())));
     }
     Flow::Continue
 }
 
-/// Only the decision and the transfer of a buffer happen under the lock.
-/// No resource calls, allocations or matrix writes serialize the workers.
-pub fn draw(ctx: &Context<'_>) {
-    let mut bones = LocalBones::at(ctx);
-    let request = ENABLED.load(Ordering::Relaxed).then(|| bones.drawing()).flatten();
-    let Some((draw, mut job)) =
-        request.and_then(|draw| SCENE.with(ctx.thread(), |scene| scene.take(draw)).map(|job| (draw, job)))
-    else {
-        bones.mix(|_, _| {});
-        return;
-    };
-    match &mut job {
-        Job::Reuse(written) => {
-            for &(at, matrix) in written.iter() {
-                bones.out.write(at, matrix);
-            }
-        }
-        Job::Mix(written) => {
-            written.clear();
-            written.reserve(bones.count());
-            bones.mix(|at, matrix| written.push((at, matrix)));
-        }
+/// mt_draw is about to ask for a body's bones.
+pub fn on_pose(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if most().is_some()
+        && let Some(picture) = Picture::at(ctx)
+    {
+        let thread = ThreadId::current(ctx.thread());
+        DRAWN.with(ctx.thread(), |drawn| drawn.mark(thread, picture));
     }
-    SCENE.with(ctx.thread(), |scene| scene.finish(draw, job));
+    Flow::Continue
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::vostok::pose::DrawKey;
-    use crate::vostok::world::MatchId;
-
-    fn eye(zoom: f32) -> Eye {
-        Eye { at: Vec3::new(0., 1.6, 0.), forward: Vec3::new(0., 0., 1.), focal: 1.57 * zoom }
+/// mt_draw has them.
+pub fn on_posed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if most().is_some() {
+        let thread = ThreadId::current(ctx.thread());
+        DRAWN.with(ctx.thread(), |drawn| drawn.unmark(thread));
     }
+    Flow::Continue
+}
 
-    fn frame(ms: u32) -> DrawFrame {
-        DrawFrame { game: MatchId::for_test(1), local: None, elapsed: ms }
+/// Every bone of an object against its parent (patch 560's question). The clips are mixed and the matrices written outside
+/// the lock. No clip is mixed for the fingers around a gun: they are written as the gun has them, and nobody finds there what
+/// the last question left.
+pub fn answer(ctx: &Context<'_>, LocalBones { asked, fingers, mut out }: LocalBones<'_>) {
+    let hands = fingers.as_ref().map(Fingers::bones).unwrap_or_default();
+    let mark = most().and_then(|_| {
+        let thread = ThreadId::current(ctx.thread());
+        DRAWN.with(ctx.thread(), |drawn| drawn.due(thread, &asked))
+    });
+    if let Some(Mark { thread, place, key, work: Work::Due(due) }) = mark {
+        let mix = |left_out: &BoneSet, visit: &mut dyn FnMut(usize, Matrix)| asked.bones(left_out, visit);
+        let body = due.pose(&hands, || asked.small(), mix, |at, bone| out.write(at, bone));
+        let mark = Mark { thread, place, key, work: Work::Posed(body) };
+        DRAWN.with(ctx.thread(), |drawn| drawn.marks[place.index()] = Some(mark));
+    } else {
+        asked.bones(&hands.on_the_gun, |at, bone| out.write(at, bone));
     }
-
-    fn player(place: u32, time: u32) -> Draw {
-        Draw {
-            place: Place::new(place).unwrap(),
-            time: GameTime(time),
-            feet: [6., 0., 35.],
-            key: DrawKey::for_test(1234),
-        }
-    }
-
-    fn begin(scene: &mut Scene, step: u32) {
-        scene.camera = Some(eye(1.0));
-        scene.begin(Some(frame(step)));
-    }
-
-    fn reused(scene: &mut Scene, draw: Draw) -> bool {
-        let Some(mut job) = scene.take(draw) else { return false };
-        let reuse = match &mut job {
-            Job::Mix(matrices) => {
-                matrices.clear();
-                matrices.push((1, Matrix::IDENTITY));
-                false
-            }
-            Job::Reuse(matrices) => {
-                assert_eq!(matrices.as_slice(), &[(1, Matrix::IDENTITY)]);
-                true
-            }
-        };
-        scene.finish(draw, job);
-        reuse
-    }
-
-    #[test]
-    fn small_on_screen_only_and_away_from_aim() {
-        let e = eye(1.);
-        assert!(!e.distant([8., 0., 16.], true));
-        assert!(!e.distant([8., 0., 18.], false));
-        assert!(e.distant([8., 0., 18.], true));
-        assert!(e.distant([8., 0., 25.], false));
-        assert!(!eye(4.).distant([8., 0., 60.], true));
-        assert!(!e.distant([0., 0., 100.], true));
-        assert!(!e.distant([5., 0., -60.], true));
-        assert!(!e.distant([5., f32::NAN, 60.], true));
-        assert!(Eye::of([0.; 16], [0.; 16]).is_none());
-        let mut view = [0.; 16];
-        view[10] = 0.996;
-        let mut projection = [0.; 16];
-        projection[5] = 1.57;
-        let eye = Eye::of(view, projection).unwrap();
-        assert!(!eye.distant([0., 0., 250.], false));
-        assert!(eye.distant([4., 0., 250.], false));
-    }
-
-    #[test]
-    fn stagger_even_if_every_visible_place_is_even_and_jobs_change_order() {
-        for n in 1..=10 {
-            let mut scene = Scene::new();
-            let mut last = 0;
-            let mut counts = [0; 10];
-            for index in 0..61 {
-                begin(&mut scene, 8);
-                let mut skipped = 0u32;
-                for i in 0..n {
-                    let slot = (i + index) % n;
-                    let draw = player(2 * slot, 5000 + 8 * index);
-                    if reused(&mut scene, draw) {
-                        counts[slot as usize] += 1;
-                        skipped |= 1 << slot;
-                    }
-                }
-                if index == 0 {
-                    assert_eq!(skipped, 0);
-                } else {
-                    assert!(n.abs_diff(2 * skipped.count_ones()) <= 1);
-                }
-                assert_eq!(last & skipped, 0);
-                last = skipped;
-            }
-            assert!(counts[..n as usize].iter().all(|count| *count == 30));
-        }
-    }
-
-    #[test]
-    fn changed_life_clock_position_or_visibility_always_refreshes() {
-        let primed = || {
-            let mut scene = Scene::new();
-            begin(&mut scene, 8);
-            assert!(!reused(&mut scene, player(2, 200)));
-            scene
-        };
-        for time in [90, 200, 218, 350] {
-            let mut scene = primed();
-            begin(&mut scene, 10);
-            assert!(!reused(&mut scene, player(2, time)));
-        }
-        let mut scene = primed();
-        begin(&mut scene, 8);
-        assert!(!reused(&mut scene, Draw { key: DrawKey::for_test(2222), ..player(2, 208) }));
-        let mut scene = primed();
-        begin(&mut scene, 8);
-        assert!(!reused(&mut scene, Draw { feet: [8., 0., 35.], ..player(2, 208) }));
-        let mut scene = primed();
-        begin(&mut scene, 8);
-        begin(&mut scene, 8);
-        assert!(!reused(&mut scene, player(2, 216)));
-        for elapsed in [0, 18, 33, 75] {
-            let mut scene = primed();
-            begin(&mut scene, elapsed);
-            assert!(scene.take(player(2, 208)).is_none());
-            begin(&mut scene, 8);
-            assert!(!reused(&mut scene, player(2, 216)));
-        }
-        let mut scene = primed();
-        scene.begin(Some(frame(8)));
-        assert!(scene.take(player(2, 208)).is_none());
-        let mut scene = primed();
-        scene.camera = Some(eye(1.));
-        scene.begin(Some(DrawFrame { local: Place::new(2), ..frame(8) }));
-        assert!(scene.take(player(2, 208)).is_none());
-        let mut scene = primed();
-        scene.camera = Some(eye(1.));
-        scene.begin(Some(DrawFrame { game: MatchId::for_test(2), ..frame(8) }));
-        assert!(!reused(&mut scene, player(2, 208)));
-        assert!(scene.take(player(2, 208)).is_none());
+    if let Some(fingers) = fingers {
+        fingers.each_on_the_gun(|at, joint| out.write(at, *joint));
     }
 }

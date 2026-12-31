@@ -3073,6 +3073,7 @@ va	name	location	role	basis
 0x002e2f30	survarium::weapon_core::on_player_model_added	ECX	whole weapon receiver	inferred
 0x002e2f40	survarium::weapon_core::on_player_model_removed	ECX	whole weapon receiver	inferred
 0x002e2f50		ECX		auto
+0x002e2f50	survarium::weapon_core::compute_bones_matrices	entry ESP+4..+24h	the nine of mt_draw (0x247667..0x2476AB): address of the skeleton pointer of the user's model, the user's bones' matrices, their count, the item's, their count, the user's animation player (+750h), the clip resolver, a functor of the bones, who reads them (1 the picture, 2 what a bullet hits); handed on to the controller's (+278h) vtable+10h (0x2956E0) at 0x2E2FC0
 0x002e30a0	survarium::weapon_core::is_sprinting	ECX	whole weapon receiver	inferred
 0x002e3130	survarium::weapon_core::serialize	ECX	active-object weapon base; user==0 selects compact stowed state	observed
 0x002e3130	survarium::weapon_core::serialize	stack+4	simulation writer, 19/20 bytes for non-stackable inventory-owned stowed weapon	observed
@@ -5883,7 +5884,7 @@ va	name	location	role	basis
 0x00391af0	vostok::animation::animation_player::compute_bones_matrices	EAX	animation player; retains its tree +E100h, calls 0x39F750, releases it	observed
 0x00391af0	vostok::animation::animation_player::compute_bones_matrices	CL	bone mask (FFh from the prop caller 0x2928A7)	observed
 0x00391af0	vostok::animation::animation_player::compute_bones_matrices	entry ESP+4..+0x14	skeleton, output matrices (model space, rows), animated-object id, resource-selection delegate, scale-mode byte	observed
-0x0039f750	vostok::animation::mixing::n_ary_tree::compute_bones_matrices	states +10h, count +20h	state records B0h bytes: node +A8h (its object +30h), weight +68h, time +6Ch	observed
+0x0039f750	vostok::animation::mixing::n_ary_tree::compute_bones_matrices	at 0x39F777	ECX the tree: its states +10h, count +20h; state records B0h bytes: node +A8h (its object +30h), weight +68h, time +6Ch	observed
 0x003b2b40	vostok::animation::bone_matrices_computer::compute_bones_matrices	skeleton +110h	root bone record; 28-byte bone records: parent +4, children +8/+0Ch, mask +18h; the root itself is not output	observed
 0x001f2640	survarium::player::first_third_person_animations_resolver	EAX	the player: alive +33Ch, flags +F4E3h and input +F470h pick the first- or third-person resolver	observed
 0x001f2640	survarium::player::first_third_person_animations_resolver	entry ESP+4	32-byte delegate storage (0x24767F passes EBP-68h), returned in EAX	observed
@@ -8579,8 +8580,6 @@ va	name	location	role	basis
 0x00395d70	vostok::animation::clip_resolver::operator() [descriptive]	EAX	the resolver, a boost function: tagged manager at +0, bound functor at +8	observed
 0x00395d70	vostok::animation::clip_resolver::operator() [descriptive]	entry ESP+4	out: the clip it makes, a managed resource pointer, with a reference of its own	observed
 0x00395d70	vostok::animation::clip_resolver::operator() [descriptive]	entry ESP+8	the id of the clip (its low word is read)	observed
-0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	entry ESP+4 / ESP+8 / ESP+0Ch	converter with the id resolver at +0, output tree handle, allocation buffer	observed
-0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	0x39979C..0x399830	ESI: source interval with its two resource_ptrs. Calls the id resolver at 0x3997B0, retains the first clip directly and writes the id into the new interval's +8	observed
 0x002e25c0	survarium::weapon_core::on_sprint_animation_ended	0x2E25ED	EAX points to both retained sprint resources on the stack. The first is compared with the event clip in EDI after releasing both temporaries.	observed
 0x00336ac0	survarium::user_animations::jump_clip_pair [descriptive]	ECX	the pair to make	observed
 0x00336ac0	survarium::user_animations::jump_clip_pair [descriptive]	EAX	the clip index, of jump_clip_index 0x337660	observed
@@ -10071,3 +10070,61 @@ va	name	location	role	basis
 0x003b5a60	vostok::animation::skeleton_animation_scene_target::expression	entry ESP+8	the buffer its nodes go to {where, how many bytes are left}	observed
 0x003b5b10	vostok::animation::skeleton_animation_scene::`scalar deleting destructor'	ECX	the scene	observed
 0x003b5b10	vostok::animation::skeleton_animation_scene::`scalar deleting destructor'	entry ESP+4	bit 0: its memory goes too	observed
+0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	entry ESP+4	converter: with the id resolver at +0	observed
+0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	entry ESP+8	tree: the output tree handle	observed
+0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	entry ESP+12	room: the allocation buffer, its first free byte and how many are left	observed
+0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	entry ESP+16	time: ms (0x3911D4, 0x399E52)	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	EDI	converter: its room, 98h bytes (0x39118E)	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	ECX	clip_ids: the functor that numbers clips, copied to +0 (0x397ECB)	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	entry ESP+4	expression: what is to play (0x391187)	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	entry ESP+8	object_roles: the functor that numbers objects, kept at +20h (0x397EDB)	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	entry ESP+12	time_driver_roles: the functor that numbers time drivers, copied to +28h (0x397EDE)	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	entry ESP+16	weight_driver_roles: the functor that numbers weight drivers, copied to +48h (0x397EEA)	observed
+0x00398030	vostok::animation::mixing::n_ary_tree_converter::~n_ary_tree_converter	ESI	converter (0x3915D0)	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	ESI	state: the record to write, B0h bytes	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+4	node: its lexeme (0x3B0F79)	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+8	now: ms (0x3B0FD0)	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+12	what: the initial events, u16 (0x3B0FC7)	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+16	interval (0x3B0F74)	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+20	before: the interval before it (0x3B0F95)	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+24	seconds: f32, how far into the interval (0x3B0F8F)	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+28	past: f32, the clip's length it has gone past (0x3B0FD8)	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+32	weight: f32 (0x3B0F99)	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+36	stays: u8 (0x3B0F9F)	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+40	told: u8, the lists of its clip whose marks at this moment were told (0x3B0FAC)	observed
+0x003924c0	boost::function<float4x4(void const*)>::operator()	EAX	place: the functor (0x3924D0)	observed
+0x003924c0	boost::function<float4x4(void const*)>::operator()	entry ESP+4	matrix: 16 floats out (0x3924C7)	observed
+0x003924c0	boost::function<float4x4(void const*)>::operator()	entry ESP+8	object: the functor's argument (0x3924F0)	observed
+0x00391860	vostok::animation::animation_player::set_target_and_tick	EAX	player: the animation player (0x391867)	observed
+0x00391860	vostok::animation::animation_player::set_target_and_tick	entry ESP+4	mix: the expression (0x3918A8)	observed
+0x00391860	vostok::animation::animation_player::set_target_and_tick	entry ESP+8	time: ms (0x391862)	observed
+0x00391860	vostok::animation::animation_player::set_target_and_tick	entry ESP+12	place: the functor that says where an object stands (0x3918A4)	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	EDI	storage for the converter, 98h bytes	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	ECX	the functor of a clip's number, copied to +0	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	entry ESP+4	the expression {root node, its base_lexeme}	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	entry ESP+8	order of animated objects functor, by reference to +20h	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	entry ESP+0xC	the functor of a time driver's role, copied to +28h	observed
+0x00397ec0	vostok::animation::mixing::n_ary_tree_converter::n_ary_tree_converter	entry ESP+0x10	the functor of a weight driver's role, copied to +48h	observed
+0x00398030	vostok::animation::mixing::n_ary_tree_converter::~n_ary_tree_converter	ESI	the converter	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	ESI	storage for the record	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+4	its node	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+8	time in milliseconds	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0xC	what happens then, 1 it starts, 80h its weights change	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x10	the interval that plays	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x14	the interval before it	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x18	seconds into the interval	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x1C	threshold, the clip length once the interval is past its end	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x20	weight	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x24	it stays where it is, a byte	observed
+0x003b0f70	vostok::animation::mixing::animation_state::animation_state	entry ESP+0x28	not read there, passed on	observed
+0x0031e810		ECX	also a dumper of the clips that play, supporting_leg_selector (vtable 0xA135BC slot +4)	observed
+0x0031e810		entry ESP+4	for a dumper: the tree's time, which n_ary_tree::dump_animation_states 0x39EE04 tells it first	observed
+0x001af330	an empty member function (a folded `ret`)	ECX	a dumper of the clips that play, told that they are over (vtables 0xA135BC and 0xA1D150 slot +8)	observed
+0x002fba00	survarium::supporting_leg_selector::dump_state	ECX	the dumper: +8 which leg	observed
+0x002fba00	survarium::supporting_leg_selector::dump_state	entry ESP+4	the info of one clip that plays, as 0x39EDE0 hands it	observed
+0x00344620	survarium::fwd_animation_interval_end_time_calculator::on_started_dump	ECX	the dumper	observed
+0x00344620	survarium::fwd_animation_interval_end_time_calculator::on_started_dump	entry ESP+4	the tree's time	observed
+0x00344640	survarium::fwd_animation_interval_end_time_calculator::dump_state	ECX	the dumper	observed
+0x00344640	survarium::fwd_animation_interval_end_time_calculator::dump_state	entry ESP+4	the info of one clip that plays	observed
+0x000f7200	vostok::resources::resource_base::path [descriptive]	EAX	the resource	observed
+0x000f7200	vostok::resources::resource_base::path [descriptive]	ECX	out: the room for the string, 114h bytes	observed

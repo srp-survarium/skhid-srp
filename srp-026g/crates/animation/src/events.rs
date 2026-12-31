@@ -131,12 +131,33 @@ impl Events {
         }
     }
 
+    /// What comes first to a lexeme that begins at `time` with `what` (`n_ary_tree_event_iterator`, 0x3B1740): its start or
+    /// a change of its weights at once, else what they come to from there. `told` are the lists of its clip whose marks of
+    /// that very moment were heard already, a bit each.
+    pub(crate) fn first<L: Lexeme>(lexeme: L, time: GameTime, what: Happens, told: u8) -> Self {
+        let record = lexeme.record();
+        let begins = Event {
+            time,
+            what: what.only(Happens::LEXEME_STARTS),
+            interval: record.interval,
+            seconds: record.seconds,
+            lists: 0,
+            mark: Marks::NONE,
+        };
+        let starts = begins.what.has(Happens::LEXEME_STARTS);
+        let changes = what.only(Happens::WEIGHTS_CHANGE);
+        Self {
+            clips: if starts { Some(starting(lexeme, begins, told)) } else { after(lexeme, begins, told) },
+            weights: weight::settles(lexeme).map(|rest| if changes == Happens(0) { rest } else { Due { time, what: changes } }),
+        }
+    }
+
     /// What comes after that.
     pub fn after_next<L: Lexeme>(self, lexeme: L) -> Self {
         let next = self.next();
         Self {
             clips: match next {
-                Next::Clips(event) | Next::Both(event, _) => after(lexeme, event),
+                Next::Clips(event) | Next::Both(event, _) => after(lexeme, event, ALL_TOLD),
                 Next::Nothing | Next::Weights(_) => self.clips,
             },
             weights: match next {
@@ -167,8 +188,12 @@ struct Found {
     mark: u8,
 }
 
-/// What is next in an interval after `from` seconds of it: a mark of its clip, the clip's end or its own (0x3B4400).
-fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32) -> Found {
+/// Every list of a clip was heard at this moment: the tick has told all there was.
+const ALL_TOLD: u8 = u8::MAX;
+
+/// What is next in an interval after `from` seconds of it: a mark of its clip, the clip's end or its own (0x3B4400). A mark
+/// right at `from` is next too, unless its list was `told`.
+fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32, told: u8) -> Found {
     let length = clip.seconds();
     let mut found = Found { seconds: interval.length, what: Happens::INTERVAL_ENDS, lists: 0, mark: Marks::NONE };
     let end = interval.start + interval.length;
@@ -177,6 +202,7 @@ fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32) -> Foun
         found.seconds = length - interval.start;
     }
     for (list, marks) in clip.marks().enumerate() {
+        let bit = 1_u8.checked_shl(list as u32).unwrap_or(0);
         let place = |frames: f32| {
             let seconds = frames * SECONDS_A_FRAME;
             (if length > seconds { seconds } else { seconds - length }) - interval.start
@@ -190,7 +216,7 @@ fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32) -> Foun
                     continue;
                 }
             }
-            if from >= seconds || similar(seconds, from) {
+            if from > seconds || told & bit != 0 && (from == seconds || similar(seconds, from)) {
                 // behind already: it comes again only in a clip that goes round
                 if seconds + length > found.seconds || !repeats {
                     continue;
@@ -200,7 +226,6 @@ fn next_in(interval: Interval, clip: Clip<'_>, repeats: bool, from: f32) -> Foun
             if seconds > found.seconds && !similar(seconds, found.seconds) {
                 break;
             }
-            let bit = 1_u8.checked_shl(list as u32).unwrap_or(0);
             if seconds == found.seconds {
                 found.what |= Happens::MARK;
                 found.lists |= bit;
@@ -334,6 +359,100 @@ fn follow<S: Speed>(speed: S, change: Change<S>, now: GameTime, from: f32, to: f
     }
 }
 
+/// When a lexeme gets to a place of its interval, as a tree that is built asks it.
+struct Arrives {
+    time: GameTime,
+    seconds: f32,
+    /// Its speed goes the other way at that time, or before it gets there.
+    turns: Turns,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Turns {
+    No,
+    There,
+    Before,
+}
+
+impl Arrives {
+    /// As what happens to a lexeme that is `share` times slower than the one whose speed it goes by.
+    fn at(self, found: Found, interval: u32, share: f32) -> Event {
+        Event {
+            time: self.time,
+            what: match self.turns {
+                Turns::No => found.what,
+                Turns::There => found.what | Happens::TURNS,
+                Turns::Before => Happens::TURNS,
+            },
+            interval,
+            seconds: self.seconds / share,
+            lists: found.lists,
+            mark: found.mark,
+        }
+    }
+}
+
+/// [`reaches`] for a lexeme that is put into a tree: a turn whose moment is behind already is at the end of its step, and a place
+/// that is never reached has no event.
+fn arrives<L: Lexeme>(lexeme: L, now: GameTime, from: f32, to: f32) -> Option<Arrives> {
+    Some(match reaches(lexeme, now, from, to) {
+        Reaches::Then { time, turns } => Arrives { time, seconds: to, turns: if turns { Turns::There } else { Turns::No } },
+        Reaches::TurnsFirst { middle, end, seconds, .. } => {
+            Arrives { time: if middle.0 > now.0 { middle } else { end }, seconds, turns: Turns::Before }
+        }
+        Reaches::Never => return None,
+    })
+}
+
+/// What a lexeme comes to next in an interval, from a place in it on and what is right there, looking forwards whatever its
+/// speed is (0x3B42F0).
+pub(crate) fn ahead<L: Lexeme>(lexeme: L, interval: u32, seconds: f32, now: GameTime) -> Option<Event> {
+    let driving = lexeme.driver().unwrap_or(lexeme);
+    let share = driving.interval(interval).length / lexeme.interval(interval).length;
+    let found = {
+        let pin = lexeme.clip(interval);
+        let repeats = lexeme.playback() == Playback::Repeats;
+        next_in(lexeme.interval(interval), Clip::new(pin.as_ref()), repeats, seconds, 0)
+    };
+    let arrives = arrives(driving, now, share * seconds, found.seconds * share)?;
+    Some(arrives.at(found, interval, share))
+}
+
+/// The start of a lexeme, and with it what is at the very place it starts at: a mark, the end of its interval or its clip
+/// (0x3B4800, for a lexeme that starts).
+fn starting<L: Lexeme>(lexeme: L, start: Event, told: u8) -> Event {
+    if lexeme.is_driven() {
+        return start;
+    }
+    let interval = lexeme.interval(start.interval);
+    let seconds = if start.seconds > interval.length { interval.length } else { start.seconds };
+    let start = Event { seconds, ..start };
+    let driving = lexeme.driver().unwrap_or(lexeme);
+    // one that plays backwards starts with nothing but its start
+    if driving.speed().is_some_and(|speed| 0.0 > speed::at(speed, start.time)) {
+        return start;
+    }
+    let share = driving.interval(start.interval).length / interval.length;
+    let pin = lexeme.clip(start.interval);
+    let playback = lexeme.playback();
+    let found = next_in(interval, Clip::new(pin.as_ref()), playback == Playback::Repeats, seconds, told);
+    let arrives = arrives(driving, start.time, share * seconds, found.seconds * share);
+    let Some(there) = arrives.filter(|there| there.time == start.time) else { return start };
+    let there = there.at(found, start.interval, share);
+    let what = there.what;
+    let mut event = Event { what: start.what | what, lists: there.lists & !told, ..there };
+    if what.has(Happens::INTERVAL_ENDS) {
+        let next = event.interval + 1;
+        event.interval = if next == lexeme.intervals() { lexeme.repeats_from() } else { next };
+        event.seconds = 0.0;
+    }
+    // the original's way, kept: without a mark there, a lexeme that starts at its end is not over with it
+    if event.lists != 0 && playback == Playback::Ends && what.has(Happens::CLIP_ENDS) {
+        event.what |= Happens::LEXEME_ENDS;
+    }
+    event
+}
+
 /// The original looks for what comes next and never comes back.
 struct Endless;
 
@@ -349,16 +468,16 @@ enum Looks {
 }
 
 /// What a lexeme's clips come to after `last` (0x3B4800).
-fn after<L: Lexeme>(lexeme: L, last: Event) -> Option<Event> {
+fn after<L: Lexeme>(lexeme: L, last: Event, told: u8) -> Option<Event> {
     let stays = lexeme.playback() == Playback::Stays;
     if stays && (lexeme.record().stays || last.what.has(Happens::CLIP_ENDS)) || lexeme.is_driven() {
         return None;
     }
-    let look = |looks| search(lexeme, last, looks);
+    let look = |looks| search(lexeme, last, looks, told);
     look(Looks::Ahead).or_else(|Endless| look(Looks::Along)).unwrap_or(None)
 }
 
-fn search<L: Lexeme>(lexeme: L, last: Event, looks: Looks) -> Result<Option<Event>, Endless> {
+fn search<L: Lexeme>(lexeme: L, last: Event, looks: Looks, told: u8) -> Result<Option<Event>, Endless> {
     let playback = lexeme.playback();
     let record = lexeme.record();
     let driving = lexeme.driver().unwrap_or(lexeme);
@@ -392,7 +511,7 @@ fn search<L: Lexeme>(lexeme: L, last: Event, looks: Looks) -> Result<Option<Even
             let pin = lexeme.clip(event.interval);
             let clip = Clip::new(pin.as_ref());
             if forwards || looks == Looks::Ahead {
-                next_in(interval, clip, playback == Playback::Repeats, event.seconds)
+                next_in(interval, clip, playback == Playback::Repeats, event.seconds, told)
             } else {
                 let terminal = event.interval == 0 && playback != Playback::Repeats;
                 previous_in(interval, clip.seconds(), event.seconds, terminal, clip.marks())
@@ -433,6 +552,12 @@ fn search<L: Lexeme>(lexeme: L, last: Event, looks: Looks) -> Result<Option<Even
             };
         }
         if time != now {
+            break;
+        }
+        // of this very moment only what was not heard yet is left to tell
+        event.lists &= !told;
+        if event.lists != 0 {
+            event.what = Happens::MARK;
             break;
         }
         // A mark of this very millisecond is told no more: the queue asks what is after it, from where the lexeme is. An

@@ -6,24 +6,12 @@
 use crate::vostok::Context;
 use crate::vostok::lexemes::{self, channels::ListenedPlayer};
 
-pub fn on_compare(ctx: &mut Context<'_>) {
-    lexemes::compare(ctx);
-}
-
 pub fn on_sort(ctx: &mut Context<'_>) {
     lexemes::sort(ctx);
 }
 
 pub fn on_forget(ctx: &mut Context<'_>) {
     lexemes::forget(ctx);
-}
-
-pub fn on_tell(ctx: &mut Context<'_>) {
-    lexemes::tell(ctx);
-}
-
-pub fn on_ends(ctx: &mut Context<'_>) {
-    lexemes::ends(ctx);
 }
 
 /// Take ownership of the new tree's storage and set initial movement origins.
@@ -39,6 +27,10 @@ pub fn on_tick(ctx: &mut Context<'_>) {
 /// An object is set to a place.
 pub fn on_set(ctx: &mut Context<'_>) {
     lexemes::set(ctx);
+}
+
+pub fn on_look(ctx: &mut Context<'_>) {
+    lexemes::look::look(ctx);
 }
 
 pub fn on_advance(ctx: &mut Context<'_>) {
@@ -83,4 +75,24 @@ pub fn on_clear(ctx: &mut Context<'_>) {
 
 pub fn on_compact(player: &mut ListenedPlayer<'_>) {
     player.compact();
+}
+
+pub fn on_player_set(ctx: &mut Context<'_>) {
+    lexemes::player::set(ctx);
+}
+
+pub fn on_player_stands(ctx: &mut Context<'_>) {
+    lexemes::player::stands(ctx);
+}
+
+pub fn on_player_bones(ctx: &mut Context<'_>) {
+    lexemes::player::bones(ctx);
+}
+
+pub fn on_player_local_bones(ctx: &mut Context<'_>) {
+    lexemes::player::local_bones(ctx);
+}
+
+pub fn on_player_joined(ctx: &mut Context<'_>) {
+    lexemes::player::joined(ctx);
 }

@@ -148,8 +148,9 @@ def everything(program, but=()):
 class Cooks(calls.Check):
     """`spare`: a program's bytes that the original leaves as they were, and ours are nought."""
 
-    def __init__(self, **kept):
-        super().__init__(setup="    call heap_anew\n", extra=EXTRA, room=HEAP_SIZE, **kept)
+    def __init__(self, setup="", **kept):
+        # ours keeps some of the memory it asked for from one case to the next
+        super().__init__(setup=f"    call heap_once\n{setup}", extra=EXTRA, room=HEAP_SIZE, **kept)
 
     def exes(self, original, built):
         return tuple(self.answered(one) for one in super().exes(original, built))

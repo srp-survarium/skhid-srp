@@ -2,8 +2,8 @@
 
 use engine_math::{GameTime, Vec3};
 
-use crate::clip::{Clip, FRAMES_A_SECOND};
-use crate::events::{Due, Events};
+use crate::clip::{Clip, FRAMES_A_SECOND, SECONDS_A_FRAME};
+use crate::events::{Due, Events, Happens};
 use crate::kept_within;
 use crate::order::Identity;
 use crate::speed::{self, Before, Kind, Speed};
@@ -15,6 +15,26 @@ use crate::weight::{self, Weight};
 pub struct Interval {
     pub start: f32,
     pub length: f32,
+}
+
+impl Interval {
+    /// The intervals a clip is cut into, in order (0x394E20): from each cut to the next, and from the last one past the
+    /// clip's end to the first.
+    pub fn of(clip: Clip<'_>) -> impl ExactSizeIterator<Item = Self> + '_ {
+        let cuts = clip.cuts();
+        let count = cuts.as_ref().map_or(1, ExactSizeIterator::len);
+        (0..count).map(move |at| {
+            let length = clip.seconds();
+            let Some(mut frames) = cuts.clone() else { return Self { start: 0.0, length } };
+            let first = frames.clone().next().expect("a cut");
+            let start = frames.nth(at).expect("one of the cuts");
+            let length = match frames.next() {
+                Some(end) => (end - start) * SECONDS_A_FRAME,
+                None => (first - start) * SECONDS_A_FRAME + length,
+            };
+            Self { start: start * SECONDS_A_FRAME, length }
+        })
+    }
 }
 
 /// What a lexeme does at the end of its last clip.
@@ -40,7 +60,7 @@ pub enum Movement {
 impl Movement {
     /// Initial origin and every later reset use exactly the same clip sample.
     pub fn origin(clip: Clip<'_>, seconds: f32, gathers: bool) -> Self {
-        let place = clip.root().place(seconds * FRAMES_A_SECOND);
+        let place = clip.place(seconds * FRAMES_A_SECOND);
         if gathers { Self::Gathered { last: place, sum: Vec3::ZERO } } else { Self::From(place) }
     }
 }
@@ -61,6 +81,39 @@ pub struct Record {
     pub past: f32,
     /// It has come to the end and stays there.
     pub stays: bool,
+}
+
+/// How a lexeme's record begins, in a new tree or after a change of what plays.
+#[derive(Clone, Copy, Debug)]
+pub struct Begins {
+    pub time: GameTime,
+    /// What happens to it right then.
+    pub what: Happens,
+    pub interval: u32,
+    pub before: u32,
+    pub seconds: f32,
+    pub past: f32,
+    pub weight: f32,
+    pub stays: bool,
+    /// The lists of its clip whose marks of this very moment were heard already, a bit each.
+    pub told: u8,
+}
+
+impl Begins {
+    /// Writes the record of a lexeme that has its operands (0x3B0F70). What its clip moves counts from its first event on.
+    pub fn record<L: Lexeme>(self, lexeme: L) {
+        let Self { time, what, interval, before, seconds, past, weight, stays, told } = self;
+        let clip_seconds = lexeme.interval(interval).start + seconds;
+        let movement = Movement::From(Vec3::ZERO);
+        let mut record = Record { movement, interval, before, seconds, weight, clip_seconds, past, stays };
+        let length = lexeme.clip_length(interval);
+        if lexeme.playback() == Playback::Repeats && clip_seconds >= length {
+            record.clip_seconds -= length;
+            record.past = length;
+        }
+        lexeme.set_record(record);
+        lexeme.set_events(Events::first(lexeme, time, what, told));
+    }
 }
 
 /// What a time that is not the match's own is asked with: for a lexeme whose clip is moved by something else (how far a
@@ -137,7 +190,7 @@ pub trait Lexeme: Identity + PartialEq {
 
 /// Where the first bone of a lexeme's clip is.
 fn root<L: Lexeme>(lexeme: L, record: &Record) -> Vec3 {
-    Clip::new(lexeme.clip(record.interval).as_ref()).root().place(record.clip_seconds * FRAMES_A_SECOND)
+    Clip::new(lexeme.clip(record.interval).as_ref()).place(record.clip_seconds * FRAMES_A_SECOND)
 }
 
 impl Record {
@@ -237,7 +290,7 @@ fn gather<L: Lexeme>(lexeme: L, now: GameTime, seconds: f32) {
         record.find_in_clip(lexeme.interval(record.interval).start, clip.seconds());
     }
     if let Movement::Gathered { last, sum } = record.movement {
-        let place = clip.root().place(record.clip_seconds * FRAMES_A_SECOND);
+        let place = clip.place(record.clip_seconds * FRAMES_A_SECOND);
         record.movement = Movement::Gathered { last: place, sum: sum + (place - last) };
     }
     lexeme.set_record(record);

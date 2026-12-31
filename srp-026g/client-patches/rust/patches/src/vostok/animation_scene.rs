@@ -224,7 +224,7 @@ pub fn end(ctx: &mut Context<'_>) {
 unsafe fn played(node: raw::SceneNode) -> Played {
     // SAFETY: the caller's; a record's fields are its kind's, and all it leads to is of the same scene.
     unsafe {
-        let blend = |blend: Option<raw::AnimationBlend>| lexemes::blend(blend.expect("a scene's blend"));
+        let blend = |blend: Option<raw::AnimationBlend>| lexemes::read_blend(blend.expect("a scene's blend"));
         Played(match read(node.kind()) {
             scene::CLIP => Plays::Clip(Clip {
                 cuts: intervals(node)

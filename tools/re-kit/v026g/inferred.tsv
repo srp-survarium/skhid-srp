@@ -1714,6 +1714,7 @@ va	status	ref_021d	name
 0x00299810	inferred-medium	0x001b2d01	survarium::empty_hands::get_transform
 0x002998d0	inferred-medium	0x001b2d1c	survarium::empty_hands::`scalar deleting destructor'
 0x00299900	inferred-medium	0x001b2d3b	survarium::empty_hands::set_user
+0x00299b00	inferred-high		survarium::empty_hands::compute_bones_matrices
 0x00299ff0	inferred-medium	0x001b30a8	survarium::hud_game_effect_emitter::emit
 0x0029a5e0	inferred-medium	0x001b323f	survarium::sound_game_effect_emitter::emit
 0x0029a830	inferred-medium		survarium::lobby_menu::process_default_start_decal_edit
@@ -4299,3 +4300,8 @@ va	status	ref_021d	name
 0x000ef620	inferred-high		vostok::math::create_matrix(quaternion, float3) [descriptive]
 0x00293ae0	inferred-high		vostok::math::float4x4::rotate_in_place [descriptive]
 0x002fed40	inferred-high		survarium::portable_interactive_object_core::on_foot_event [descriptive]
+0x003aae50	inferred-high		vostok::resources::pinned_ptr<unsigned char>::pinned_ptr [descriptive]
+0x000f0140	inferred-medium		vostok::resources::query_result_for_cook::pin_managed_resource [descriptive]
+0x000f0220	inferred-medium		vostok::resources::query_result_for_cook::pin_raw_managed_resource [descriptive]
+0x002fba00	inferred-high		survarium::supporting_leg_selector::dump_state
+0x000f7200	inferred-medium		vostok::resources::resource_base::path [descriptive]

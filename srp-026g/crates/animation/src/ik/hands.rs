@@ -188,13 +188,16 @@ mod tests {
     const GUN: usize = 6;
 
     impl Skeleton for Body {
-        fn bone(&self, index: usize) -> Bone {
-            let parent = match index {
+        fn bone(&self, _: usize) -> Bone {
+            Bone { children: 0..0, parts: 1, track: 0, computed_for: Readers(1) }
+        }
+
+        fn parent(&self, index: usize) -> Option<usize> {
+            match index {
                 0 => None,
                 GUN => Some(0),
                 _ => Some(index - 1),
-            };
-            Bone { parent, children: 0..0, parts: 1, track: 0, computed_for: Readers(1) }
+            }
         }
     }
 

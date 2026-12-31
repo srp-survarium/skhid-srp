@@ -1,0 +1,16 @@
+# Patch 566: a player is given another mix: the new tree with a change for every weight and speed that is to be another
+# is made in Rust (lexeme_target.rs over crates/animation), in place of the game's n_ary_tree_comparer and
+# n_ary_tree_transition_tree_constructor. Part A5b of docs/PLAN-RUST-ENGINE.md.
+name = "lexeme_target"
+patch = 566
+
+[[hook]]
+site = "lexeme_target.set"
+handler = "on_set"
+replaces = true
+
+# the same for what stands in one place, a map's object
+[[hook]]
+site = "lexeme_target.set_at"
+handler = "on_set_at"
+replaces = true

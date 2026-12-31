@@ -3,9 +3,10 @@
 
 pub mod channels;
 mod listeners;
+pub mod look;
 pub mod player;
-
-pub use listeners::{ends, tell};
+#[path = "lexeme_target.rs"]
+pub mod target;
 
 use alloc::vec::Vec;
 use core::ffi::c_void;
@@ -17,9 +18,9 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use animation::blend::{Blend, Change};
 use animation::clip::Marks;
 use animation::events::{Due, Event, Events, Happens, Next};
-use animation::lexeme::{Asked, Interval, Lexeme, Movement, Playback, Record};
+use animation::lexeme::{Asked, Begins, Interval, Lexeme, Movement, Playback, Record};
 use animation::matrix::Matrix;
-use animation::order::{self, Comparison, Identity, Queue};
+use animation::order::{self, Identity, Queue};
 use animation::speed::{self, Speed, Steady};
 use animation::tree::{self, Object, ObjectId, Removal, Said};
 use animation::weight::{self, Join, Weight};
@@ -53,11 +54,9 @@ pub(super) struct WeightNode<'t>(raw::AnimationOperand, PhantomData<&'t ()>);
 #[derive(Clone, Copy)]
 pub(super) struct Holder<'t>(pub(super) raw::AnimatedObjectHolder, PhantomData<&'t ()>);
 
-/// How a change goes.
-///
 /// # Safety
 /// `blend` is one of a live tree.
-pub(super) unsafe fn blend(blend: raw::AnimationBlend) -> Blend {
+pub(super) unsafe fn read_blend(blend: raw::AnimationBlend) -> Blend {
     // SAFETY: the caller's; its fields are its class's.
     unsafe {
         match read(blend.class()) {
@@ -88,7 +87,7 @@ unsafe fn change<T>(operand: raw::AnimationOperand, of: impl Fn(raw::AnimationOp
         Change {
             from: of(operand.from().expect("lexemes: what a change goes from")),
             to: of(operand.to().expect("lexemes: what a change goes to")),
-            blend: blend(operand.blend().expect("lexemes: a change's blend")),
+            blend: read_blend(operand.blend().expect("lexemes: a change's blend")),
             starts: GameTime(read(operand.starts())),
         }
     }
@@ -281,6 +280,35 @@ impl<'t> Node<'t> {
                 raw::engine_managed_release(resources.cast());
             }
         }
+    }
+
+    /// A lexeme that was just laid has a reference of each of its clips.
+    ///
+    /// # Safety
+    /// Once for a new lexeme, while somebody else holds its clips.
+    pub(super) unsafe fn hold_clips(self) {
+        for at in 0..self.intervals() {
+            // SAFETY: the caller's; `release_intervals` gives the reference back.
+            unsafe {
+                let clip = self.raw_interval(at).clip().expect("lexemes: the clip of an interval");
+                AtomicU32::from_ptr(clip.references()).fetch_add(1, Ordering::AcqRel);
+            }
+        }
+    }
+
+    /// Its record begins (0x3B0F70). A record's own pin is empty: only the original's question for a pose filled it.
+    ///
+    /// # Safety
+    /// The lexeme has its operands and its record, which is nought but for what this writes.
+    pub(super) unsafe fn begin(self, begins: Begins) {
+        let state = self.state();
+        // SAFETY: the caller's. What a record has for its clips' events when there are none is written once, when they
+        // end, so `set_events` is to find some.
+        unsafe {
+            state.set_node(Some(self.0));
+            state.set_clip_event_node(Some(self.0));
+        }
+        begins.record(self);
     }
 
     fn next(self) -> Option<Self> {
@@ -842,29 +870,42 @@ pub fn tick(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Eax, u32::from(stopped));
 }
 
+/// What a tree is constructed of: arrays its builder has filled.
+struct Parts {
+    tree: raw::NAryTree,
+    first: Option<raw::AnimationNode>,
+    first_in_time: Option<raw::AnimationNode>,
+    interpolators: u32,
+    records: Option<raw::AnimationState>,
+    queue: Option<raw::AnimationStateSlot>,
+    objects: Option<raw::AnimatedObjectHolder>,
+    count: u32,
+    object_count: u32,
+    interpolator_count: u32,
+    time: GameTime,
+}
+
 /// Construct a tree from the arrays owned by its builder. It is not
 /// published until the caller takes the initial reference after return.
-pub fn build(ctx: &mut Context<'_>) {
-    use site::lexemes_build as at;
-    let count = ctx.reg(Reg::Eax);
-    // SAFETY: this is 0x39EC60, before the constructor touches the new
-    // storage. ECX points to count records from the same allocation.
-    let (tree, records, args) =
-        unsafe { (at::tree(ctx).expect("a new tree"), at::records(ctx), at::arguments(ctx).expect("tree inputs")) };
+///
+/// # Safety
+/// The storage of the tree is its builder's own, with a complete set of links, and `count` records and queue slots.
+unsafe fn construct(parts: Parts) {
+    let Parts { tree, records, count, .. } = parts;
     // SAFETY: exclusive storage for the tree and its complete set of links, owned by this constructor.
     unsafe {
         tree.references().write(0);
-        tree.set_first_animation(args.first());
-        tree.set_first_in_time(args.first_in_time());
-        tree.interpolators().write(read(args.interpolators()));
+        tree.set_first_animation(parts.first);
+        tree.set_first_in_time(parts.first_in_time);
+        tree.interpolators().write(parts.interpolators);
         tree.set_animations(records);
-        tree.set_queue(args.queue());
-        tree.set_objects(args.objects());
+        tree.set_queue(parts.queue);
+        tree.set_objects(parts.objects);
         tree.set_object_order(None);
         tree.animation_count().write(count);
-        tree.object_count().write(read(args.object_count()));
-        tree.interpolator_count().write(read(args.interpolator_count()));
-        tree.actual_time().write(read(args.time()));
+        tree.object_count().write(parts.object_count);
+        tree.interpolator_count().write(parts.interpolator_count);
+        tree.actual_time().write(parts.time.0);
         tree.logging().write(0);
     }
     for i in 0..count {
@@ -879,6 +920,32 @@ pub fn build(ctx: &mut Context<'_>) {
             Node(node, PhantomData).set_origin();
         }
     }
+}
+
+pub fn build(ctx: &mut Context<'_>) {
+    use site::lexemes_build as at;
+    let count = ctx.reg(Reg::Eax);
+    // SAFETY: this is 0x39EC60, before the constructor touches the new
+    // storage. ECX points to count records from the same allocation.
+    let tree = unsafe {
+        let args = at::arguments(ctx).expect("tree inputs");
+        let parts = Parts {
+            tree: at::tree(ctx).expect("a new tree"),
+            first: args.first(),
+            first_in_time: args.first_in_time(),
+            interpolators: read(args.interpolators()),
+            records: at::records(ctx),
+            queue: args.queue(),
+            objects: args.objects(),
+            count,
+            object_count: read(args.object_count()),
+            interpolator_count: read(args.interpolator_count()),
+            time: GameTime(read(args.time())),
+        };
+        let tree = parts.tree;
+        construct(parts);
+        tree
+    };
     ctx.set_reg(Reg::Eax, tree.address());
 }
 
@@ -950,17 +1017,17 @@ pub fn forget(ctx: &Context<'_>) {
 }
 
 /// The player supplies an optional, read-only order of its objects.
-struct Rank<'t>(Option<raw::EventFunctor>, PhantomData<&'t ()>);
+pub(super) struct Rank<'t>(Option<raw::EventFunctor>, PhantomData<&'t ()>);
 
 impl Rank<'_> {
     /// # Safety
     /// The functor belongs to the caller for the comparison's duration.
-    unsafe fn of(order: Option<raw::EventFunctor>) -> Self {
+    pub(super) unsafe fn of(order: Option<raw::EventFunctor>) -> Self {
         // SAFETY: a present functor is live. An empty one has a null manager.
         Self(order.filter(|order| unsafe { read(order.manager()) != 0 }), PhantomData)
     }
 
-    fn get(&self, object: ObjectId) -> u32 {
+    pub(super) fn get(&self, object: ObjectId) -> u32 {
         match self.0 {
             // SAFETY: a nonempty object rank function, applied to a key from
             // this player's animations. Only AL belongs to its result.
@@ -968,29 +1035,6 @@ impl Rank<'_> {
             None => object.0,
         }
     }
-}
-
-pub fn compare(ctx: &mut Context<'_>) {
-    use site::lexemes_compare as at;
-    // SAFETY: 0x39C5F0 takes a comparer and two initialized nodes. Neither
-    // their playback records nor any clip resource is needed to compare.
-    let (mode, rank, one, other) = unsafe {
-        let comparer = at::comparer(ctx).expect("animation comparer");
-        let mode = Comparison {
-            include_drivers: read(comparer.drivers()) != 0,
-            include_overrides: read(comparer.overrides()) != 0,
-        };
-        let args = at::arguments(ctx).expect("two nodes");
-        let a = Node(args.first().expect("first node"), PhantomData);
-        let b = Node(args.second().expect("second node"), PhantomData);
-        (mode, Rank::of(comparer.order()), a, b)
-    };
-    let value = match mode.compare(one, other, &|id| rank.get(id)) {
-        core::cmp::Ordering::Equal => 0,
-        core::cmp::Ordering::Less => 1,
-        core::cmp::Ordering::Greater => 2,
-    };
-    ctx.set_reg(Reg::Eax, value);
 }
 
 struct Slots<'t> {

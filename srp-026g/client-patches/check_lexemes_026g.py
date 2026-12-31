@@ -8,8 +8,20 @@ weights, synchronization groups and external drivers. Compare initial
 movement, both linked orders, the event queue, weights, positions and
 listener calls at each requested millisecond, including repeated times.
 Query every object's transform through the public pose entry. Also exercise
-node identity, interrupted clips, callback replies, forgetting an object,
-speeds that turn, and states the original hangs in on the port alone.
+callback replies, forgetting an object, speeds that turn, and states the
+original hangs in on the port alone. What a change of target ends, what is
+told of it and how two lexemes compare are check_lexeme_target_026g.py's:
+nothing else asks for them any more (0x3A1830, 0x39C5F0), and what is told of
+a moment (0x3A0FE0) has no other caller left than the tick.
+
+Some trees are looked at between their ticks (0x39EDE0), as the jump and a
+player who takes something in hand do: a dumper is told the tree's time, each
+clip that plays until it wants no more, and that they are over. Compared is
+all it is told of each (the name and the path of its clip, every number, how
+many have the clip and keep it in its place right then), and the tree after.
+Two looks in five are by the game's own two dumpers, with what they find.
+Who looks gives no resolver: its one caller (0x2D78D5) has a tree with its
+clips, and the built exe stops at one that does not.
 
 The trees are those the game's builder can make, with every number as wide
 as it goes: marks and cuts on and off the frame grid, intervals that go past
@@ -30,8 +42,11 @@ one inside another four deep. The rules they keep, and why:
 3. Joined weights hold plain weights, unless they are what a change goes
    from: there the builder multiplies the weights a lexeme had. No lexeme of
    two recorded matches has joined weights at all (0 of 32,169).
-4. A lexeme that others go in step with does not end before them: the
-   builder takes a group out whole (remove_weight_synchronization_group).
+4. A lexeme that others go in step with does not end before them. The builder
+   makes such trees only where all of them are on their way out, each over its
+   own weight group's blend (what it takes out whole, 0x3A3750, is a weight
+   group). check_lexeme_target_026g.py has rows of those: nobody carries the
+   others on (0x3A0240), and they stand until they are out.
 5. Speeds below nought, and changes across it, are in one tree in five and in
    rows of one lexeme each. No game has them (0 of 9,878 recorded speeds), and
    a steady one it cannot have: the original looks for what comes next only
@@ -57,14 +72,15 @@ import native_run_026g as native
 import patch_026g as patch
 
 import calls_026g as calls
+import check_clip_cook_026g as cook
 import check_object_queries_026g as queries
 import laid_world_026g as laid
 from calls_026g import Check, Program
 from check_bullet_flight_026g import Thing, f32
 
 BUILD, TICK, SET, STANDS, SORT = 0x39EC60, 0x3A19F0, 0x39F690, 0x39F360, 0x3A1BA0
-COMPARE, FORGET = 0x39C5F0, 0x3A1BF0
-TELL, ENDS = 0x3A0FE0, 0x3A1830
+FORGET = 0x3A1BF0
+TELL = 0x3A0FE0
 ADVANCE, REMOVE, RESET = 0x3917D0, 0x3919E0, 0x391BE0
 ASK, TIME, SHIFT, DESTROY = 0x392300, 0x392370, 0x3A6CB0, 0x39ED10
 SUBSCRIBE, UNSUBSCRIBE = 0x391C40, 0x3921A0
@@ -74,6 +90,12 @@ AT_ONCE, EVEN, SOFT, LEXEME = 0xA17130, 0xA0B528, 0xA23DD8, 0xA23EEC
 #: what stands at EXTRA: the listeners' manager, the log's end now, the two drivers, and who writes down what a tree says
 MANAGER, LOG, TIME_DRIVER, WEIGHT_DRIVER, WALK = range(calls.EXTRA, calls.EXTRA + 0x50, 0x10)
 RANK, CHANGE, SHIFT_LIVE = calls.EXTRA + 8, calls.EXTRA + 0x50, calls.EXTRA + 0x58
+#: who looks at a tree: its methods, and the object, with room for what it writes down of one clip
+LOOK, LOOKS, LOOKER = 0x39EDE0, calls.EXTRA + 0x60, 0x110
+#: an object set to a place, asked of the player whose tree it is (and of one without a tree)
+PLAYER_SET = 0x391960
+#: the game's two that look: supporting_leg_selector and fwd_animation_interval_end_time_calculator
+LEG_LOOKS, STEP_LOOKS = 0xA135BC, 0xA1D150
 HEAP_SIZE, LOG_SIZE, WALKED = 0x40000, 0x3800, 0x500
 NEVER, NO_SECONDS, NO_MARK = 0xFFFFFFFF, 0xFDFDCDCD, 0xFF
 OBJECTS, MATRIX, STATE = (0x1111, 0x2222), 0x40, 0xB0
@@ -91,7 +113,7 @@ def bits(x):
 
 
 class Clip:
-    """A clip as its cook makes it, of one bone that moves, with its lists of marks."""
+    """A clip of one bone that moves, with its lists of marks. Each exe cooks its own of it."""
 
     def __init__(self, rng, program, *, frames=None, mark=None):
         plain = frames is not None
@@ -102,34 +124,34 @@ class Clip:
         self.length = single(single(frames) * SECONDS_A_FRAME)
         lists = LISTS[:mark is not None] if plain else rng.sample(LISTS, rng.choice((0, 0, 1, 2, 3, 5)))
         self.lists = lists
-        marks_at, bones_at = 0x20, 0x20 + 0x2C * len(lists)
-        heads, rows, records, marks = b"", b"", b"", b""
-        for number in range(9):
-            count = rng.choice((2, 2, 3, 4))
-            inner = sorted(rng.uniform(0, frames) for _ in range(count - 2))
-            knots = [first, *(first + one for one in inner), first + frames]
-            size = (3, 1, 0.01)[number // 3]
-            cubics = [f32(*(rng.uniform(-size, size) / 20 ** power for power in range(4))) for _ in range(count)]
-            if number >= 6:
-                cubics = [f32(1, 0, 0, 0)] * count
-            heads += struct.pack("<2I", count, 0x48 - 8 * number + len(rows))
-            rows += b"".join(cubics) + f32(*knots)
-        marks_from = bones_at + 0x48 + len(rows)
-        for n, name in enumerate(lists):
-            count = 1 if plain else rng.choice((1, 1, 2, 3))
+
+        def curve(number):
+            size = (3, 1, 0)[number // 3]
+            knots = sorted(first + rng.uniform(0, frames) for _ in range(rng.choice((0, 0, 1, 2))))
+            return [(at, number // 6 + rng.uniform(-size, size)) for at in (*(first,) * 4, *knots, *(first + frames,) * 2)]
+
+        def marks():
             at = [mark] if plain else sorted(rng.choice((0.0, single(frames), rng.randrange(frames + 1), rng.uniform(0, frames)))
-                                             for _ in range(count))
-            here = marks_at + 0x2C * n + 0x20
-            records += name.ljust(0x20, b"\0") + struct.pack("<3I", count, marks_from + len(marks) - here, rng.choice((0, 1, 2)))
-            marks += bytes(rng.randrange(4) for _ in range(count)) + f32(*at)
-        words = struct.pack("<8I", 0, 0, len(lists), marks_at - 8, 0, bones_at, rng.choice((0, 0, 0, 1)), 0)
-        made = words + records + heads + rows + marks
+                                             for _ in range(rng.choice((1, 1, 2, 3))))
+            return at, bytes(rng.randrange(4) for _ in at)
+
+        curves = [curve(number) for number in range(cook.CHANNELS)]
+        listed = [(name, rng.choice((0, 1, 2)), *marks()) for name in lists]
         # how many others hold its bytes where they are, and the allocator that is told when the last one lets go
         waits = 0 if plain or rng.random() < 0.7 else program.put(bytes(0x30))
         if waits:
             program.keep("a clip", "who waits for its bytes", waits, 0x30)
-        self.pins = program.put(Thing(0x34, _10=waits, _2C=0 if plain else rng.choice((0, 0, 1, 2))) + made)
-        self.at = program.put(Thing(0xE0, _5C=len(made), _D4=self.pins, _DC=100))
+        self.kind = rng.choice((0, 0, 0, 1))
+        self.at, self.pins = cook.hold(program, [b"object_movement"], curves, self.kind, listed, references=100,
+                                       waits=waits, pins=0 if plain else rng.choice((0, 0, 1, 2)))
+        self.program, self.held, self.curves, self.listed = program, len(program.clips) - 1, curves, listed
+
+    def relist(self, listed):
+        """Other lists of marks, as many and as long as it had: its file is made anew, for each exe to cook."""
+        assert [len(at) for _, _, at, _ in listed] == [len(at) for _, _, at, _ in self.listed]
+        resource, around, (_, room, called) = self.program.clips[self.held]
+        self.program.clips[self.held] = resource, around, (cook.file(self.kind, self.curves, listed)[0], room, called)
+        self.listed, self.lists = listed, [name for name, *_ in listed]
 
 
 class Tree:
@@ -331,9 +353,42 @@ def listener(rng, tree, own, following):
         rng.choice((NO_MARK, NO_MARK, 0, 1)), 1)
 
 
-def goes_on(rng, what="a tree goes on", steps=(0, 0, 1, 10, 16, 16, 17, 33, 33, 33, 100, 250, 700), **made):
+def look(rng, program, tree):
+    """Somebody looks at the clips that play: for all of them or the first one or two, at the tree's time or a little later."""
+    who = rng.choice(("all", "all", "all", "leg", "step"))
+    if who == "leg":
+        # the game's own: which leg a player stands on (0x2FBA00), 1 when no clip says
+        looker = program.put(Thing(0x10, _0=LEG_LOOKS, _8=1))
+        program.keep("who looks", "which leg", looker, 0x10)
+    elif who == "step":
+        # and how much of a sprint's step is left (0x344640): of the clips of one object that are among its fifteen
+        clips = ([rng.choice(tree.clips).at for _ in range(rng.randrange(1, 4))] + [0] * 15)[:15]
+        rng.shuffle(clips)
+        looker = program.put(Thing(0x50, _0=STEP_LOOKS, _8=struct.pack("<15I", *clips), _44=rng.choice(tree.whose), _4C=1.0))
+        program.keep("who looks", "what is left of a step", looker, 0x50)
+    else:
+        wants = rng.choice((0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF, 1, 2))
+        later = rng.choice((0, 0, 0, 1, 17, 250))
+        looker = program.put(Thing(LOOKER, _0=LOOKS, _8=wants, _C=later))
+    program.call(LOOK, looker, program.put(bytes(0x20)), eax=tree.at)
+
+
+def named(rng, program, clip):
+    """A clip's resource gets what the game's has for its path: that it is a managed one (+8), and its name in the registry
+    (+B0h), of any length up to what a path's room takes (0xF72F2); a few have none."""
+    length = rng.choice((0, 5, 23, 40, 62, 63, 255, 256, 259))
+    name = bytes(rng.choice(b"abcdefghijklmnopqrstuvwxyz_/0123456789") for _ in range(length)) + b"\0"
+    entry = program.put(Thing(0xC, _8=program.put(name))) if rng.random() < 0.9 else 0
+    program.write(clip.at + 8, 4)
+    program.write(clip.at + 0xB0, entry)
+
+
+def goes_on(rng, what="a tree goes on", steps=(0, 0, 1, 10, 16, 16, 17, 33, 33, 33, 100, 250, 700), looks=0, **made):
     program = Program(what)
     tree = Tree(rng, program, **made)
+    if looks:
+        for clip in tree.clips:
+            named(rng, program, clip)
     log = heard_in(program)
     channels, listeners = 0, 0
     for name in rng.sample((b"\1", b"\2", b"\3", *LISTS), rng.choice((2, 4, 6))):
@@ -352,9 +407,19 @@ def goes_on(rng, what="a tree goes on", steps=(0, 0, 1, 10, 16, 16, 17, 33, 33, 
         said = program.put(b"", WALKED)
         program.call(WALK, tree.at, said)
         program.keep("what a tree says", f"the tree at {time - tree.start} ms", said, WALKED)
+        if looks and rng.random() < 0.5:
+            look(rng, program, tree)
+            looks -= 1
         for one in (tree.nodes[0]["object"],):
             if rng.random() < 0.15:
-                program.call(SET, one, program.put(tree.stood()), eax=tree.at)
+                by = rng.choice(("tree", "tree", "player", "player", "nobody"))
+                if by == "tree":
+                    program.call(SET, one, program.put(tree.stood()), eax=tree.at)
+                else:
+                    # the player holds its tree while it asks: the tree is the player's own from here on
+                    program.write(tree.at, 1)
+                    player = program.put(struct.pack("<I", tree.at if by == "player" else 0)) - 0xE100
+                    program.call(PLAYER_SET, one, eax=player, edx=program.put(tree.stood()))
     # No time driver can retain a link to a removed node on a later tick.
     # An absent id, either interleaved object, then the whole tree.
     if rng.random() < 0.6:
@@ -365,6 +430,8 @@ def goes_on(rng, what="a tree goes on", steps=(0, 0, 1, 10, 16, 16, 17, 33, 33, 
             program.keep("forget", f"after removing {obj:#x}", said, WALKED)
         program.gives(program.call(TICK, tree.at, time + 1, head, actual), "tick after last removal", calls.BYTE)
         program.keep("empty", "the empty tree", tree.at, 0x34)
+    if looks:
+        look(rng, program, tree)
     heard(program, log, "what listeners and drivers were told")
     program.keep("who listens", "whether who listens is still the same", actual, 4)
     for node in tree.nodes:
@@ -377,6 +444,11 @@ def goes_on(rng, what="a tree goes on", steps=(0, 0, 1, 10, 16, 16, 17, 33, 33, 
     return program
 
 
+def looked(rng):
+    """A tree that goes on and is looked at, up to three times."""
+    return goes_on(rng, "a tree is looked at", looks=3)
+
+
 def turning(rng):
     """One lexeme whose speed goes across nought, asked at short steps."""
     return goes_on(rng, "a speed that turns", (0, 1, 3, 5, 8, 10, 16, 33, 100), turns=True, count=1)
@@ -386,6 +458,8 @@ def turning(rng):
 CHANGES = {
     # still going backwards where a pending turn was put a little behind it, with a mark between the two
     "overtaken": (-1.0, 1.0, 0.1),
+    # the same from further off: it is at the mark in its third step, slower than it began
+    "outrun": (-1.0, 1.0, 0.1),
     # nought now, backwards, and nought again at the very end of a step, before it goes on forwards
     "touches": ((0.0, -1.0, single(2 * single(10 * single(0.001)))), 0.5, single(2 * single(10 * single(0.001)))),
     # nought now, and backwards or forwards before it turns
@@ -399,7 +473,8 @@ def edge(rng, mode=None):
     mode = mode or rng.choice(("turn", "back", "hold", "wrap", "zero", "late", "origin", "over", "replace", "led", *CHANGES))
     p = Program(f"one boundary ({mode})")
     now = 0 if mode == "origin" else 5000
-    clip = Clip(rng, p, frames=31, mark=15.0 if mode == "overtaken" else None)
+    behind = mode in ("overtaken", "outrun")
+    clip = Clip(rng, p, frames=31, mark=15.0 if behind else None)
     cut, length, seconds = 0., clip.length, 0.
     speed, since = 1., now
     what = {"pivot": 1, "stale": 1, "release": 1, "turn": 0x40, "back": 0x10, "hold": 0x10, "wrap": 0x04, "zero": 0x01,
@@ -429,8 +504,8 @@ def edge(rng, mode=None):
     elif mode == "led":                                       # it starts backwards at its clip's end, and something else moves it
         speed, seconds = -1., length
     elif mode in CHANGES:
-        seconds = 0.503
-    foreseen = 0.498 if mode == "overtaken" else seconds
+        seconds = 0.518 if mode == "outrun" else 0.503
+    foreseen = 0.498 if behind else seconds
     playback = 2 if mode == "release" else int(mode in ("hold", "reverse"))
     changing = mode == "instant"
     if changing:
@@ -497,7 +572,7 @@ def edge(rng, mode=None):
     return p
 
 
-class Playback(Check):
+class Playback(cook.HoldsClips, Check):
     def exes(self, original, built):
         original, built = super().exes(original, built)
         if built[patch.file_offset(TICK)] != 0xE9:
@@ -512,7 +587,7 @@ class Playback(Check):
         code = calls.assembled(calls.code(self.setup, self.extra))
         mem = code.ljust(calls.BEYOND + self.room - calls.DATA, b"\0")
         job = native.Job(calls.DATA, (), calls.DATA, mem, calls.FRAME, [p.frame() for p in programs])
-        for p, (frame, left) in zip(programs, native.Runner(seconds=2).run(built, job), strict=True):
+        for p, (frame, left) in zip(programs, native.Runner(seconds=2).run(built, self.given(built, programs, job)), strict=True):
             assert native.keeps(left, 0), p.what
             if p is empty:
                 assert frame[stop - calls.FRAME] == 0
@@ -607,109 +682,6 @@ def player(rng):
     return p
 
 
-def interrupted(rng):
-    """Call the transition side of dispatch, including retained lexemes."""
-    p = Program("a change of target")
-    old = Tree(rng, p)
-    new = Tree(rng, p)
-    log = heard_in(p)
-    # Force all old identities to differ. The other cases share the
-    # whole old mix to check that no interrupted event is fabricated.
-    for node in new.nodes:
-        p.write(node["at"] + 0x5C, 0xFFFF0080)
-    # Who listens to an end is behind other channels, and may hear of one clip or one object only. What is found is told on
-    # only where one hears of all, so that there is something to tell; elsewhere one hears of one clip.
-    channels, listeners, to_all = 0, [], rng.getrandbits(1)
-    for name in rng.sample((b"\1", b"\2", *LISTS[:2]), rng.choice((0, 1, 2))) + [b"\3"] + rng.sample((b"\1", b"\2"), rng.choice((0, 1))):
-        first = 0
-        for n in range(rng.choice((1, 2, 2))):
-            first = p.put(listener(rng, old, len(listeners) % 3, first))
-            if n == 0:
-                p.fill(first + 0x20, bytes(8) if to_all else struct.pack("<2I", rng.choice(old.clips).at, 0))
-            listeners.append(first)
-        channels = p.put(struct.pack("<3I", p.put(name + b"\0"), channels, first))
-    head = p.put(struct.pack("<I", channels))
-    actual = p.put(struct.pack("<I", 1))
-    output = p.put(b"\xCD" * (old.count * 0x24 + 16))
-    for target, told in ((old.at, channels), (new.at, 0), (new.at, channels)):
-        result = p.call(ENDS, old.start, old.order, target, output, told, ecx=old.at)
-        p.gives(result, "first interruption")
-    if to_all:
-        p.gives(p.call(TELL, head, old.start, actual, eax=output), "stop on interruption", calls.BYTE)
-    p.keep("interrupted", "all emitted notices and guard", output, old.count * 0x24 + 16)
-    for one in listeners:
-        p.keep("listener", "a subscription", one, 0x34)
-    p.keep("listener", "clean flag", actual, 4)
-    heard(p, log, "interruptions")
-    for clip in old.clips:
-        p.keep("a clip", "references in the pending list", clip.at, 0xE0)
-    return p
-
-
-def callbacks(rng):
-    """An end and named marks at the same instant, in either channel order.
-    Callbacks can unsubscribe during the walk, suppress marks, or interrupt."""
-    p = Program("callbacks in flight")
-    clip = Clip(rng, p)
-    # A mark is told of a clip without any where a lexeme stays at the end of its last clip: what ends there is told of the
-    # interval before (0x3A173D), which is not a new one then (0x3A072B).
-    while not clip.lists and rng.random() < 0.8:
-        clip = Clip(rng, p)
-    log = heard_in(p)
-    channels = 0
-    for i, name in enumerate(rng.sample((b"\1", b"\2", b"\3", *LISTS), 6)):
-        first = 0
-        for n in range(2):
-            # Leave on bit zero. Bit 0 in the next word allows marks and
-            # bit 21 asks to stop. +18h can disable a listener immediately.
-            choices = rng.getrandbits(32) | rng.choice((0, 1, 1, 1, 1))
-            who = p.put(struct.pack("<8I", MANAGER | 1, 0, 2 * i + n, rng.randrange(3), choices, 0, 0, 0)
-                        + struct.pack("<3I4x2B2x", rng.choice((0, clip.at)), rng.choice((0, OBJECTS[0])), first,
-                                      rng.choice((NO_MARK, NO_MARK, 0, 1, 2, 3)), 1))
-            if n:
-                p.write(who + 0x18, rng.choice((0, 0, who, first)))
-            first = who
-            p.keep("listener", "listener counters and flags", who, 0x34)
-        channels = p.put(Thing(12, _0=p.put(name + b"\0"), _4=channels, _8=first))
-    head = p.put(struct.pack("<I", channels))
-    actual = p.put(struct.pack("<I", rng.choice((0, 1))))
-    next_event = 0
-    for flags in (0x20, rng.choice((0x22, 0x24, 0x28, 0x30, 0x3E))):
-        next_event = p.put(Thing(0x24, _0=clip.at, _4=OBJECTS[0], _8=next_event, _C=42,
-                                 _10=rng.choice((0., clip.length, single(clip.length * rng.random()))),
-                                 _14=1., _18=0.25, _1C=flags | 0xFF0000 | (1 << 24), _20=1))
-    for event in (0, next_event):
-        p.gives(p.call(TELL, head, 12345, actual, eax=event), "stop during dispatch", calls.BYTE)
-    p.keep("listener", "clean flag", actual, 4)
-    heard(p, log, "coincident events")
-    p.keep("a clip", "resource", clip.at, 0xE0)
-    p.keep("a clip", "pin", clip.pins, 0x34)
-    return p
-
-
-def ordering(rng):
-    """Probe each successive tie-break with all earlier fields equal."""
-    p = Program("order lexemes")
-    order = p.put(Thing(0x20, _0=rng.choice((0, RANK | 1))))
-    grouped, overrides = rng.randrange(2), rng.randrange(2)
-    modes = p.put(Thing(8, _0=order, _4=grouped | overrides << 8))
-
-    # Counts, repeat points, clip number and bounds all decide interval order.
-    left = struct.pack("<3I2f", 0, 0, 4, 0.5, 1.0)
-    right = struct.pack("<3I2f", 0, 0, rng.choice((4, 4, 5)), rng.choice((0.5, 0.5, 0.0)), rng.choice((1., 1.5)))
-    one = p.put(left * 3)
-    other = p.put(left + right + left)
-    base = dict(_0=LEXEME, _18=one, _30=OBJECTS[0], _40=7, _44=3, _48=2, _58=4)
-    for name, value in (("_44", NEVER), ("_40", 0), ("_64", 0xFF00), ("_50", 2), ("_30", OBJECTS[1]),
-                        ("_58", 1), ("_20", p.put(Thing(0x68, **(base | {"_30": OBJECTS[1]})))),
-                        ("_5C", 130), ("_60", 1 << 24), ("_64", 0xFF), ("_48", 3), ("_4C", 1),
-                        ("_18", other), ("_60", 1 << 8), ("_58", 4)):
-        first, second = p.put(Thing(0x68, **base)), p.put(Thing(0x68, **(base | {name: value})))
-        for a, b in ((first, second), (second, first)):
-            p.gives(p.call(COMPARE, a, b, ecx=modes), f"node order at {name}")
-    return p
-
-
 def queue(rng):
     """The queue of a tree of up to twenty lexemes put in order. Some come to something at the same time, and some are alike in all
     but what drives their weight, which tells lexemes apart for a change of target (0x39E520) and not for the queue (0x3B18B5)."""
@@ -736,16 +708,17 @@ def queue(rng):
 
 
 CHECK = Playback(
-    kinds=((goes_on, 0.45), (turning, 0.10), (player, 0.15), (edge, 0.08), (ordering, 0.04), (queue, 0.03), (callbacks, 0.07), (interrupted, 0.08)),
+    kinds=((goes_on, 0.5), (looked, 0.1), (turning, 0.1), (player, 0.18), (edge, 0.08), (queue, 0.04)),
     # Destroyed operands have their base-class vtable. During removal
     # the stock player unlinks in mix order, Rust in one time-order pass.
     # A pointer left at +38h in a dead node is no longer a list link.
-    own={"an operand": (0,), "a lexeme": (0x38,)},
+    # A clip is as large as its own exe cooked it.
+    own={"an operand": (0,), "a lexeme": (0x38,), "a clip": (0x5C,)},
     ported=((0x3915F0, 0x3916E7), (ADVANCE, 0x391860), (REMOVE, 0x391A1F), (RESET, 0x391C3B), (ASK, 0x392361),
             (TIME, 0x3923BE), (0x3923C0, 0x392412), (DESTROY, 0x39EDDB), (0x3A6C40, 0x3A6C4D), (0x3A6C50, 0x3A6C7D),
-            (0x3A6C80, 0x3A6CA9), (SHIFT, 0x3A6D19), (0x397960, 0x397A2F), (0x39C4A0, 0x39C4E6), (0x39C4F0, 0x39C5BE), (COMPARE, 0x39C786), (0x39EBD0, 0x39EC60), (BUILD, 0x39ED0F), (0x39F450, 0x39F68F), (0x39F690, 0x39F6E4), (0x39F860, 0x39FCF9), (0x39FD00, 0x39FD6D), (0x39FD70, 0x39FFC5),
+            (0x3A6C80, 0x3A6CA9), (SHIFT, 0x3A6D19), (0x397960, 0x397A2F), (0x39EBD0, 0x39EC60), (BUILD, 0x39ED0F), (LOOK, 0x39F357), (PLAYER_SET, 0x391999), (0x39F450, 0x39F68F), (0x39F690, 0x39F6E4), (0x39F860, 0x39FCF9), (0x39FD00, 0x39FD6D), (0x39FD70, 0x39FFC5),
             (0x39FFD0, 0x3A00BE), (0x3A00C0, 0x3A0184), (0x3A0190, 0x3A0228), (0x3A0230, 0x3A025B), (0x3A0260, 0x3A02C3), (0x3A02D0, 0x3A0352),
-            (0x3A0360, 0x3A0DE2), (0x3A0DF0, 0x3A0EF1), (0x3A0F00, 0x3A0FDF), (TELL, 0x3A15C4), (0x3A15D0, 0x3A1686), (0x3A1690, 0x3A182C), (ENDS, 0x3A19E4), (0x3A19F0, 0x3A1B9F),
+            (0x3A0360, 0x3A0DE2), (0x3A0DF0, 0x3A0EF1), (0x3A0F00, 0x3A0FDF), (TELL, 0x3A15C4), (0x3A15D0, 0x3A1686), (0x3A1690, 0x3A182C), (0x3A19F0, 0x3A1B9F),
             (SORT, 0x3A1BE2), (FORGET, 0x3A1E3E), (0x3A1E40, 0x3A20AD), (0x3A20B0, 0x3A2106), (0x3A2110, 0x3A218E), (0x3A2190, 0x3A221F), (0x3A2220, 0x3A2290), (0x3A2290, 0x3A22E2), (0x3B0B00, 0x3B0BD9), (0x3B0BE0, 0x3B0CCC), (0x3B0CD0, 0x3B0DD2), (0x3B0DE0, 0x3B0E22), (0x3B0E30, 0x3B0E8E),
             (0x3B0E90, 0x3B0EFF), (0x3B0F00, 0x3B0F70), (0x3B1300, 0x3B1441), (0x3B1450, 0x3B1571), (0x3B1720, 0x3B173F), (0x3B17E0, 0x3B187E), (0x3B1880, 0x3B190A),
             (0x3B3180, 0x3B31FF), (0x3B3340, 0x3B33AD), (0x3B3820, 0x3B3892),
@@ -814,6 +787,104 @@ times 0x50 - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0
     dd 0, replace
     jmp shift_live
 times 0x60 - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0
+    dd 0, looks_begin, looks_end, looks_state   ; the methods of who looks at a tree
+times 0x70 - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0
+looks_begin:                            ; ecx: who looks; (the tree's time): it asks for that time, or a little later
+    push esi
+    push edi
+    mov eax, [esp + 12]
+    add eax, [ecx + 12]
+    mov [ecx + 4], eax
+    lea esi, [esp + 12]
+    mov ecx, 1
+    call into_log
+    pop edi
+    pop esi
+    ret 4
+looks_end:                              ; ecx: who looks
+    push esi
+    push edi
+    lea esi, [ecx + 4]
+    mov ecx, 2
+    call into_log
+    pop edi
+    pop esi
+    ret
+looks_state:                            ; ecx: who looks; (what it is told of one clip that plays): 1 while it wants more
+    push ebx
+    push esi
+    push edi
+    mov ebx, ecx
+    mov edx, [esp + 16]
+    lea edi, [ebx + 10h]
+    mov ecx, 100h / 4
+    xor eax, eax
+    rep stosd                           ; its room for what it writes down
+    mov eax, [edx]
+    sub eax, edx
+    mov [ebx + 10h], eax                ; where the name is in what it is told,
+    mov eax, [edx + 4]
+    sub eax, [edx]
+    mov [ebx + 14h], eax                ; how long,
+    mov eax, [edx + 8]
+    sub eax, [edx]
+    mov [ebx + 18h], eax                ; and how much room it has
+    mov eax, [edx + 110h]
+    sub eax, edx
+    mov [ebx + 1Ch], eax                ; the same of the path
+    mov eax, [edx + 114h]
+    sub eax, [edx + 110h]
+    mov [ebx + 20h], eax
+    mov eax, [edx + 118h]
+    sub eax, [edx + 110h]
+    mov [ebx + 24h], eax
+    mov esi, [edx]
+    lea edi, [ebx + 28h]
+    call .text
+    mov esi, [edx + 110h]
+    lea edi, [ebx + 68h]
+    call .text
+    movzx eax, word [edx + 10Ch]
+    mov [ebx + 0A8h], eax
+    mov eax, [edx + 258h]
+    and eax, 0FFFFFFh
+    mov [ebx + 0ACh], eax
+    mov eax, [edx + 24Ch]
+    lea eax, [eax + eax * 4]
+    mov ecx, [edx + 244h]
+    mov ecx, [ecx + eax * 4]            ; the clip that plays:
+    mov eax, [ecx + 0DCh]
+    mov [ebx + 0B0h], eax               ; how many have it now,
+    mov eax, [ecx + 0D4h]
+    mov eax, [eax + 2Ch]
+    mov [ebx + 0B4h], eax               ; and how many keep it in its place
+    push edx
+    lea esi, [ebx + 10h]
+    mov ecx, (0B8h - 10h) / 4
+    call into_log
+    pop edx
+    lea esi, [edx + 21Ch]
+    mov ecx, 15
+    call into_log
+    sub dword [ebx + 8], 1
+    setnz al
+    pop edi
+    pop esi
+    pop ebx
+    ret 4
+.text:                                  ; up to 63 bytes of a text, from esi to edi
+    mov ecx, 63
+.next:
+    mov al, [esi]
+    test al, al
+    jz .over
+    mov [edi], al
+    inc esi
+    inc edi
+    dec ecx
+    jnz .next
+.over:
+    ret
 shift_live:                             ; (a tree, milliseconds): its first lexeme's clocks go on by that much
     mov eax, [esp + 4]
     mov eax, [eax + 4]

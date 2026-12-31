@@ -107,7 +107,7 @@ fn in_step<L: Lexeme>(lexeme: L) -> impl Iterator<Item = L> + Clone {
         .take_while(move |other| group.is_some() && other.group() == group)
 }
 
-fn in_time<T: Tree>(tree: &T) -> impl Iterator<Item = T::Lexeme> + use<T> {
+pub(crate) fn in_time<T: Tree>(tree: &T) -> impl Iterator<Item = T::Lexeme> + use<T> {
     successors(tree.first_in_time(), |lexeme| lexeme.next_in_time())
 }
 

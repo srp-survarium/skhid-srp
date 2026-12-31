@@ -844,3 +844,12 @@ engine_set_scene_resource	0x0f0080	EDX:query ESP+4:resource ESP+8:allocator ESP+
 engine_end_resource	0x0f1850	ECX:receiver	void engine_end_resource(void *resource)	thunk	
 engine_process_malloc	0x106ef0	EAX:bytes	void *engine_process_malloc(unsigned int bytes)	thunk	
 engine_cut_clip	0x3952a0	ECX:interval EAX:number ESP+4:goes ESP+8:clip	void engine_cut_clip(unsigned int which, unsigned int number, struct animation_interval *made, void *clip)	thunk	
+engine_object_place	0x3924c0	EAX:place ESP+4:matrix ESP+8:object	void engine_object_place(struct event_functor *place, float *matrix, unsigned int object)	thunk	
+engine_clip_number	-	-	unsigned short engine_clip_number(void *buffer, void *clip, void *held)	invoker
+engine_dumper_begin	vostok::animation::animation_states_dumper+0x4	ECX:dumper ESP+4:time	void engine_dumper_begin(struct animation_states_dumper *dumper, unsigned int time)	virtual	
+engine_dumper_end	vostok::animation::animation_states_dumper+0x8	ECX:dumper	void engine_dumper_end(struct animation_states_dumper *dumper)	virtual	
+engine_dumper_state	vostok::animation::animation_states_dumper+0xc	ECX:dumper ESP+4:info	unsigned char engine_dumper_state(struct animation_states_dumper *dumper, struct animation_state_info *info)	virtual	
+engine_resource_path	0x0f7200	EAX:resource ECX:out	struct resource_path *engine_resource_path(struct managed_resource *resource, struct resource_path *out)	thunk	
+engine_tree_bones	0x39f750	ECX:tree EAX:scales ESP+4:object ESP+8:skeleton ESP+12:matrices ESP+16:resolver ESP+20:reads	void engine_tree_bones(struct n_ary_tree *tree, unsigned int scaled, unsigned int object, struct skeleton *skeleton, float *matrices, struct event_functor *resolver, unsigned int readers)	thunk	
+engine_tree_local_bones	0x39f7a0	ECX:tree EAX:resolver ESP+4:object ESP+8:skeleton ESP+12:matrices ESP+16:reads ESP+20:scales	void engine_tree_local_bones(struct n_ary_tree *tree, struct event_functor *resolver, unsigned int object, struct skeleton *skeleton, float *matrices, unsigned int readers, unsigned int scaled)	thunk	
+engine_tree_join_bones	0x39f7f0	ECX:tree EAX:reads ESP+4:object ESP+8:skeleton ESP+12:matrices	void engine_tree_join_bones(struct n_ary_tree *tree, unsigned int readers, unsigned int object, struct skeleton *skeleton, float *matrices)	thunk	

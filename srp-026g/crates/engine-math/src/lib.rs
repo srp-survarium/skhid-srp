@@ -9,7 +9,7 @@
 
 #![no_std]
 #![cfg_attr(not(test), forbid(unsafe_code))]
-#![feature(core_float_math)]
+#![feature(core_float_math, portable_simd)]
 
 #[cfg(test)]
 extern crate std;
