@@ -15,7 +15,8 @@
 // What is drawn after it reads more of the opaque frame than its picture: the water's foam and the
 // rain of the 0.11 weathers take the light of the surface at their pixel, the water's gloss that
 // surface's. Both were drawn with the jitter, so in a frame that draws either they are resolved
-// here too, by the same rule, and handed back in the frame's own targets.
+// here too, by the same rule and in the picture's own draw, at the pixels where water can be drawn
+// (reads_light), and handed back in the frame's own targets.
 //
 // What changes in place (light, shadow, a scrolling texture) has no vector: the history's colour
 // is held within the colours around the pixel, but where the jitter alone changes them.

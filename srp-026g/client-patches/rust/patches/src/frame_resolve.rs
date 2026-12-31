@@ -13,12 +13,16 @@
 //! it. So the frame's depth and motion are drawn again without the jitter
 //! before the resolve: they give it each pixel's surface at the pixel's
 //! centre, and give the later stages a depth that agrees with the picture
-//! they draw over and does not move from frame to frame.
+//! they draw over and does not move from frame to frame. A surface that only
+//! fills that depth (a static visual of the map whose material leaves no
+//! texel out) is drawn into it by its effect's depth-only technique.
 //!
 //! What is drawn after it and was made with the jitter is made exact too:
 //! the heat haze's offsets are drawn again, and in a frame that draws water
 //! or a 0.11 weather's rain, which read the light on the surface at their
-//! pixel (and the water its gloss), those are resolved by the same rule.
+//! pixel (and the water its gloss), those are resolved by the same rule, in
+//! the picture's own draw: at the pixels the water's box of the world can
+//! cover, for the rain at all of them.
 //!
 //! One rule decides the history, in the program: it counts where the motion
 //! lands on the same surface, at the depth that surface had. TAA and SMAA
@@ -83,7 +87,7 @@ fn depth_technique(solid: &Solid) -> DepthTechnique {
 
 /// `gbuffer.technique`, while the frame's depth is drawn again.
 pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if SURFACES.read(ctx.thread()) == Surfaces::DepthAgain && trial(ctx.thread()) & 16 == 0
+    if SURFACES.read(ctx.thread()) == Surfaces::DepthAgain
         && let Some(surface) = DepthSurface::at(ctx)
     {
         surface.draw_with(depth_technique(&surface.solid()));
@@ -224,17 +228,14 @@ pub fn on_opaque_lit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     let glass = vostok::glass_layer::seen(thread).is_some();
     // What the layer lights the glass beside, at its own size.
-    let trial = trial(thread);
     let drawn = if glass && sampled { Drawn::Surfaces } else { Drawn::Depth };
     // The normals are the G-buffer's programs' to write.
     if drawn == Drawn::Depth {
         SURFACES.update(thread, |surfaces| *surfaces = Surfaces::DepthAgain);
     }
-    frame.draw_depth(ctx, drawn, trial);
+    frame.draw_depth(ctx, drawn);
     SURFACES.update(thread, |surfaces| *surfaces = Surfaces::Frame);
-    if trial & 8 == 0 {
-        frame.draw_motion();
-    }
+    frame.draw_motion();
     // With glass in view the layer draws them, split at the panes.
     if !glass {
         frame.draw_offsets();
@@ -253,19 +254,6 @@ pub fn on_opaque_lit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let last = Some(Resolved { seen, accumulates: jitter.accumulates(), lit });
     RESOLVER.with(thread, |slot| *slot = Some(Resolver { targets: ThreadBound::new(thread, targets), last }));
     Flow::Continue
-}
-
-static TRIAL: Lock<Option<u32>> = Lock::new(None);
-
-/// TRIAL ONLY: SKHID_TAA_TRIAL's digit.
-pub(crate) fn trial(thread: &Thread) -> u32 {
-    TRIAL.with(thread, |slot| {
-        *slot.get_or_insert_with(|| {
-            let mut room = [0u8; 8];
-            let len = vostok::renderer::get_environment(thread, c"SKHID_TAA_TRIAL", &mut room);
-            room[..len].iter().fold(0, |n, &digit| n * 10 + u32::from(digit.wrapping_sub(b'0')))
-        })
-    })
 }
 
 /// `gbuffer.targets_set`: the frame's surfaces are about to be drawn.

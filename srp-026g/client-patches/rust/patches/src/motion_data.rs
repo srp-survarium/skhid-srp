@@ -10,7 +10,9 @@
 //! out up to pixels wrong a few hundred metres from the map's origin.
 //!
 //! Here the pass is drawn right after the G-buffer, whenever something
-//! reads it (a temporal resolve, the motion blur), with:
+//! reads it (a temporal resolve, the motion blur; a frame whose resolve draws
+//! it again at the pixels' centres has here what the game moves alone,
+//! `Purpose`), with:
 //! - grass, by the scene's own grass draw with the motion technique, and
 //!   statics the wind moves: the pack `motion-vectors` gives their vertex
 //!   programs one more output, the same sway at the frame before's time and
@@ -484,7 +486,7 @@ pub fn on_hosts(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// `gbuffer.executed`: the frame's depth is drawn: the motion pass.
 pub fn on_gbuffer_executed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    if motion_vectors::has_reader() && crate::frame_resolve::trial(thread) & 2 == 0 {
+    if motion_vectors::has_reader() {
         let purpose = if crate::frame_resolve::draws_motion_at_centres(thread) { Purpose::Samples } else { Purpose::Whole };
         PURPOSE.with(thread, |slot| *slot = purpose);
         motion_vectors::draw_pass(ctx);

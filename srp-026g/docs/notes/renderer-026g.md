@@ -3190,6 +3190,57 @@ history there is another place's, and the flicker is as before. A bright strip i
 data that tells it from a change of the light: it stays clamped, 0.13 of its light when still. A line drawn at one sample a
 pixel (SMAA 1x) is there or not; T2x has two samples.
 
+#### What the resolve draws for itself, and with what (2026-12-31, pack temporal-aa@34)
+
+Moving the resolve to the middle of the frame (patch 451) made temporal anti-aliasing dearer than the post-process's
+resolve was: the frame's depth and motion are drawn a second time without the jitter, and the light and the gloss that
+water reads are resolved too. What each of these is for is above ("Below native resolution" has the table of who reads
+what). Four things they did bought nothing, and are gone; the picture is drawn by the same rule from the same inputs.
+
+- **The light and the gloss are made by the picture's draw**, at 100 % as below it. Their own draw looked for the pixel's
+  surface, its place a frame ago and what is beside it (`past`, `around_of`: 18 reads of the two depths) a second time.
+  `light_and_gloss` takes the picture's.
+- **Only where water can be drawn.** A frame with a water surface in the camera's frustum resolved them at every pixel,
+  also with the water behind a wall. The stage that draws the water (`water.draws`, slot 14) now tells the box of the
+  world around the surfaces it draws (the union of their world boxes, `ssr_frame`), and the next frame's resolve makes
+  light and gloss at a pixel only if the way from the eye to the pixel's opaque surface passes through that box, half a
+  metre added each way (`reads_light`: the water is drawn with a depth test, so it cannot cover a pixel whose opaque
+  surface the eye reaches before the box). Elsewhere the history holds a mark (x below 0), which no later frame takes
+  for a light, and the write-back into the frame's own targets (31, 15) leaves the pixel as it is. A 0.11 weather's
+  rain reads the light at every pixel a drop covers: everywhere, as before. A water surface is in the box from the
+  frame after the camera first has it, as the first water surface always was.
+- **The motion pass with the jitter holds what the game moves.** The resolve reads it for one thing: whether a detail
+  thinner than a pixel, which a sample hit and no pixel's centre did, moves apart from the surface behind it
+  (`around_of`). Skinned surfaces, the first person and moved models are drawn into it as before. Grass and what the
+  wind sways are not (`Purpose::Samples`, `motion_data.rs`): such a detail is taken by the camera's motion at its
+  depth, which differs from its own by the sway of one frame; the pass at the pixels' centres, which places every
+  pixel's history, has them all. Below 100 % both passes are whole: there each sample is asked whose surface it is.
+- **A static surface's depth is drawn by the depth-only technique.** The second depth was drawn by the G-buffer's own
+  programs with no colour target: every material's vertex and pixel program, its textures and constants bound for a
+  draw that writes depth. Every material effect has a technique for depth alone (9: `vertex_base` and `z_only`, one
+  pixel program for all materials, no texture, `stage_gbuffer::render_models`' pre-pass byte), which the game compiles
+  and never draws with. `gbuffer.technique` (0x17749E) chooses it per surface while the depth is drawn again, where it
+  draws what the G-buffer's programs do: the material neither tests the alpha nor is one-layer glass (its record's
+  +4 and +0Bh; technique 9 binds no `t_base`), its G-buffer vertex program reads no texture (a displacement sequence;
+  technique 9's has none), and the motion pass does not draw the surface (skinned, first person, moved, swayed: that
+  pass tests its depth against this one, bit for bit, so it keeps the vertex program it was made with). The stencil it
+  writes is the G-buffer technique's (the same reference, replace, always). With glass in view below 100 % the normals
+  are drawn too, by the G-buffer's programs, as before.
+
+What was looked at and left:
+
+- **A depth without the jitter from the jittered one.** Inside a surface it is exact (one over the depth is linear on
+  the screen). At an edge it is not there: the pixel's centre can be on a surface that none of the frame's samples
+  around it hit, and which surface a centre is on changes with the jitter, so every silhouette that the sky, water,
+  glass or smoke is drawn against would move from frame to frame. Not taken.
+- **Depth and motion of grass and leaves in one draw.** They are drawn twice without the jitter: into the depth by the
+  G-buffer's programs, which test the alpha, then into the motion target by the motion programs, which do not and test
+  the depth for equality instead. One draw needs a motion program with the G-buffer program's own alpha test (the
+  grass's has four more reads, 3.6). Not built.
+- **The kept depth.** It is copied once a frame (4 bytes a pixel) for the next frame's resolve. An exchange of the
+  two textures would need the copy's source untouched until the next frame's G-buffer, and the glass layer's run fills
+  target 9 again after the resolve.
+
 #### Below native resolution (render scale 85 and 67 %)
 
 State 2026-12-23: written and compiled; the resolve's arithmetic is checked on made-up frames (a port of

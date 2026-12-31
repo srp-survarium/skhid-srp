@@ -444,7 +444,9 @@ impl Frame {
     /// stage's own draws in its own order (0x177C9A..0x177CD2) with no
     /// colour bound, or the normals' target alone, then target 9 from that depth,
     /// as it does (0x177CD7). Every later stage tests and reads this depth.
-    pub fn draw_depth(&self, ctx: &Context<'_>, what: Drawn, trial: u32) {
+    /// Which technique a surface is drawn with is `gbuffer.technique`'s
+    /// ([`DepthSurface`]), surface by surface.
+    pub fn draw_depth(&self, ctx: &Context<'_>, what: Drawn) {
         let normal = match what {
             Drawn::Depth => None,
             Drawn::Surfaces => Some(self.target(NORMAL)),
@@ -464,14 +466,12 @@ impl Frame {
             write(self.backend.depth_stencil(), depth);
             write(self.backend.depth_stencil_dirty(), 1);
             let surfaces: *const c_void = self.context.scene_view().expect("the frame's view").gbuffer_surfaces().cast();
-            if trial & 4 == 0 {
             raw::engine_foreground_begin(Some(self.owner));
-            raw::engine_gbuffer_render_models(surfaces, Some(self.gbuffer), &mut drawn, trial & 1, 1);
+            raw::engine_gbuffer_render_models(surfaces, Some(self.gbuffer), &mut drawn, 0, 1);
             raw::engine_foreground_end(Some(self.owner));
             raw::engine_gbuffer_render_grass(Some(self.gbuffer));
             raw::engine_gbuffer_render_particles(Some(self.gbuffer));
-            raw::engine_gbuffer_render_models(surfaces, Some(self.gbuffer), &mut drawn, trial & 1, 0);
-            }
+            raw::engine_gbuffer_render_models(surfaces, Some(self.gbuffer), &mut drawn, 0, 0);
 
             write(self.copy_depth.technique(), 0);
             raw::engine_apply_effect_pass(Some(self.copy_depth));
