@@ -1263,16 +1263,20 @@ mod tests {
     }
 
     #[test]
-    fn a_carrier_takes_no_jump_over_the_standing_jump_and_every_other_body_does() {
-        // A shelf 1.02 m up: under the default body's jump (1.05 m), over the carrier's standing jump (0.998 m).
+    fn a_carrier_is_routed_over_no_jump_above_its_standing_jump() {
+        // A shelf 1.02 m up: under the default body's jump (1.05 m), over the carrier's standing jump (0.998 m). The grid builds
+        // a plain Jump up it, which the carrier's `max_rise` refuses; every body goes up by the rim jump's flown press (a
+        // GapJump, which `max_rise` does not cap).
         let mut tris = quad(0.0, 5.0, 0.0, 4.0, 0.0).to_vec();
         tris.extend(quad(5.0, 10.0, 0.0, 4.0, 1.02));
         let grid = WalkGrid::build(&tris, [0.0, 0.0, 10.0, 4.0], 0.25, mapdata::Body::default());
         let (low, high) = (floor(&grid, 1.0, 0.0, 2.0), floor(&grid, 9.0, 1.02, 2.0));
-        let Way::Found(_, kinds) = searched(&grid, low, high, Mode::All.reach().expect("a reach")) else { panic!("a way up for all") };
-        assert!(kinds.contains(&LinkKind::Jump), "{kinds:?}");
-        let carrier = searched(&grid, low, high, Mode::Carrier.reach().expect("a reach"));
-        assert!(matches!(carrier, Way::NoWay { searched: Some(_), nearest: Some(_) }), "{carrier:?}");
+        let jumps_up = |n: NodeId| grid.links(n).any(|(to, kind)| kind == LinkKind::Jump && grid.position(to).y > 0.9);
+        assert!((0..grid.len() as NodeId).any(|n| grid.position(n).y < 0.1 && jumps_up(n)), "a plain jump up is built");
+        let all = searched(&grid, low, high, Mode::All.reach().expect("a reach"));
+        assert!(matches!(all, Way::Found(..)), "a way up for all: {all:?}");
+        let Way::Found(_, kinds) = searched(&grid, low, high, Mode::Carrier.reach().expect("a reach")) else { panic!("a way up for a carrier") };
+        assert!(kinds.contains(&LinkKind::GapJump) && !kinds.contains(&LinkKind::Jump), "{kinds:?}");
         let Way::Found(_, kinds) = searched(&grid, high, low, Mode::Carrier.reach().expect("a reach")) else { panic!("a carrier drops") };
         assert!(kinds.contains(&LinkKind::Drop), "{kinds:?}");
     }
