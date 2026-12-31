@@ -84,8 +84,11 @@ clear happens once a frame before slot 0 (`perform_surfaces_clearing` 0x13C660: 
    - execute slots 4, 5, 6, 7, 9, 11, 12;
    - through the resolve's effect, whose program is now the layer's fills (`glass_composite.ps`): the
      glass's light times its opacity, and its opacity, into a target of the layer's own (RGBA16F);
-   - at the glass's pixels `generic0` as it was kept and target 9 from the frame's depth-stencil, which is
-     the base one again; the kept light back;
+   - at the glass's pixels `generic0` as it was kept; target 9 from the frame's depth-stencil, which is the base one
+     again, over the run's rectangle; the kept light back. `copy_depth_rt.ps` samples where the vertices of the G-buffer
+     stage's own fill say (0x176940), not at its pixel: drawn with the system renderer's fill it put the depth of other
+     places there, and the next frame's hi-Z, which reads target 9, left out surfaces in full view (a pane of a door
+     among them) with nothing else in the picture to show it;
    - what is behind the panes of all the frame draws after the water, then the lit glass over it.
 3. **The frame's later draws** (slots 15 to 21) are then the frame's own, over the laid glass, of what
    is before the panes ("The draws after the layer"). Slot 19's own resolve is a plain copy of the
@@ -252,7 +255,8 @@ The run is kept to the glass in three ways. Each leaves every value a glass pixe
   around everything the lights' stage draws of it. A light draws inside its volume only (its mask and its volume
   geometry), so a pixel outside gets nothing from it.
   The balls are generous where the exe was not read to the end: a point's or sphere's is the corner of
-  the cube its six shadow faces make (range x sqrt 3), a spot's assumes its side is at most
+  the cube its six shadow faces make (range x sqrt 3), but a point's whose light falls off by a power of 2 or more ends at
+  its range, where a millionth of its light is left (`point_light_accumulator.ps`; London's shadow lamps: 2.1); a spot's assumes its side is at most
   max(1, tan) x range (an upper bound of the tangent), and the capsule and the plane spot are never
   left out. Skipping passes the first-draw byte's logic (continue at 0x193514), and all a light's
   per-frame state is touched inside `render_light`.

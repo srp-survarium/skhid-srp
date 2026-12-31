@@ -1527,7 +1527,7 @@ impl Pass {
         self.fill(generic0, [null_mut(), null_mut(), shader_view(&kept.room)], &kept.copy);
         frame.slots([null_mut(); 4]);
         self.confine();
-        position(ctx, frame, *gbuffer, &kept.depth);
+        position(ctx, frame, *gbuffer);
         OWN_DEPTH.with(thread, |slot| *slot = None);
         if let Some(light) = &kept.light {
             frame.copy(frame.texture(ACCUM_DIFFUSE).expect("glass_layer: the light"), light.0.0);
@@ -1886,9 +1886,12 @@ pub fn tests_nothing(ctx: &Context<'_>) -> bool {
 }
 
 /// Target 9 is a copy of the hardware depth (0x177CD7..0x177D27): made again
-/// from the frame's, at the glass's pixels.
-fn position(ctx: &Context<'_>, frame: &Frame, gbuffer: raw::Stage, depth: &DepthTarget) {
-    // SAFETY: the stage's effect_copy_depth_rt applied, and the texture it reads.
+/// from the frame's over the region, by the fill the stage makes it with. Its
+/// program samples where that fill's own vertices say (0x1769EB), not at its
+/// pixel: under another fill it reads another place's depth. No depth-stencil.
+fn position(ctx: &Context<'_>, frame: &Frame, gbuffer: raw::Stage) {
+    // SAFETY: the stage's effect_copy_depth_rt and the texture it reads,
+    // then its fill of target 9, which lets go of the reference added here.
     unsafe {
         let effect = gbuffer.copy_depth().expect("glass_layer: the depth copy's effect");
         write(effect.technique(), 0);
@@ -1898,8 +1901,11 @@ fn position(ctx: &Context<'_>, frame: &Frame, gbuffer: raw::Stage, depth: &Depth
         if raw::engine_ps_texture_set(Some(frame.backend.ps_textures()), name, source) != 0 {
             write(frame.backend.ps_textures_changed(), 1);
         }
+        let position = frame.target(POSITION).expect("glass_layer: target 9");
+        write(position.references(), read(position.references()) + 1);
+        raw::engine_gbuffer_fill_surface(Some(position), Some(frame.context));
     }
-    frame.fill_with(frame.target(POSITION).expect("glass_layer: target 9"), Some(depth.target()));
+    frame.release();
 }
 
 /// At `glass_layer.scissor` in the layer's run: the rectangle the engine is
