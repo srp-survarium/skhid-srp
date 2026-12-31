@@ -134,6 +134,34 @@ a volume, and the sheets themselves, go by the parts.
 What this does not hold for is what an opaque surface has no better (the hi-Z's answers, renderer-026g.md 5.7): glass
 wholly hidden by a thing that then moves away (a door, a person) shows when the next answer comes, up to five frames later.
 
+## What it costs
+
+An RTX 3060 Ti at 2560x1440, High, a match without players, 2026-12-31. The GPU's milliseconds of the glass stage (the
+run, the look and the draws behind the panes), a frame, before (revision 118) and with the look (`glass-layer@3`):
+
+| Place | Before | Now | The look's part |
+| --- | --- | --- | --- |
+| London v0.32, floor | 2.64 | 1.28 | 0.23 |
+| London v0.32, room | 2.15 | 0.95 | 0.14 |
+| London v0.32, stairs | 2.76 | 1.26 | 0.25 |
+| Vector Laboratory, open | 1.92 | 0.66 | 0.11 |
+| Vector Laboratory, inside | 1.97 | 1.05 | 0.11 |
+| Vector Laboratory, hall | 2.10 | 1.24 | 0.10 |
+
+The render thread between the stages, where the run is: London 3.6, 1.9, 3.6 ms before and 1.9, 1.2, 1.9 now; Vector 0.87,
+0.83, 1.19 and 0.51, 0.68, 0.75.
+
+The run on London's floor by what it does, in microseconds, before and now (frames without a look): copies 569 and 137, the
+lamps' shadow maps 428 and 192, light masks 337 and 79, ambient lights 211 and 53, its own fills 179 and 70, probes 178 and
+31, the AO's apply 168 and 8, reflections 142 and 57, lamps 138 and 7, sheets 235 and 184, the depth given back 109 and 16.
+
+What is left. On London the tower's glass, 1 or 2 of the look's texels of it, is truly on the screen, so there is a run for a
+rectangle of 76x104 pixels; most of it does not depend on how many pixels that is: 407 draws of shadow maps for the lamps
+whose ball meets the ray to it (a part has a nearest depth and no farthest, so the lamps behind the glass count too), the
+decals' whole copy of the normals and the distortion's of the picture. The look is drawn for all sheets of the view over the
+whole screen every other frame, seen or not. A recording that samples every second or fourth frame meets only one of the
+two kinds of frame: sample every third.
+
 ## The nearest sheet, the same at every distance
 
 The depth buffer cannot be what chooses it. It is 24 bits with a 5 cm near plane: one step is
