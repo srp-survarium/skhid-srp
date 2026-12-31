@@ -570,10 +570,11 @@ impl Frame {
 
     /// The picture into `picture` (its history and its place) and, by the
     /// same draw, the light and the gloss into their history; then those
-    /// into the frame's own targets: the water's foam and gloss and the 0.11
-    /// rain read them after the resolve, at their own pixel. The other
-    /// channels of the parameters are the gloss too then: nothing reads them
-    /// after this but the glass, which writes its own first.
+    /// into the frame's own targets, at the pixels they were made for: the
+    /// water's foam and gloss and the 0.11 rain read them after the resolve,
+    /// at their own pixel. The other channels of the parameters are the gloss
+    /// too there: nothing reads them after this but the glass, which writes
+    /// its own first.
     fn resolve_light(&self, thread: &Thread, targets: &mut Targets, hosts: &Hosts, constants: &Constants, history: LightHistory,
                      picture: [raw::RenderTarget; 2]) {
         let size = targets.size;
