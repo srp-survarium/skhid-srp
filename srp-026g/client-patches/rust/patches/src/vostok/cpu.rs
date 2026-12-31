@@ -21,11 +21,26 @@
 //! The same read gives the CRC's carry-less multiply ([`Carryless`]).
 //! `SKHID_SIMD=sse2` (or `sse4.1`) caps what is used, for tests.
 
-use core::arch::x86::{__cpuid, __cpuid_count};
+use core::arch::x86::{__cpuid, __cpuid_count, _mm_cvtepi32_ps, _mm_cvttps_epi32, _mm_sqrt_ps};
+use core::simd::f32x4;
 use core::sync::atomic::{AtomicU8, Ordering};
 
 use super::context::Context;
 use super::hook::{InstallRefused, Thread};
+
+/// Four square roots at once (`core::simd` has none without `std`), each rounded as one alone.
+#[inline(always)]
+pub fn roots(of: f32x4) -> f32x4 {
+    // SAFETY: SSE is in the build's baseline (above).
+    unsafe { _mm_sqrt_ps(of.into()) }.into()
+}
+
+/// The whole parts of four numbers at once: of what an `i32` holds, and -2^31 of anything else.
+#[inline(always)]
+pub fn whole(of: f32x4) -> f32x4 {
+    // SAFETY: SSE2 is in the build's baseline (above).
+    unsafe { _mm_cvtepi32_ps(_mm_cvttps_epi32(of.into())) }.into()
+}
 
 /// The instruction-set levels the variants are written for, each with
 /// everything below it.

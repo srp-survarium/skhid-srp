@@ -4075,3 +4075,12 @@ va	name	source	ret_cleanup	result
 0x002fba00	survarium::supporting_leg_selector::dump_state	manual	4	AL 1 to be told of the next clip; for the first whose clip moves its object (+25Ah) its +8 = whether the first interval plays (+24Ch is 0), and AL 0: it wants no more
 0x00344620	survarium::fwd_animation_interval_end_time_calculator::on_started_dump	manual	4	+4 = the tree's time, +48h = 0
 0x000f7200	vostok::resources::resource_base::path [descriptive]	manual	0	EAX the room it was given: a string of the resource's path in it (three words, 104h bytes, the separator '/' at +110h)
+0x00164140	vostok::render::render_particle_emitter_instance::forget_shown_count [descriptive]	manual	0	
+0x001647e0	vostok::render::render_particle_emitter_instance::shown_count [descriptive]	manual	8	EAX
+0x001648c0	vostok::render::card_color_faded [descriptive]	manual	4	EAX
+0x001649f0	vostok::render::card_basis [descriptive]	manual	36	EAX
+0x0016a700	vostok::buffer_vector<sorted_particle>::push_back [descriptive]	manual	0	
+0x0016a780	stlp_std::sort<sorted_particle> [descriptive]	manual	0	
+0x0016a7d0	stlp_priv::__introsort_loop<sorted_particle> [descriptive]	manual	0	
+0x0016a8d0	stlp_priv::__final_insertion_sort<sorted_particle> [descriptive]	manual	0	
+0x00039040	vostok::math::is_relatively_zero	manual	0	AL

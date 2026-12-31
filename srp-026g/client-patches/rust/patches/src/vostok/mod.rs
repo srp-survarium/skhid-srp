@@ -127,6 +127,7 @@ pub mod shapes;
 pub mod grass_tree;
 pub mod particle;
 pub(crate) mod particle_draw;
+pub mod particle_cards;
 pub(crate) mod smoke_card;
 mod options;
 pub mod parse;
@@ -256,6 +257,8 @@ mod generated {
     use super::footstep::MovementEffect;
     #[allow(unused_imports)]
     use super::particle::{EmitterInstance, Particle, Turbulence};
+    #[allow(unused_imports)]
+    use super::particle_cards::{CardEmitter, CardEye};
     #[allow(unused_imports)]
     use core::ffi::c_void;
     include!("../../../../hooks_026g.rs");
