@@ -382,6 +382,12 @@ pub(crate) fn lighting(thread: &Thread) -> bool {
     matches!(RUN.read(thread), Run::Light(_))
 }
 
+/// Whether what is behind the panes is being drawn, at their pixels alone
+/// (patch 590 asks: each of those walks its own ray).
+pub(crate) fn behind_panes(thread: &Thread) -> bool {
+    matches!(RUN.read(thread), Run::Later(Part::RoomPicture, _))
+}
+
 /// The hooks that act in the layer's run alone are passed over in the
 /// frame's own draws by their entries (the scissor, the lamps' walk, the
 /// passes' states).
@@ -468,7 +474,7 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
             RUN.transition(thread, |_| (Run::Later(Part::RoomDraws, region), ()));
             pass.room_draws(ctx);
             RUN.transition(thread, |_| (Run::Later(Part::RoomPicture, region), ()));
-            pass.room_picture(ctx);
+            pass.room_picture(ctx, || crate::fog_volumes::before_particles(ctx));
             RUN.transition(thread, |_| (Run::Lay(region), ()));
             pass.lay();
             RUN.transition(thread, |_| (Run::Later(Part::OverDraws, region), ()));

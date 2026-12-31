@@ -975,7 +975,7 @@ impl Pass {
 
     /// At the panes' pixels, the rest of what is behind them: its distortion,
     /// its particles (the lit ones at the scene's size) and its fog.
-    pub fn room_picture(&self, ctx: &Context<'_>) {
+    pub fn room_picture(&self, ctx: &Context<'_>, before_particles: impl Fn()) {
         let Pass { frame, kept, .. } = self;
         let thread = ctx.thread();
         tell(thread, Part::RoomPicture, Reads::Nearest);
@@ -988,6 +988,9 @@ impl Pass {
         for slot in ROOM_PICTURE {
             self.confine();
             frame.execute(slot);
+            if slot == DISTORTION {
+                before_particles();
+            }
         }
     }
 

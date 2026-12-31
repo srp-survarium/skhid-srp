@@ -183,6 +183,12 @@ pub enum CompileSite {
     CloudsEnd(CloudEffect),
     /// `clouds_<ab>.pass_<n>`: its technique n's begin_pass.
     CloudsPass(CloudEffect, CloudPass),
+    /// `volume_fog.begin_pass`: effect_exponential_volume_fog's technique.
+    VolumeFogPass,
+    /// `volume_fog.textures`: before its two textures.
+    VolumeFogTextures,
+    /// `volume_fog.compiled`: its compile's epilogue.
+    VolumeFogEnd,
     /// `composition_<abc>.compiled`: the composition effect's epilogue.
     CompositionEnd(Composition),
     /// `composition_<abc>.begin_pass`: its technique's begin_pass.
@@ -306,6 +312,9 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
                 (CloudEffect::C11, CloudPass::AlphaBlend) => raw::site::clouds_11_pass_0::compiler(ctx),
                 (CloudEffect::C11, CloudPass::Modulate) => raw::site::clouds_11_pass_1::compiler(ctx),
             },
+            CompileSite::VolumeFogPass => raw::site::volume_fog_begin_pass::compiler(ctx),
+            CompileSite::VolumeFogTextures => raw::site::volume_fog_textures::compiler(ctx),
+            CompileSite::VolumeFogEnd => raw::site::volume_fog_compiled::compiler(ctx),
             CompileSite::CompositionEnd(composition) => composition_end_compiler(ctx, composition),
             CompileSite::CompositionPass(composition) => composition_pass_compiler(ctx, composition),
             CompileSite::CompositionSunShadow(composition) => composition_sun_shadow_compiler(ctx, composition),
@@ -434,6 +443,8 @@ pub enum PassSite {
     Copy,
     /// `god_rays.pass_1`: effect_god_rays's technique 1.
     GodRays,
+    /// `volume_fog.begin_pass`: effect_exponential_volume_fog's technique.
+    VolumeFog,
 }
 
 /// Makes `name` the pixel shader of the begin_pass at `site` (its pushed
@@ -467,6 +478,7 @@ pub fn set_pixel_shader(ctx: &Context<'_>, site: PassSite, name: &'static CStr) 
             PassSite::Skylight1 => raw::site::skylight_pass_1::frame(ctx),
             PassSite::Copy => raw::site::copy_pass_0::frame(ctx),
             PassSite::GodRays => raw::site::god_rays_pass_1::frame(ctx),
+            PassSite::VolumeFog => raw::site::volume_fog_begin_pass::frame(ctx),
             PassSite::Clouds(effect, pass) => match (effect, pass) {
                 (CloudEffect::C00, CloudPass::AlphaBlend) => raw::site::clouds_00_pass_0::frame(ctx),
                 (CloudEffect::C00, CloudPass::Modulate) => raw::site::clouds_00_pass_1::frame(ctx),
@@ -520,6 +532,22 @@ pub fn bind_composition_sun_shadow(ctx: &Context<'_>, composition: Composition, 
     // and keeps them by name.
     unsafe {
         raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), c"$user$sun_shadow_and_scattering".as_ptr().cast(), esi, u32::MAX, esi, 1.0, esi)
+    }
+}
+
+/// At `volume_fog.textures`, for the fog volumes' programs (patch 590): the
+/// scene's linear depth and the swirls. They read the rest by slot or from
+/// the stage.
+pub fn bind_fog_volume(ctx: &Context<'_>) {
+    let compiler = compiler(ctx, CompileSite::VolumeFogTextures);
+    for (slot, texture, asset) in
+        [(c"t_position", c"$user$position", 0), (c"t_fog_shape", c"engine/fog_volume_shape", 1)]
+    {
+        // SAFETY: the live compiler with its pass open, in both compiles; the
+        // names are static, the other arguments those of 0x1D44AA..0x1D44DC.
+        unsafe {
+            raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), texture.as_ptr().cast(), 0, u32::MAX, 0, 1.0, asset);
+        }
     }
 }
 

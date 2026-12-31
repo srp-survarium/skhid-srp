@@ -1950,6 +1950,7 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
   revision 111 the same (6.6 % and 9.5 %).
 - Volume fog (slot 21): exponential fog volumes, alpha = (1 - exp(-d * k)) * density, colour
   constant; lerp. PROVEN (shader tail).
+  Patch 590 draws volumes of its own there, lit and with moving swirls ([fog-volumes.md](fog-volumes.md)).
 - Foreground (slot 22). `stage_foreground::execute` (0x1AF360, vtable 0x9F52CC +4)
   calls slots 15 and 16 through vtable +8 at 0x1AF38B and 0x1AF3A7. PROVEN.
 
