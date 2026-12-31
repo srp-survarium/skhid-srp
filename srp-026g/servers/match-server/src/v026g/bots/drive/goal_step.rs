@@ -1,7 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::ctx::{DriveCtx, RoutePlan};
-use super::{Decision, RouteEnd, REPLAN_MOVED_M, can_there_step, replan_moved_m};
+use super::{Decision, Go, Pace, RouteEnd, REPLAN_MOVED_M, can_there_step, replan_moved_m};
 
 /// A goal in a line or a step away, or none: the motor's decision at once. Else the walk's [`RoutePlan`] begins.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -68,6 +68,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 Some(aim) => {
                     *aiming_still = true;
                     bot.motor.aim_still(&pose, aim)
+                }
+                // A calm man who has come to where he goes keeps the way he came in until his play has him look at something:
+                // whoever runs him ahead (`foresight`) cannot know which way he would glance.
+                None if matches!(intent.pace, Pace::Calm(_)) && matches!(intent.go, Go::To { .. }) => {
+                    bot.motor.aim_still(&pose, (pose.yaw, 0.0))
                 }
                 None => bot.motor.stand(&pose, &mut bot.rng),
             };
