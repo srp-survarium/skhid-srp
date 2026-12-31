@@ -30,7 +30,8 @@ pub(super) enum Attendance {
 }
 
 /// One of the server's places. What drives it lives in the states that have a driver, so a place that is out has none. A
-/// shooting range's target is never out, and never returning.
+/// shooting range's target is never out, and never returning. A place added to the match being played for a new bot is
+/// installing first, and then coming or dropped for good.
 pub(super) enum BotPlace {
     /// It has its driver; its first entry is not sent yet.
     Coming(PlaceDriver),
@@ -40,6 +41,16 @@ pub(super) enum BotPlace {
     Out { left: u32 },
     /// Out since `left`, and chosen at `since` to come back: its entry waits until every game has played that leave.
     Returning { left: u32, since: u32 },
+    /// Added for a new bot at `since`: the games install the place before the bot is made.
+    Installing { since: u32 },
+    /// Added for a new bot that never came: the games have the place or get it, and it is nobody's for the rest of the
+    /// match, as a roster only grows. A game that has not installed it is asked on and not let go for it (a player waiting
+    /// for a later place has it let go, where the slow games are fewer than half). Until it installs the place or goes, no
+    /// game's hashes are judged (`Game::installing`), so no desync is mended. And its worlds differ from those of the games
+    /// with the place: of two games neither is then a majority and no world is trusted (no standing, no end by the mode's
+    /// rule from a world, no bot leaves and in a team mode none comes back); of three or more the others are the majority.
+    /// A player's late place does the same to a match of two games.
+    Dropped,
 }
 
 /// An entry was sent for a server's place that is out of the match and was not on its way back: nothing drives it.
@@ -50,9 +61,13 @@ pub(super) struct OutOfMatch;
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct NotOut;
 
-/// A place was to stay out that is not one of the server's on its way back.
+/// A place was to stay out that is not one of the server's on its way into the match.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct NotReturning;
+pub(super) struct NotOnItsWay;
+
+/// A new bot's place was to be settled that is none being installed.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct NotInstalling;
 
 /// By place: whose it is, and what one of the server's is now.
 pub(super) struct Places(Vec<Holder>);
@@ -67,9 +82,15 @@ impl Places {
         Self(drivers.into_iter().map(holder).collect())
     }
 
-    /// A place added to the match being played: a late joiner's, never one of the server's. Its index.
+    /// A place added to the match being played for a late joiner. Its index.
     pub(super) fn push_human(&mut self) -> usize {
         self.0.push(Holder::Human(Attendance::NeverIn { connected: None }));
+        self.0.len() - 1
+    }
+
+    /// A place added to the match being played for a new bot, at `since`. Its index.
+    pub(super) fn push_bot(&mut self, since: u32) -> usize {
+        self.0.push(Holder::Bot(BotPlace::Installing { since }));
         self.0.len() - 1
     }
 
@@ -96,7 +117,10 @@ impl Places {
     pub(super) fn driver_mut(&mut self, index: usize) -> Option<&mut PlaceDriver> {
         match &mut self.0[index] {
             Holder::Bot(BotPlace::Coming(driver) | BotPlace::In { driver, .. }) => Some(driver),
-            Holder::Bot(BotPlace::Out { .. } | BotPlace::Returning { .. }) | Holder::Human(_) => None,
+            Holder::Bot(
+                BotPlace::Out { .. } | BotPlace::Returning { .. } | BotPlace::Installing { .. } | BotPlace::Dropped,
+            )
+            | Holder::Human(_) => None,
         }
     }
 
@@ -122,7 +146,7 @@ impl Places {
                 *bot = entered;
                 return Ok(());
             }
-            out @ BotPlace::Out { .. } => {
+            out @ (BotPlace::Out { .. } | BotPlace::Installing { .. } | BotPlace::Dropped) => {
                 *bot = out;
                 return Err(OutOfMatch);
             }
@@ -135,9 +159,11 @@ impl Places {
     }
 
     /// The leave of the place at `index` was sent for the tick `at`: a server's place has nothing to drive it from then on.
+    /// A new bot's place that never had its bot has no leave to keep, and stays as it is.
     pub(super) fn left(&mut self, index: usize, at: u32) {
         match &mut self.0[index] {
             Holder::Human(attendance) => *attendance = Attendance::Left { left: at, connected: None },
+            Holder::Bot(BotPlace::Installing { .. } | BotPlace::Dropped) => {}
             Holder::Bot(bot) => *bot = BotPlace::Out { left: at },
         }
     }
@@ -168,21 +194,48 @@ impl Places {
         Ok(())
     }
 
-    /// The server's place at `index`, on its way back, stays out.
-    pub(super) fn cancel(&mut self, index: usize) -> Result<(), NotReturning> {
+    /// The server's place at `index`, on its way into the match, stays out of it: one on its way back is out again, a new
+    /// bot's is dropped.
+    pub(super) fn cancel(&mut self, index: usize) -> Result<(), NotOnItsWay> {
         let Holder::Bot(bot) = &mut self.0[index] else {
-            return Err(NotReturning);
+            return Err(NotOnItsWay);
         };
-        let BotPlace::Returning { left, .. } = *bot else {
-            return Err(NotReturning);
+        *bot = match *bot {
+            BotPlace::Returning { left, .. } => BotPlace::Out { left },
+            BotPlace::Installing { .. } => BotPlace::Dropped,
+            BotPlace::Coming(_) | BotPlace::In { .. } | BotPlace::Out { .. } | BotPlace::Dropped => {
+                return Err(NotOnItsWay);
+            }
         };
-        *bot = BotPlace::Out { left };
         Ok(())
     }
 
-    /// Whether one of the server's is out of the match or on its way back.
+    /// The new bot's place at `index`, installed in the games, gets its bot: it is coming, on the stage 0 script as the
+    /// bots of the start.
+    pub(super) fn settle(&mut self, index: usize) -> Result<(), NotInstalling> {
+        let Holder::Bot(bot @ BotPlace::Installing { .. }) = &mut self.0[index] else {
+            return Err(NotInstalling);
+        };
+        *bot = BotPlace::Coming(PlaceDriver::Script(Drive::new(drive::stage_0())));
+        Ok(())
+    }
+
+    /// Whether one of the server's is out of the match, or on its way into it and not yet to be entered: what the refill
+    /// looks after.
     pub(super) fn any_bot_away(&self) -> bool {
-        self.0.iter().any(|holder| matches!(holder, Holder::Bot(BotPlace::Out { .. } | BotPlace::Returning { .. })))
+        self.0.iter().any(|holder| {
+            matches!(holder, Holder::Bot(BotPlace::Out { .. } | BotPlace::Returning { .. } | BotPlace::Installing { .. }))
+        })
+    }
+
+    /// Whether the games still install a new bot's place.
+    pub(super) fn any_bot_installing(&self) -> bool {
+        self.0.iter().any(|holder| matches!(holder, Holder::Bot(BotPlace::Installing { .. })))
+    }
+
+    /// Whether one of the server's has its driver and waits to be entered.
+    pub(super) fn any_bot_coming(&self) -> bool {
+        self.0.iter().any(|holder| matches!(holder, Holder::Bot(BotPlace::Coming(_))))
     }
 
     /// TEST ONLY: the place at `index` is one of the server's, in the state `bot`.
@@ -215,7 +268,10 @@ impl PlaceState<'_> {
     pub(super) fn is_expected(&self) -> bool {
         match self {
             Self::Human(human) => matches!(human, HumanPlace::In | HumanPlace::Coming | HumanPlace::Kept),
-            Self::Bot(bot) => matches!(bot, BotPlace::Coming(_) | BotPlace::In { .. } | BotPlace::Returning { .. }),
+            Self::Bot(bot) => matches!(
+                bot,
+                BotPlace::Coming(_) | BotPlace::In { .. } | BotPlace::Returning { .. } | BotPlace::Installing { .. }
+            ),
         }
     }
 
@@ -267,10 +323,10 @@ impl Game {
                     HumanPlace::Open
                 }
             }
-            (BotRefill::On { wait }, Attendance::NeverIn { connected }) => {
+            (BotRefill::On { wait, .. }, Attendance::NeverIn { connected }) => {
                 waited_for(self.rule.match_started_at(), connected, wait, clock)
             }
-            (BotRefill::On { wait }, Attendance::Left { left, connected }) => {
+            (BotRefill::On { wait, .. }, Attendance::Left { left, connected }) => {
                 waited_for(Some(left), connected, wait, clock)
             }
         })
@@ -302,6 +358,8 @@ mod tests {
             Some(BotPlace::In { .. }) => "in",
             Some(BotPlace::Out { .. }) => "out",
             Some(BotPlace::Returning { .. }) => "returning",
+            Some(BotPlace::Installing { .. }) => "installing",
+            Some(BotPlace::Dropped) => "dropped",
         }
     }
 
@@ -334,12 +392,12 @@ mod tests {
         let mut places = Places::new([driven()]);
         // Only a place that is out is chosen, and only one on its way back stays out after all.
         assert_eq!(places.choose(0, 50), Err(NotOut));
-        assert_eq!(places.cancel(0), Err(NotReturning));
+        assert_eq!(places.cancel(0), Err(NotOnItsWay));
         assert_eq!(state(&places, 0), "coming");
         assert!(!places.any_bot_away());
         places.left(0, 100);
         assert!(places.any_bot_away());
-        assert_eq!(places.cancel(0), Err(NotReturning));
+        assert_eq!(places.cancel(0), Err(NotOnItsWay));
         assert_eq!(places.choose(0, 150), Ok(()));
         assert_eq!(places.choose(0, 160), Err(NotOut));
         assert!(places.any_bot_away());
@@ -356,6 +414,35 @@ mod tests {
         // Told of the entry: its script runs from then.
         assert!(drive.due(999).is_empty());
         assert!(!drive.due(3_000).is_empty());
+    }
+
+    /// A new bot's place has no driver while the games install it: nothing enters it, and it becomes a coming bot's or
+    /// is dropped for good.
+    #[test]
+    fn a_new_bots_place_is_settled_or_dropped() {
+        let mut places = Places::new([None]);
+        assert_eq!([places.push_bot(10), places.push_bot(20)], [1, 2]);
+        for index in [1, 2] {
+            assert_eq!(state(&places, index), "installing");
+            assert!(!places.has_driver(index) && places.driver_mut(index).is_none());
+            assert_eq!(places.entered(index, 100), Err(OutOfMatch));
+            places.left(index, 100);
+            assert_eq!(places.choose(index, 100), Err(NotOut));
+            assert_eq!(state(&places, index), "installing", "nothing of an entry or a leave reaches it");
+        }
+        assert!(places.any_bot_away() && !places.any_bot_coming());
+        assert_eq!(places.settle(1), Ok(()));
+        assert_eq!(state(&places, 1), "coming");
+        assert!(places.any_bot_coming());
+        assert_eq!(places.cancel(2), Ok(()));
+        assert_eq!(state(&places, 2), "dropped");
+        for index in [0, 1, 2] {
+            assert_eq!(places.settle(index), Err(NotInstalling));
+        }
+        assert_eq!(places.cancel(2), Err(NotOnItsWay));
+        assert_eq!(places.choose(2, 100), Err(NotOut));
+        assert_eq!(places.entered(2, 100), Err(OutOfMatch));
+        assert!(!places.any_bot_away());
     }
 
     /// A human's place keeps his last entry or leave, and of his connections the first of the wait for him; a place added is
@@ -389,6 +476,8 @@ mod tests {
             (BotPlace::In { driver: PlaceDriver::Target, entered: 0 }, (true, true)),
             (BotPlace::Returning { left: 0, since: 0 }, (true, false)),
             (BotPlace::Out { left: 0 }, (false, false)),
+            (BotPlace::Installing { since: 0 }, (true, false)),
+            (BotPlace::Dropped, (false, false)),
         ] {
             let state = PlaceState::Bot(&bot);
             assert_eq!((state.is_expected(), state.is_in()), counts);

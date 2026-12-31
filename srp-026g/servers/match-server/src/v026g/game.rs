@@ -154,7 +154,7 @@ mod rejoin_window;
 mod round_lives;
 mod start;
 use desync_capture::{Captures, ReportLags};
-use late_join::{Admission, LoadingProfile, RetireOrder};
+use late_join::{Admission, BotAsks, LatePlace, LoadingProfile, RetireOrder};
 use places::Places;
 use round_lives::RoundLives;
 
@@ -1292,7 +1292,8 @@ pub(crate) struct Game {
     settings: Settings,
     created: Instant,
     peers: Vec<Option<Peer>>,
-    admissions: Vec<Option<Admission>>,
+    admissions: Vec<Option<LatePlace>>,
+    bot_asks: BotAsks,
     /// Registry seats at the current admission check, including reconnects.
     held_places: u32,
     next_proposal: u32,
@@ -1417,6 +1418,7 @@ impl Game {
             created: now,
             peers: (0..players).map(|_| None).collect(),
             admissions: (0..players).map(|_| None).collect(),
+            bot_asks: BotAsks::NEW,
             held_places: 0,
             next_proposal: 0,
             clock_start: None,
@@ -2460,9 +2462,7 @@ impl Game {
         // one of them, 2026-10-14). With one game simulating its own word
         // is all there is.
         let recent = self.recent.as_ref().filter(|recent| {
-            self.admissions[index]
-                .as_ref()
-                .is_none_or(Admission::entered)
+            self.newcomer(index).is_none_or(Admission::entered)
                 && (self.live() <= 1
                     || self.vouchers(recent.time, snapshot::crc(&recent.body)) >= 2)
         });
@@ -2628,7 +2628,7 @@ impl Game {
         } else {
             self.after_stand_ins(at)
         };
-        if entered && let Some(admission) = &mut self.admissions[index] {
+        if entered && let Some(LatePlace::Player(admission)) = &mut self.admissions[index] {
             admission.enter();
         }
         let tick = tick_byte(at);
@@ -6468,9 +6468,7 @@ impl Game {
                             self.begin_timing(index, &snapshot, entering, now);
                         }
                     } else if waited >= SNAPSHOT_GIVE_UP
-                        && self.admissions[index]
-                            .as_ref()
-                            .is_none_or(Admission::entered)
+                        && self.newcomer(index).is_none_or(Admission::entered)
                         && let Some(snapshot) = self
                             .newest_snapshot()
                             .filter(|snapshot| self.after_preparation(index, snapshot.time))

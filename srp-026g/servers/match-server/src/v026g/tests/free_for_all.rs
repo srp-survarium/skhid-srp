@@ -220,6 +220,7 @@ fn a_timed_batteries_match_takes_server_bots_on_its_offered_maps() {
 #[test]
 fn server_bots_only_play_the_supported_pvb_maps() {
     use session::v026g::match_kind::{BotsFrom, Entry, MatchKind};
+    use session::matchmaking_policy::TeamFill;
     use session::v026g::pvb::MAPS;
     use survarium::v026g::twist::Played;
 
@@ -251,6 +252,17 @@ fn server_bots_only_play_the_supported_pvb_maps() {
             matches!(registry.create(bad), Err(CreateError::Map(id)) if id == offered.id),
             "the unoffered map must be refused for {kind:?}"
         );
+    }
+
+    // A match whose fill has seated no bot yet is made without the server's bots on such a map: none comes later either.
+    for (map, keeps) in [(unoffered, false), (*offered, true)] {
+        let mut room = seated(5, offered.id, &[]);
+        room.played = Played::plain(maps::fixtures::match_map(map));
+        room.kind = MatchKind::WithBots(BotsFrom::Standing);
+        room.bots = Some(match_bots(BotFill::Teams(TeamFill { a_side: 4 })));
+        let ticket = registry.create(room).expect("players alone");
+        assert_eq!(registry.formed(ticket.match_id).unwrap().bots.is_some(), keeps, "{}", map.project);
+        registry.end(ticket.match_id);
     }
 
     for kind in [MatchKind::Normal, MatchKind::PrivateRoom] {
@@ -294,7 +306,7 @@ fn a_late_joiner_of_a_free_for_all_gets_its_own_side_until_every_place_is_given(
         registry.set_admitting(
             match_id,
             roster,
-            Ok(Instant::now() + Duration::from_secs(60)),
+            open_until(Instant::now() + Duration::from_secs(60)),
             LivePhase::Playing,
         );
     };
@@ -591,7 +603,7 @@ fn a_racket_match_arms_every_profile_it_gives_late_joiners_too() {
     registry.set_admitting(
         racket,
         2,
-        Ok(Instant::now() + Duration::from_secs(60)),
+        open_until(Instant::now() + Duration::from_secs(60)),
         LivePhase::Playing,
     );
     assert!(registry.join_running(racket, sniper(newcomer(2, 0))).is_ok());
@@ -662,7 +674,7 @@ fn a_pistols_match_gives_everyone_the_same_two_pistol_kits() {
     made.played = Played::twisted(map, Armed::Pistols(pair)).expect("a free-for-all's");
     let id = registry.create_growing(made).unwrap().match_id;
     assert_eq!(registry.formed(id).unwrap().played.twist(), Some(Twist::Pistols));
-    registry.set_admitting(id, 2, Ok(Instant::now() + Duration::from_secs(60)), LivePhase::Playing);
+    registry.set_admitting(id, 2, open_until(Instant::now() + Duration::from_secs(60)), LivePhase::Playing);
     assert!(registry.join_running(id, three(newcomer(2, 0))).is_ok());
     let formed = registry.formed(id).unwrap();
     let options = parse_options(formed.info.options(), Dictionary::shared()).expect("options a client reads");

@@ -149,10 +149,14 @@ impl Bots {
     }
 
     /// [carrier ahead] The queue of the carriers' ways home made ahead (`carrier_ahead.rs`), begun on the bots' tactics: the
-    /// map's containers and each team's bots' sides. Not before every bot has its side (`Bot::map_side`, from its first life): the
-    /// fetches ask with it. Whether it is begun.
+    /// map's containers and each team's bots' sides. Not while no bot has a side, nor before every bot there is has its
+    /// side (`Bot::map_side`, from its first life): the fetches ask with it. A bot that comes later adds its side once it has
+    /// it. Whether it is begun.
     fn begin_carrier_ahead(&mut self) -> bool {
-        if self.carrier_ahead.is_some() {
+        if let Some(ahead) = self.carrier_ahead.as_mut() {
+            for bot in self.bots.iter().flatten().filter(|bot| bot.map_side.is_some()) {
+                ahead.add_side(bot.side, bot.map_side);
+            }
             return true;
         }
         if self.tactics.is_none() {
@@ -166,6 +170,9 @@ impl Bots {
             if !sides.contains(&(bot.side, bot.map_side)) {
                 sides.push((bot.side, bot.map_side));
             }
+        }
+        if sides.is_empty() {
+            return false;
         }
         let ahead = carrier_ahead::CarrierAhead::begin(self.tracker.containers(), &sides);
         self.carrier_ahead = Some(Box::new(ahead));
@@ -223,25 +230,31 @@ impl Bots {
     }
 
     /// [crossing prewarm] The (armour, rule) pairs the routed crossings' entries are made at map load for
-    /// ([`plays::memo::MapLoad`]): each bot's present armour and its kits', under its team's rule; the armour none where its
-    /// team's `hazard.zone_pools` is raw (`Ctx::zone_armour`).
+    /// ([`plays::memo::MapLoad`]): each bot's present armour and its kits', under its team's rule, and those of the bots a
+    /// match without one may get ([`Self::set_coming_armours`]); the armour none where its team's `hazard.zone_pools` is raw
+    /// (`Ctx::zone_armour`).
     fn crossing_asks(&self, tactics: &Tactics) -> Vec<(Option<std::sync::Arc<zone_cost::ZoneArmour>>, plays::memo::RoutedRule)> {
         let radius = tactics.world.grid.body().radius;
         let mut asks: Vec<(Option<std::sync::Arc<zone_cost::ZoneArmour>>, plays::memo::RoutedRule)> = Vec::new();
         let mut keys: Vec<(u64, plays::memo::RoutedRule)> = Vec::new();
+        let mut ask = |armour: &Arc<zone_cost::ZoneArmour>, rule: plays::memo::RoutedRule| {
+            let key = (armour.key(), rule);
+            if !keys.contains(&key) {
+                keys.push(key);
+                asks.push((Some(armour.clone()), rule));
+            }
+        };
         for (place, bot) in self.bots.iter().enumerate() {
             let Some(bot) = bot else { continue };
             let tuning = self.sides.tuning_of(bot.side);
             let rule = plays::memo::RoutedRule::of(&tuning.hazard, radius);
             let kits = self.kit_armours.get(place).map_or(&[][..], Vec::as_slice);
             for armour in std::iter::once(&bot.features.crossing.armour).chain(kits) {
-                let armour = Some(armour.clone());
-                let key = (armour.as_deref().map_or(0, zone_cost::ZoneArmour::key), rule);
-                if !keys.contains(&key) {
-                    keys.push(key);
-                    asks.push((armour, rule));
-                }
+                ask(armour, rule);
             }
+        }
+        for (side, armour) in &self.coming_armours {
+            ask(armour, plays::memo::RoutedRule::of(&self.sides.tuning_to_come(*side).hazard, radius));
         }
         asks
     }
@@ -284,7 +297,47 @@ impl Tactics {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::tactics::tests::field_with;
+    use super::super::super::{Arc, Trace, Tuning};
     use super::*;
+
+    /// Two places of either team, each a bot's or a human's by `driven`, on the map.
+    fn on_the_map(driven: [bool; 2]) -> Bots {
+        let sides = [Side::FIRST, Side::SECOND];
+        let mode = survarium::v026g::maps::RuleMode::Batteries;
+        let mut bots = Bots::new(0x7A1, mode, 0, &sides, &driven, &[None; 2], Arc::new(Tuning::default()), Trace::none(0));
+        bots.map_ready(field_with(|_| {}));
+        bots
+    }
+
+    /// [carrier ahead] No queue is begun while no bot has a side, and the one begun takes the side of a bot that has its
+    /// own only later.
+    #[test]
+    fn the_carriers_queue_waits_for_a_bots_side() {
+        assert!(!on_the_map([false; 2]).begin_carrier_ahead(), "no bot");
+        let mut bots = on_the_map([true; 2]);
+        assert!(!bots.begin_carrier_ahead(), "no bot has lived yet");
+        let second = bots.bots[1].take().expect("a bot");
+        bots.bots[0].as_mut().expect("a bot").map_side = Some(0);
+        assert!(bots.begin_carrier_ahead());
+        bots.bots[1] = Some(second);
+        assert!(bots.begin_carrier_ahead());
+        let sides = |bots: &Bots| bots.carrier_ahead.as_ref().expect("begun").sides().to_vec();
+        assert_eq!(sides(&bots), [(Side::FIRST, Some(0))], "its side of the map is not known yet");
+        bots.bots[1].as_mut().expect("a bot").map_side = Some(1);
+        assert!(bots.begin_carrier_ahead());
+        assert_eq!(sides(&bots), [(Side::FIRST, Some(0)), (Side::SECOND, Some(1))]);
+    }
+
+    /// [crossing prewarm] A match without a bot has the crossings of the bots it may get asked at its map's load.
+    #[test]
+    fn a_match_without_a_bot_asks_the_crossings_of_the_bots_to_come() {
+        let mut bots = on_the_map([false; 2]);
+        let asks = |bots: &Bots| bots.crossing_asks(bots.tactics.as_ref().expect("the map")).len();
+        assert_eq!(asks(&bots), 0, "no bot, none to come");
+        bots.set_coming_armours(vec![(Side::FIRST, Default::default()), (Side::SECOND, Default::default())]);
+        assert_eq!(asks(&bots), 1, "one armour under one rule");
+    }
 
     fn container(id: i32, team: i32) -> Container {
         Container { position: Vec3::new(id as f32, 0.0, 5.0), team, id, use_shapes: Vec::new() }

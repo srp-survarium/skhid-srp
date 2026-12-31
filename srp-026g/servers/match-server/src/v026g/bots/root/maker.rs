@@ -82,6 +82,7 @@ mod tests {
     use super::*;
     use crate::v026g::bots::Bots;
     use crate::v026g::bots::bot_state::LadderArms;
+    use crate::v026g::bots::live_grenades::Player;
     use crate::v026g::bots::side::Side;
     use crate::v026g::bots::trace::Trace;
     use crate::v026g::registry::BotIdentity;
@@ -121,6 +122,30 @@ mod tests {
         let second = RungGun::new(1).expect("a second rung");
         assert!(started.hold_rung(second, None) && alone.hold_rung(second, None));
         assert_eq!(made(&alone), made(started));
+    }
+
+    /// A bot on a place added to the match while it runs holds the ladder's guns as those of its start do.
+    #[test]
+    fn a_bot_on_a_new_place_holds_the_ladders_guns() {
+        let role = BotRole::Support;
+        let who = BotIdentity { equipment: BotEquipment::of(BotTier::Mid, RusherKits::default()), role };
+        let race = Race::draw(Tier::Full, &mut |_| 0).expect("a race");
+        let armed = |place| {
+            let mut profile = bot_profile(place, 0, role, who.equipment);
+            arms_race::arm(&mut profile, &race);
+            profile
+        };
+        let mut bots = Bots::new(
+            0x3A7E, RuleMode::FreeForAll, 0,
+            &[Side::Lone(0)], &[true], &[Some(role.name())], Arc::new(Tuning::default()), Trace::none(0),
+        )
+        .with_issued_kits(&[Some(who)], &[armed(1)], Some(race.ladder()))
+        .expect("a bot can hold every gun of the ladder");
+        bots.push_place(Side::Lone(1), Player::Bot, &armed(2));
+        assert!(bots.bots[1].is_none(), "made once every game has the place");
+        bots.join(1, Some(role), 5_000).expect("its kits, the ladder's guns among them");
+        let joined = bots.bots[1].as_mut().expect("made");
+        assert!(joined.hold_rung(RungGun::new(1).expect("a second rung"), None));
     }
 
     /// A bot made alone, as one made while the match runs will be, is the bot the match's setup made; it takes its crew's

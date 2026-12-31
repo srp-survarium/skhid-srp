@@ -298,7 +298,8 @@ impl FillGap {
     }
 }
 
-/// The server's bots a match starts with ([`BotFill::bots_to_start`]).
+/// A number of the server's bots by side: those a match starts with ([`BotFill::bots_to_start`]), and those a match being
+/// played asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BotSeats {
     /// Of each team.
@@ -308,6 +309,17 @@ pub enum BotSeats {
 }
 
 impl BotSeats {
+    /// No bot.
+    pub const NONE: Self = Self::Teams([0, 0]);
+
+    /// Whether one of them is for a player of the team byte `team`; where every player is alone, for any.
+    pub fn has_one_for(self, team: u8) -> bool {
+        match self {
+            Self::Teams(teams) => teams.get(usize::from(team)).is_some_and(|&count| count > 0),
+            Self::Own(count) => count > 0,
+        }
+    }
+
     pub fn count(self) -> usize {
         match self {
             Self::Teams(teams) => teams.iter().sum(),

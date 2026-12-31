@@ -13,13 +13,13 @@ use survarium::v026g::match_msgs::PlayerInput;
 const WAIT_MS: u32 = 30_000;
 /// How long a test waits for what the server does once a world tells it it may: a lone game is asked for one every
 /// 5 s, and whether a team respawns is read from a fresh one.
-const SOON_MS: u64 = 8_000;
+pub(super) const SOON_MS: u64 = 8_000;
 
-fn on() -> Settings {
+pub(super) fn on() -> Settings {
     Settings::default()
 }
 
-fn off() -> Settings {
+pub(super) fn off() -> Settings {
     Settings { timing: Timing { bot_refill: BotRefill::Off, ..Timing::default() }, ..Settings::default() }
 }
 
@@ -35,7 +35,7 @@ fn on_second(place: usize) -> MatchPlayer {
     player
 }
 
-fn entries(bench: &Bench, place: usize) -> usize {
+pub(super) fn entries(bench: &Bench, place: usize) -> usize {
     bench.clients[0].entered().iter().filter(|&&who| usize::from(who) == place).count()
 }
 
@@ -44,22 +44,22 @@ fn leaves(bench: &Bench, place: usize) -> usize {
 }
 
 /// A match the server's bots fill, the players of its start at its first places.
-struct Filled {
-    bench: Bench,
+pub(super) struct Filled {
+    pub(super) bench: Bench,
     /// The places of the start that are the bots'.
     bots: Range<usize>,
     /// Where every player is alone: each place's kills in the worlds the games upload.
-    kills: Vec<u16>,
+    pub(super) kills: Vec<u16>,
 }
 
 impl Filled {
     /// Two teams of `a_side`, the places of each in turn: the first `humans` are players', the rest the bots'.
-    fn teams(a_side: usize, humans: usize, settings: Settings) -> Self {
+    pub(super) fn teams(a_side: usize, humans: usize, settings: Settings) -> Self {
         Self::of(Self::of_two_teams(MAP_BATTERIES, a_side), humans, settings, Vec::new())
     }
 
     /// Two teams of two, the first `humans` places players', the bots with minds of their own on the walking map.
-    fn with_minds(humans: usize) -> Self {
+    pub(super) fn with_minds(humans: usize) -> Self {
         let mut setup = Self::of_two_teams(MAP_TDM, 2);
         seat_bots(&mut setup, &(humans..4).collect::<Vec<_>>());
         let settings = Settings { maps: Some(walking_map()), ..on() };
@@ -70,16 +70,16 @@ impl Filled {
         let mut setup = setup(2 * a_side, map);
         setup.room_minimum = Some(1);
         setup.kind = MatchKind::WithBots(BotsFrom::Standing);
-        setup.bot_fill = Some(BotFill::Teams(TeamFill { a_side }));
+        setup.bots = Some(match_bots(BotFill::Teams(TeamFill { a_side })));
         setup
     }
 
     /// Every player alone, a place for each of `kills`: the first `humans` are players'.
-    fn alone(humans: usize, kills: &[u16], settings: Settings) -> Self {
+    pub(super) fn alone(humans: usize, kills: &[u16], settings: Settings) -> Self {
         let map = maps::playable_in(maps::GameMode::FreeForAll).next().expect("a free-for-all");
         let mut setup = setup(kills.len(), map.id);
         setup.kind = MatchKind::WithBots(BotsFrom::Standing);
-        setup.bot_fill = Some(BotFill::Own(OwnFill { start_in_all: kills.len(), cap_in_all: MAX_PLAYERS }));
+        setup.bots = Some(match_bots(BotFill::Own(OwnFill { start_in_all: kills.len(), cap_in_all: MAX_PLAYERS })));
         Self::of(setup, humans, settings, kills.to_vec())
     }
 
@@ -90,7 +90,7 @@ impl Filled {
     }
 
     /// What every game's worlds say: the start's bots lie dead (a dead bot may leave), and the kills.
-    fn tell(&mut self) {
+    pub(super) fn tell(&mut self) {
         let mut records: Vec<_> =
             self.kills.iter().map(|&kills| KillsDeaths { kills, ..KillsDeaths::default() }).collect();
         // A world of kills and no deaths is not believed.
@@ -112,7 +112,7 @@ impl Filled {
     }
 
     /// The players at `places` join, and play begins.
-    fn play(&mut self, places: &[usize]) {
+    pub(super) fn play(&mut self, places: &[usize]) {
         for &place in places {
             self.bench.join(place);
         }
@@ -121,7 +121,7 @@ impl Filled {
     }
 
     /// A newcomer on `team` is given a place; its game has not connected.
-    fn reserve(&mut self, team: u8) -> usize {
+    pub(super) fn reserve(&mut self, team: u8) -> usize {
         assert!(self.bench.until(3_000, |b| b.game().admitting()), "no newcomer is taken: {}", self.bench.stages());
         let place = reserve_as(&mut self.bench, if team == 0 { on_first } else { on_second });
         self.tell();
@@ -129,13 +129,22 @@ impl Filled {
     }
 
     /// A newcomer on `team` comes and enters.
-    fn newcomer(&mut self, team: u8) -> usize {
+    pub(super) fn newcomer(&mut self, team: u8) -> usize {
         let place = self.reserve(team);
         self.bench.run(200);
         self.bench.join(place);
         assert!(self.bench.until(8_000, |b| entries(b, place) == 1), "place {place} did not enter");
         self.bench.run(400);
         place
+    }
+
+    /// Every game's worlds from now on: the body of the bot of `place`, a place added to the match, lies dead.
+    pub(super) fn lies_dead(&mut self, place: usize) {
+        let items = self.bench.untouched_items(place);
+        for client in self.bench.clients.iter_mut().filter(|client| client.sim.player_states.len() > place) {
+            client.sim.player_states[place] =
+                Some(survarium::v026g::match_msgs::players::PlayerState { items: items.clone(), ..dead_body() });
+        }
     }
 
     /// A newcomer on `team` comes and enters, and a bot leaves for it: the newcomer's place and the bot's.
@@ -161,13 +170,13 @@ impl Filled {
     }
 
     /// Whether the entry of the place's bot is sent within `limit_ms`.
-    fn comes_back(&mut self, bot: usize, limit_ms: u64) -> bool {
+    pub(super) fn comes_back(&mut self, bot: usize, limit_ms: u64) -> bool {
         let before = entries(&self.bench, bot);
         self.bench.until(limit_ms, |b| entries(b, bot) > before)
     }
 
     /// Whether the match says the place's player is in it or to come (`Live::present`): a bot that is out is not.
-    fn present(&self, place: usize) -> bool {
+    pub(super) fn present(&self, place: usize) -> bool {
         self.bench.game().live_now(self.bench.now()).present >> place & 1 != 0
     }
 
@@ -186,7 +195,7 @@ impl Filled {
     }
 
     /// Lets the match go on till the bots' tactics, built on a thread of their own, are with them.
-    fn wait_for_the_bot_map(&mut self) {
+    pub(super) fn wait_for_the_bot_map(&mut self) {
         let started = Instant::now();
         while !self.bench.game().bots_have_map() {
             assert!(started.elapsed().as_secs() < 60, "no tactics");
@@ -196,10 +205,11 @@ impl Filled {
     }
 
     /// Every game's worlds from now on: the body of the bot of `place` lives and stands where its mind can walk it.
-    fn shows_alive(&mut self, place: usize) {
+    pub(super) fn shows_alive(&mut self, place: usize) {
         let items = self.bench.untouched_items(place);
         let now = self.bench.clock();
-        for client in &mut self.bench.clients {
+        // A game that left before the place was added has no roster with it.
+        for client in self.bench.clients.iter_mut().filter(|client| client.sim.player_states.len() > place) {
             client.sim.player_states[place] =
                 Some(survarium::v026g::match_msgs::players::PlayerState { alive: true, items: items.clone(), ..dead_body() });
             client.sim.player_tails[place] = Some(survarium::v026g::match_msgs::motion::Tail {
@@ -222,7 +232,7 @@ impl Filled {
     }
 
     /// Every game's worlds from now on: whether the second team respawns, and whether the bot of `place` lives.
-    fn second_team(&mut self, respawns: bool, place: usize, alive: bool) {
+    pub(super) fn second_team(&mut self, respawns: bool, place: usize, alive: bool) {
         for client in &mut self.bench.clients {
             client.sim.team_respawn_from = Some((0, [true, respawns]));
             client.sim.player_states[place] = Some(survarium::v026g::match_msgs::players::PlayerState { alive, ..dead_body() });

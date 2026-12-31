@@ -118,6 +118,7 @@ impl Bots {
             shot_ends: 0,
             memo: Default::default(),
             kit_armours: Vec::new(),
+            coming_armours: Vec::new(),
             sides: states,
             maker,
             issued: None,
@@ -168,8 +169,9 @@ impl Bots {
 
     /// The bots armed by the kits the match issued them (`profiles[place]`, the ones the games were given): 1 to 3 kits, whatever they
     /// hold. Each is made anew with them ([`BotMaker::make_armed`]), as is any made later ([`Self::come_back`]). The crews' skill starts at the tier of who they are
-    /// (`identities[place]`: the highest among them, as the lobby gives a match's bots one) and keeps above its floor
-    /// ([`tuning::SkillTuning::of_tier`]); without this, the 4-5 tier. With Arms Race's `ladder`, the one the profiles were armed with,
+    /// (`identities[place]`: the highest among them, as the lobby gives a match's bots one; a match whose bots are told
+    /// their tier sets it over this, [`Self::with_tier`]) and keeps above its floor ([`tuning::SkillTuning::of_tier`]);
+    /// without this, the 4-5 tier. With Arms Race's `ladder`, the one the profiles were armed with,
     /// they have each gun of it they can come to hold too ([`Bots::hold_rung`]). A step of the building, before play and before the
     /// bots are told anything one by one (`set_*`): a bot made anew keeps none of it. An error is the first place that cannot be
     /// armed and why.
@@ -185,6 +187,13 @@ impl Bots {
         self.issued = Some(profiles.to_vec());
         self.make_again()?;
         Ok(self)
+    }
+
+    /// The crews' skill starts at `tier`'s ([`tuning::SkillTuning::of_tier`]): the one the match's bots wear, also where none
+    /// is in it yet. A step of the building, after [`Self::with_issued_kits`], over the tier of the bots of the start.
+    pub(crate) fn with_tier(mut self, tier: BotTier) -> Self {
+        self.sides.set_dials(tier, self.rules.mode().objective().dial_reads());
+        self.made_again()
     }
 
     /// Every bot made anew with all the maker knows now, armed by its place's issued kits once the match has given them. A step
@@ -323,6 +332,11 @@ impl Bots {
         self.features.shots[place] = shot;
     }
 
+    /// [crossing prewarm] The armours, by side, of the bots a match without one may get.
+    pub(crate) fn set_coming_armours(&mut self, armours: Vec<(Side, zone_cost::ZoneArmour)>) {
+        self.coming_armours = armours.into_iter().map(|(side, armour)| (side, std::sync::Arc::new(armour))).collect();
+    }
+
     /// [crossing prewarm] Every armour a place's kits wear against zones (the profile's kits, in order): a bot changes kit only
     /// among these (`Bot::pick_kit`), so its crossings are asked with one of them or its present armour.
     pub(crate) fn set_kit_armours(&mut self, place: Place, armours: Vec<zone_cost::ZoneArmour>) {
@@ -345,10 +359,14 @@ impl Bots {
         self.layers.leaves = leaves;
     }
 
-    /// A place added to the match (a late joiner: never a bot).
-    pub(crate) fn push_place(&mut self, side: Side) {
+    /// A place added to the match, `player`'s, its kits `profile`'s: a late joiner's, or a new bot's, whose bot is made once
+    /// every game has the place ([`Self::join`]).
+    pub(crate) fn push_place(&mut self, side: Side, player: live_grenades::Player, profile: &MatchProfile) {
         self.bots.push(None);
-        self.tracker.push_place(side);
+        self.tracker.push_place(side, player);
+        if let Some(issued) = &mut self.issued {
+            issued.push(profile.clone());
+        }
     }
 
     /// [Gap 8] The map's spawn protection (its respawn points' time).

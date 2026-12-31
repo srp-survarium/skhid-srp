@@ -532,9 +532,9 @@ impl Tracker {
         self.places.get(place).and_then(|state| state.last_input)
     }
 
-    /// A place added (a late joiner).
-    pub(super) fn push_place(&mut self, side: Side) {
-        self.places.push(PlaceState::new(side, false));
+    /// A place added to the match, `player`'s.
+    pub(super) fn push_place(&mut self, side: Side, player: Player) {
+        self.places.push(PlaceState::new(side, player == Player::Bot));
     }
 
     /// The side of the place.

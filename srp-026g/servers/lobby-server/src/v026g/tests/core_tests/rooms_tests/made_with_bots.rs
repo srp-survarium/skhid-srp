@@ -50,7 +50,7 @@ impl Made {
         let setup = self.world.host.made.locked().last().unwrap().1.clone();
         assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Room(Entry::Pin)));
         let fill = TeamFill { a_side: self.size };
-        assert_eq!(setup.bot_fill, Some(BotFill::Teams(fill)), "the match server takes the bots out by it");
+        assert_eq!(setup.bots.map(|bots| bots.fill), Some(BotFill::Teams(fill)), "the match server takes the bots out by it");
         for side in [0, 1] {
             let on = setup.players.iter().filter(|player| player.profile.team == side).count();
             assert_eq!(on, self.size, "team {side}");

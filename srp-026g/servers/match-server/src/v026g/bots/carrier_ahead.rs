@@ -87,6 +87,21 @@ impl CarrierAhead {
         Self { homes, sides: sides.to_vec(), lying: Vec::new(), left: VecDeque::new(), running: None, counts: Counts::default() }
     }
 
+    /// The (side, map side) pair of a bot that came after the queue was begun, after those it has. Nothing to do for one it
+    /// has; for another the batteries that lie now are looked at again, at the next [`Self::watch`].
+    pub(super) fn add_side(&mut self, side: Side, map_side: Option<i32>) {
+        if !self.sides.contains(&(side, map_side)) {
+            self.sides.push((side, map_side));
+            self.lying.clear();
+        }
+    }
+
+    /// TEST ONLY: the sides it has.
+    #[cfg(test)]
+    pub(super) fn sides(&self) -> &[(Side, Option<i32>)] {
+        &self.sides
+    }
+
     /// Lists the keys of every battery of `batteries` that lies at a place it did not lie at the last call: its stand, for
     /// each team's home and each side of that team, each key once (not while listed, under way or kept).
     pub(super) fn watch(&mut self, tactics: &Tactics, batteries: &[BatteryState]) {
@@ -308,6 +323,23 @@ mod tests {
             assert_eq!((asked.ahead, asked.kept, asked.missed, asked.searched), (9, 0, 0, 0));
             assert_eq!(counts.found, 9 - no_way);
         }
+    }
+
+    /// [carrier ahead] A side that comes after the queue began gets the keys of the batteries already lying; one it has
+    /// changes nothing.
+    #[test]
+    fn a_side_that_comes_later_gets_the_ways_of_the_batteries_lying() {
+        let tactics = Tactics::new(world(false), 1.0);
+        let mut ahead = CarrierAhead::begin(&containers(), &SIDES[..1]);
+        let lying = [BatteryState::Free(BATTERIES[0])];
+        ahead.watch(&tactics, &lying);
+        assert_eq!(ahead.counts().keys, 1);
+        for (side, keys) in [(SIDES[0], 1), (SIDES[1], 2)] {
+            ahead.add_side(side.0, side.1);
+            ahead.watch(&tactics, &lying);
+            assert_eq!(ahead.counts().keys, keys, "{side:?}");
+        }
+        assert_eq!(ahead.sides(), &SIDES[..2]);
     }
 
     /// [carrier ahead] The queue lists a battery's keys when it comes to lie at a new place, and only then: the same places

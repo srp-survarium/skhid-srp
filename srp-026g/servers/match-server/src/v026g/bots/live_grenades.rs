@@ -1279,7 +1279,7 @@ mod tests {
     /// and its counts are kept there.
     fn with_places_to(tracker: &mut Tracker, last: Place, side: Side) {
         for _ in 2..=last {
-            tracker.push_place(side);
+            tracker.push_place(side, Player::Human);
         }
     }
 

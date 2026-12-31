@@ -153,6 +153,17 @@ impl web_server::MatchCounter for RegistryHost {
     }
 }
 
+/// The lobby's roster place as the match server takes it: each field moved over.
+fn match_player(player: lobby::MatchPlayer) -> matches::MatchPlayer {
+    matches::MatchPlayer {
+        session_id: player.session_id,
+        account_id: player.account_id,
+        profile: player.profile,
+        bot: player.bot,
+        driven: player.driven,
+    }
+}
+
 /// The lobby's match as the match server takes it, and the pool (the dialect) it is made in: each
 /// field moved over. What [`RegistryHost`] makes, and what a shooting range's local host makes of
 /// `lobby_server::v026g::range_match` (`docs/notes/shooting-range.md`).
@@ -161,22 +172,12 @@ pub fn match_setup(setup: lobby::MatchSetup) -> (session::QueuePool, matches::Ma
     let setup = matches::MatchSetup {
         played: setup.played,
         match_level: setup.match_level,
-        players: setup
-            .players
-            .into_iter()
-            .map(|player| matches::MatchPlayer {
-                session_id: player.session_id,
-                account_id: player.account_id,
-                profile: player.profile,
-                bot: player.bot,
-                driven: player.driven,
-            })
-            .collect(),
+        players: setup.players.into_iter().map(match_player).collect(),
         // The game's own weights: the ones the rewards are counted
         // with (`rewards::Terms::at`).
         score_weights: None,
         kind: setup.kind,
-        bot_fill: setup.bot_fill,
+        bots: setup.bots,
         room_minimum: setup.room_minimum,
     };
     (pool, setup)
@@ -198,17 +199,16 @@ impl MatchHost for RegistryHost {
     }
 
     fn join_running(&self, match_id: u32, players: Vec<lobby::MatchPlayer>) -> bool {
-        let players = players
-            .into_iter()
-            .map(|player| matches::MatchPlayer {
-                session_id: player.session_id,
-                account_id: player.account_id,
-                profile: player.profile,
-                bot: player.bot,
-                driven: player.driven,
-            })
-            .collect();
+        let players = players.into_iter().map(match_player).collect();
         self.0.join_running_group(match_id, players).is_ok()
+    }
+
+    fn wanted_bots(&self, match_id: u32, now: std::time::Instant) -> Option<session::matchmaking_policy::BotSeats> {
+        self.0.wanted_bots(match_id, now)
+    }
+
+    fn add_bot(&self, match_id: u32, bot: lobby::MatchPlayer) -> bool {
+        self.0.add_bot(match_id, match_player(bot)).is_ok()
     }
 
     fn admits(&self, match_id: u32, now: std::time::Instant) -> bool {

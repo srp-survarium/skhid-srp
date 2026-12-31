@@ -316,7 +316,7 @@ fn every_profile_and_a_joiner_carry_the_matchs_keeper_draw_the_late_one_bit_13()
     bench.registry.set_admitting(
         bench.match_id,
         roster,
-        Ok(bench.now() + std::time::Duration::from_secs(600)),
+        open_until(bench.now() + std::time::Duration::from_secs(600)),
         crate::v026g::registry::LivePhase::Countdown,
     );
     reserve(&mut bench);

@@ -3,6 +3,7 @@
 //! resource loading still needs its separate executable integration test.
 
 mod bot_refill;
+mod new_bot;
 
 use super::*;
 use crate::v026g::JoinError;
@@ -50,7 +51,7 @@ fn admission_closes_at_the_end_of_the_match_and_stale_publications_expire() {
     // No game-loop update is needed to reject a reservation after its deadline.
     bench
         .registry
-        .set_admitting(bench.match_id, 2, Ok(Instant::now()), bench.game().live_phase());
+        .set_admitting(bench.match_id, 2, open_until(Instant::now()), bench.game().live_phase());
     assert_eq!(
         bench.registry.join_running(bench.match_id, player(2)),
         Err(JoinError::Unavailable)
@@ -257,7 +258,7 @@ fn a_bot_leaves_its_team_for_each_newcomer_after_catchup() {
         let mut setup = setup(start, map);
         setup.room_minimum = Some(1);
         setup.kind = MatchKind::WithBots(from);
-        setup.bot_fill = Some(BotFill::Teams(TeamFill { a_side: size }));
+        setup.bots = Some(match_bots(BotFill::Teams(TeamFill { a_side: size })));
         let driven: Vec<usize> = (1..start).collect();
         let mut bench = Bench::with_setup(setup, Settings::default(), &[], &driven, true);
         let bodies = |bench: &mut Bench, alive: bool| {
@@ -325,7 +326,7 @@ fn alone_with_bots(places: usize, from: BotsFrom) -> Bench {
     let map = maps::playable_in(maps::GameMode::FreeForAll).next().expect("a free-for-all");
     let mut setup = setup(places, map.id);
     setup.kind = MatchKind::WithBots(from);
-    setup.bot_fill = Some(BotFill::Own(OwnFill { start_in_all: places, cap_in_all: MAX_PLAYERS }));
+    setup.bots = Some(match_bots(BotFill::Own(OwnFill { start_in_all: places, cap_in_all: MAX_PLAYERS })));
     Bench::with_setup(setup, Settings::default(), &[], &(1..places).collect::<Vec<_>>(), true)
 }
 
@@ -752,7 +753,7 @@ fn registry_admission_is_atomic_and_rejects_invalid_profiles() {
     bench.registry.set_admitting(
         bench.match_id,
         2,
-        Ok(bench.now() + Duration::from_secs(600)),
+        open_until(bench.now() + Duration::from_secs(600)),
         bench.game().live_phase(),
     );
     assert_eq!(

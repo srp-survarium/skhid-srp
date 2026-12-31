@@ -3,7 +3,8 @@
 //! clocks, histories and normal input relay while this state machine waits.
 
 use super::*;
-use crate::v026g::game::places::BotPlace;
+use crate::v026g::game::places::{BotPlace, PlaceState};
+use crate::v026g::registry::{Open, Place};
 use session::matchmaking_policy::{self as policy, BotRefill, Closed};
 use srp_validate::Team;
 use survarium::v026g::match_msgs::late_join::{Prepare, Prepared, Proposal, Status};
@@ -12,10 +13,16 @@ use survarium::v026g::match_msgs::{MAX_PLAYERS, id};
 mod refill;
 mod retire;
 use retire::Replacements;
+pub(super) use refill::BotAsks;
 pub(super) use retire::RetireOrder;
 
 const RETRY: Duration = Duration::from_secs(1);
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(60);
+/// Longest a new bot's place is on its way, from its append until its bot is made: the match takes nobody meanwhile. Past
+/// it the place is dropped, and where a game had still not installed it the match asks for no more bots. Games in play
+/// install a place within seconds and no player waits at its other end, so it is far shorter than a player's
+/// [`PREPARE_TIMEOUT`].
+const BOT_INSTALL_TIMEOUT: Duration = Duration::from_secs(20);
 /// A newcomer whose reports have disagreed with the majority for this long
 /// (by their ticks) and this many times, none agreeing, is wrong from its
 /// world on: its world is asked for, and it is started once more.
@@ -234,7 +241,69 @@ impl Admission {
     }
 }
 
+/// Who a place added to the match being played is for, by its index; a place of the start has none.
+pub(super) enum LatePlace {
+    /// A late player: their way in.
+    Player(Admission),
+    /// A new bot of the server's: where its place stands is its [`BotPlace`]'s to say.
+    Bot(Install),
+}
+
+/// What the games said of installing a new bot's place. It stands beside the place's [`BotPlace`] and not in it: a game's
+/// word can come after the place is dropped, and it is one on the roster (no place after it can be installed), not on the
+/// bot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Install {
+    Asked,
+    /// A game answered that it cannot: as for a player's, no place after it can be installed.
+    Stopped,
+}
+
+impl LatePlace {
+    /// Of `place`, added to the match at `now`: whose it is, by the registry's word, once.
+    fn added(place: &Place, now: Instant) -> Self {
+        if place.driven { Self::Bot(Install::Asked) } else { Self::Player(Admission::new(now)) }
+    }
+
+    /// A late player's way in; a bot's place has none.
+    pub(super) fn newcomer(&self) -> Option<&Admission> {
+        match self {
+            Self::Player(admission) => Some(admission),
+            Self::Bot(_) => None,
+        }
+    }
+
+    pub(super) fn newcomer_mut(&mut self) -> Option<&mut Admission> {
+        match self {
+            Self::Player(admission) => Some(admission),
+            Self::Bot(_) => None,
+        }
+    }
+
+    /// [`Admission::install_stopped`], or the same of a bot's place.
+    pub(super) fn install_stopped(&self) -> bool {
+        match self {
+            Self::Player(admission) => admission.install_stopped(),
+            Self::Bot(install) => *install == Install::Stopped,
+        }
+    }
+}
+
 impl Game {
+    /// The late player's way in at the place `index`; none for a place of the start or of a bot.
+    pub(super) fn newcomer(&self, index: usize) -> Option<&Admission> {
+        self.admissions.get(index)?.as_ref()?.newcomer()
+    }
+
+    fn newcomer_mut(&mut self, index: usize) -> Option<&mut Admission> {
+        self.admissions.get_mut(index)?.as_mut()?.newcomer_mut()
+    }
+
+    /// The late players' ways in.
+    fn newcomers(&self) -> impl Iterator<Item = &Admission> {
+        self.admissions.iter().flatten().filter_map(LatePlace::newcomer)
+    }
+
     pub(crate) fn growing_roster(&self) -> bool {
         self.formed.growing_roster
     }
@@ -257,19 +326,15 @@ impl Game {
         // With the bots' refill on, a place is not told by its seat (`Game::place_state`).
         if self.settings.timing.bot_refill == BotRefill::Off
             && self.replaces_bots()
-            && self
-                .admissions
-                .iter()
-                .flatten()
-                .any(|a| !a.entered() && !a.failed())
+            && self.newcomers().any(|a| !a.entered() && !a.failed())
         {
             self.held_places = registry.held_places(self.id);
         }
     }
 
-    /// Whether bots of it leave for newcomers ([`crate::v026g::registry::MatchSetup::bot_fill`]).
+    /// Whether bots of it leave for newcomers ([`crate::v026g::registry::MatchSetup::bots`]): it has bots that are driven.
     pub(super) fn replaces_bots(&self) -> bool {
-        self.formed.bot_fill.is_some() && self.places.with_driver().next().is_some()
+        self.formed.bots.is_some() && self.places.with_driver().next().is_some()
     }
 
     /// Registry updates only append immutable descriptors. Take the new Arc
@@ -287,9 +352,14 @@ impl Game {
             self.round_lives.push_place();
             self.load_waits.push(LoadWait::First);
             self.install_waits.push(InstallWait::Grace);
-            self.push_late_place(formed.places[place].team);
-            self.admissions.push(Some(Admission::new(now)));
+            let late = LatePlace::added(&formed.places[place], now);
+            if matches!(late, LatePlace::Bot(_)) {
+                log::info!("Match {:#x}: every game installs place {place}, for a new bot", self.id);
+            }
+            self.push_late_place(&formed, place, &late, self.clock(now));
+            self.admissions.push(Some(late));
         }
+        self.bot_asks.roster_grew();
         let before = self.players();
         super::log_unread_kits(&formed, before);
         self.formed = formed;
@@ -316,15 +386,10 @@ impl Game {
         if self.race_late() {
             return Some(Closed::RaceLate);
         }
-        // One pending reservation at a time; a newcomer that failed by
-        // itself (`failed_alone`) is settled (its place is installed on, as
-        // one whose player left), and closes nothing.
-        if self
-            .admissions
-            .iter()
-            .flatten()
-            .any(|a| !a.entered() && !a.failed())
-        {
+        // One place on its way in at a time, a player's reservation or a new
+        // bot's place; one that holds nobody up (`holds_nobody_up`) is
+        // settled, and closes nothing.
+        if self.newcomers().any(|a| !a.entered() && !a.failed()) || self.places.any_bot_installing() {
             return Some(Closed::Joining);
         }
         // A place no game could install closes the match to joiners: none
@@ -333,7 +398,7 @@ impl Game {
             .admissions
             .iter()
             .flatten()
-            .any(Admission::install_stopped)
+            .any(LatePlace::install_stopped)
         {
             return Some(Closed::Full);
         }
@@ -363,11 +428,11 @@ impl Game {
             return Some(Closed::Loading);
         }
         // Loaded, a game still installing a place: its joiner is on its way.
-        // A place whose newcomer failed alone is settled: a game that has
+        // A settled place with nobody to wait for is not one: a game that has
         // not installed it yet holds no joiner back (the next one waits for
         // that game, `drop_slow_games`).
         if peers
-            .any(|p| (p.installed_roster..self.players()).any(|place| !self.failed_alone(place)))
+            .any(|p| (p.installed_roster..self.players()).any(|place| !self.holds_nobody_up(place)))
         {
             return Some(Closed::Joining);
         }
@@ -381,12 +446,15 @@ impl Game {
         self.formed.kind.vs_bots() && self.race().is_some_and(|race| policy::race_late(race.top, race.goal))
     }
 
-    /// The newcomer of the place at `index` failed by itself: the place is
-    /// settled, and installed on as one whose player left.
-    fn failed_alone(&self, index: usize) -> bool {
-        self.admissions[index]
-            .as_ref()
-            .is_some_and(|a| a.failed() && a.failed_alone)
+    /// The late place at `index` is settled with nobody to come: its
+    /// newcomer failed by itself, or it was a new bot's and is dropped. It is
+    /// installed on as one whose player left.
+    fn holds_nobody_up(&self, index: usize) -> bool {
+        match &self.admissions[index] {
+            Some(LatePlace::Player(admission)) => admission.failed() && admission.failed_alone,
+            Some(LatePlace::Bot(_)) => matches!(self.places.bot(index), Some(BotPlace::Dropped)),
+            None => false,
+        }
     }
 
     /// Whether the place at `index` waits for `peer` to enter: a game in
@@ -419,7 +487,7 @@ impl Game {
         let missing = peer.installed_roster < self.formed.places.len()
             && !self.admissions[peer.installed_roster]
                 .as_ref()
-                .is_some_and(Admission::install_stopped);
+                .is_some_and(LatePlace::install_stopped);
         if !behind || !missing {
             return false;
         }
@@ -439,12 +507,18 @@ impl Game {
     /// [admits](Self::admitting) players.
     #[cfg(test)]
     pub(crate) fn admission_deadline(&self, now: Instant) -> Option<Instant> {
-        self.admission(now).ok()
+        self.admission(now).ok().map(|open| open.until)
     }
 
-    /// [`Self::admission_deadline`], or why there is none: what the lobby
-    /// tells a room's waiting member.
-    pub(crate) fn admission(&self, now: Instant) -> Result<Instant, Closed> {
+    /// [`Self::admission_deadline`] with the bots the match asks for, or why
+    /// it takes nobody: what the lobby reads.
+    pub(crate) fn admission(&self, now: Instant) -> Result<Open, Closed> {
+        let until = self.open_until(now)?;
+        Ok(Open { until, wants: self.bots_to_ask_for(self.clock(now), now) })
+    }
+
+    /// Until when the match takes somebody, or why it takes nobody.
+    fn open_until(&self, now: Instant) -> Result<Instant, Closed> {
         if let Some(closed) = self.closed_to_joiners() {
             return Err(closed);
         }
@@ -481,7 +555,7 @@ impl Game {
     pub(crate) fn take_rejected_joins(&mut self) -> Vec<(usize, u32)> {
         let mut rejected = Vec::new();
         for (index, admission) in self.admissions.iter_mut().enumerate() {
-            if let Some(admission) = admission
+            if let Some(LatePlace::Player(admission)) = admission
                 && admission.phase == AdmissionPhase::Failed
             {
                 admission.phase = AdmissionPhase::Rejected;
@@ -506,12 +580,12 @@ impl Game {
                     && peer.installed_roster < self.players()
                     && !self.admissions[peer.installed_roster]
                         .as_ref()
-                        .is_some_and(Admission::install_stopped)
+                        .is_some_and(LatePlace::install_stopped)
             })
     }
 
     pub(super) fn join_ready(&self, index: usize) -> bool {
-        let Some(admission) = &self.admissions[index] else {
+        let Some(LatePlace::Player(admission)) = &self.admissions[index] else {
             return true;
         };
         admission.entered()
@@ -524,7 +598,7 @@ impl Game {
     }
 
     pub(super) fn after_preparation(&self, index: usize, time: u32) -> bool {
-        self.admissions[index].as_ref().is_none_or(|a| {
+        self.newcomer(index).is_none_or(|a| {
             matches!(a.phase,
                 AdmissionPhase::CatchingUp { snapshot_after }
                 | AdmissionPhase::Entered { snapshot_after } if time >= snapshot_after)
@@ -534,10 +608,7 @@ impl Game {
     /// A place taken into the match being played whose player is still
     /// to enter, and has not failed to.
     pub(super) fn coming(&self, index: usize) -> bool {
-        self.admissions
-            .get(index)
-            .and_then(Option::as_ref)
-            .is_some_and(|admission| !admission.entered() && !admission.failed())
+        self.newcomer(index).is_some_and(|admission| !admission.entered() && !admission.failed())
     }
 
     /// The newcomer of the place at `index`, if it has not entered nor
@@ -545,7 +616,7 @@ impl Game {
     /// as one whose player left, and the lobby hears of it
     /// (`take_rejected_joins`).
     pub(super) fn fail_admission(&mut self, index: usize) {
-        if let Some(admission) = self.admissions.get_mut(index).and_then(Option::as_mut)
+        if let Some(admission) = self.newcomer_mut(index)
             && !admission.entered()
             && !admission.failed()
         {
@@ -555,16 +626,14 @@ impl Game {
     }
 
     pub(super) fn waiting_entry(&self, index: usize) -> bool {
-        self.admissions[index]
-            .as_ref()
-            .is_some_and(|a| !a.entered())
+        self.newcomer(index).is_some_and(|a| !a.entered())
     }
 
     /// A snapshot's transport ACK alone does not prove application/catch-up.
     /// Keep this newcomer's reports separate from the existing world's votes
     /// until it demonstrates a recent matching simulation state.
     pub(super) fn catchup_hash(&mut self, index: usize, time: u32, crc: u32) {
-        let Some(admission) = self.admissions[index].as_mut() else {
+        let Some(admission) = self.newcomer_mut(index) else {
             return;
         };
         if !matches!(admission.phase, AdmissionPhase::CatchingUp { .. }) {
@@ -577,7 +646,7 @@ impl Game {
     }
 
     pub(super) fn reset_catchup(&mut self, index: usize, new_connection: bool) {
-        if let Some(admission) = &mut self.admissions[index]
+        if let Some(admission) = self.newcomer_mut(index)
             && !admission.entered()
             && !admission.failed()
         {
@@ -612,7 +681,7 @@ impl Game {
         }
         if self.admissions[usize::from(ack.proposal.place)]
             .as_ref()
-            .is_some_and(Admission::install_stopped)
+            .is_some_and(LatePlace::install_stopped)
         {
             return true;
         }
@@ -638,15 +707,35 @@ impl Game {
                 // before or not: the same end as when this came first. One
                 // already failed (and maybe rejected to the lobby) keeps
                 // its phase: it is not rejected twice.
-                if let Some(admission) = &mut self.admissions[usize::from(ack.proposal.place)] {
-                    if !admission.failed() {
-                        admission.phase = AdmissionPhase::Failed;
-                    }
-                    admission.failed_alone = false;
-                }
+                self.stop_install(usize::from(ack.proposal.place));
             }
         }
         true
+    }
+
+    /// A game cannot install the late place at `index`. A new bot's place
+    /// that every game was still to install is dropped with it.
+    fn stop_install(&mut self, index: usize) {
+        match &mut self.admissions[index] {
+            Some(LatePlace::Player(admission)) => {
+                if !admission.failed() {
+                    admission.phase = AdmissionPhase::Failed;
+                }
+                admission.failed_alone = false;
+            }
+            Some(LatePlace::Bot(install)) => {
+                *install = Install::Stopped;
+                if matches!(self.places.bot(index), Some(BotPlace::Installing { .. }))
+                    && self.places.cancel(index).is_ok()
+                {
+                    log::info!(
+                        "Match {:#x}: bot {index}'s new place is dropped: a game could not install it",
+                        self.id
+                    );
+                }
+            }
+            None => {}
+        }
     }
 
     pub(super) fn poll_roster(&mut self, now: Instant) {
@@ -667,7 +756,7 @@ impl Game {
             let place = peer.installed_roster;
             if self.admissions[place]
                 .as_ref()
-                .is_some_and(Admission::install_stopped)
+                .is_some_and(LatePlace::install_stopped)
             {
                 continue;
             }
@@ -710,9 +799,7 @@ impl Game {
         // up wait for it that long, not their own (one pending group at a
         // time).
         let group_deadline = self
-            .admissions
-            .iter()
-            .flatten()
+            .newcomers()
             .filter(|a| !a.entered() && !a.failed())
             .map(|a| a.since + PREPARE_TIMEOUT + a.extra_time)
             .max();
@@ -731,7 +818,9 @@ impl Game {
                 .as_ref()
                 .is_some_and(|p| p.stage != Stage::Gone);
             let caught_up_now = self.caught_up(index, ready, clock);
-            let admission = self.admissions[index].as_mut().unwrap();
+            let Some(LatePlace::Player(admission)) = &mut self.admissions[index] else {
+                continue;
+            };
             if admission.entered() {
                 continue;
             }
@@ -807,7 +896,7 @@ impl Game {
         // shrank (its last slow member failed, by a timeout here or by its
         // game's own word), it may enter now rather than be let go.
         for index in overdue {
-            let Some(admission) = self.admissions[index].as_mut() else {
+            let Some(LatePlace::Player(admission)) = &mut self.admissions[index] else {
                 continue;
             };
             if admission.entered() || admission.failed() {
@@ -827,6 +916,7 @@ impl Game {
                 self.leave(index, now);
             }
         }
+        self.note_ask(now);
     }
 
     /// A newcomer's place waits for no game longer than it must. A game
@@ -884,7 +974,7 @@ impl Game {
             let loaded = self.peers[place]
                 .as_ref()
                 .is_some_and(|p| p.stage != Stage::Gone && p.resources_loaded);
-            if let Some(admission) = self.admissions[place].as_mut()
+            if let Some(LatePlace::Player(admission)) = &mut self.admissions[place]
                 && loaded
             {
                 waiting.push((place, *admission.waiting_since.get_or_insert(now)));
@@ -997,9 +1087,9 @@ impl Game {
             .admissions
             .iter()
             .flatten()
-            .any(Admission::install_stopped)
+            .any(LatePlace::install_stopped)
         {
-            for admission in self.admissions.iter_mut().flatten() {
+            for admission in self.admissions.iter_mut().flatten().filter_map(LatePlace::newcomer_mut) {
                 if !admission.entered() && !admission.failed() {
                     admission.phase = AdmissionPhase::Failed;
                 }
@@ -1007,22 +1097,17 @@ impl Game {
             return;
         }
         let waiting: Vec<Instant> = self
-            .admissions
-            .iter()
-            .flatten()
+            .newcomers()
             .filter(|a| !a.entered() && !a.failed())
             .map(|a| a.since)
             .collect();
         // A member of this group left out: it was reserved with them.
         let short = self
-            .admissions
-            .iter()
-            .flatten()
+            .newcomers()
             .any(|a| a.failed_alone && !a.entered() && waiting.contains(&a.since));
         if !waiting.is_empty() && caught_up.len() == waiting.len() {
             if short && let Err(sides) = self.entry_keeps_balance(&caught_up) {
-                let admission = self.admissions[caught_up[0]].as_mut().unwrap();
-                if !std::mem::replace(&mut admission.waits_for_balance, true) {
+                if self.waits_to_enter(caught_up[0]) {
                     log::info!(
                         "Match {:#x}: new places {caught_up:?} caught up, but without the rest of \
                          their group the sides would be {} v {}; they wait",
@@ -1044,8 +1129,7 @@ impl Game {
                     leaving
                 }
                 Replacements::Wait { waited_for } => {
-                    let admission = self.admissions[caught_up[0]].as_mut().unwrap();
-                    if !std::mem::replace(&mut admission.waits_for_balance, true) {
+                    if self.waits_to_enter(caught_up[0]) {
                         log::info!("Match {:#x}: {caught_up:?} waiting for a safe bot departure", self.id);
                     }
                     self.hurry_entries(&waited_for, clock, now);
@@ -1069,6 +1153,13 @@ impl Game {
         }
     }
 
+    /// Marks that the newcomer at `index`, who caught up, waits to enter;
+    /// `true`: for the first time, to be said.
+    fn waits_to_enter(&mut self, index: usize) -> bool {
+        let admission = self.newcomer_mut(index).expect("only newcomers catch up");
+        !std::mem::replace(&mut admission.waits_for_balance, true)
+    }
+
     /// Whether the newcomer at `index` (`ready`: every game installed its
     /// place) plays the others' world: live, with a recent report of a tick
     /// after its preparation that the majority agrees with.
@@ -1077,7 +1168,7 @@ impl Game {
             && self.peers[index]
                 .as_ref()
                 .is_some_and(|p| p.stage == Stage::Live)
-            && self.admissions[index].as_ref().is_some_and(|admission| {
+            && self.newcomer(index).is_some_and(|admission| {
                 admission.catchup_hashes.iter().any(|&(time, crc)| {
                     time <= clock
                         && clock - time <= FRESH_SNAPSHOT_MS
@@ -1101,11 +1192,9 @@ impl Game {
         let team = |index: usize| Team::of(self.formed.places[index].team);
         let mut sides = [0usize; 2];
         for index in 0..self.players() {
-            // A bot on its way back is one of its side's already (`refill`).
-            let in_match = matches!(
-                self.places.bot(index),
-                Some(BotPlace::Coming(_) | BotPlace::In { .. } | BotPlace::Returning { .. })
-            ) || !self.waiting_entry(index)
+            // A bot on its way into the match is one of its side's already (`refill`).
+            let in_match = self.places.bot(index).is_some_and(|bot| PlaceState::Bot(bot).is_expected())
+                || !self.waiting_entry(index)
                 && self.peers[index]
                     .as_ref()
                     .is_some_and(|peer| peer.stage != Stage::Gone);
@@ -1146,7 +1235,7 @@ impl Game {
             if caught_up.contains(&index) {
                 continue;
             }
-            let Some(admission) = self.admissions[index].as_ref() else {
+            let Some(admission) = self.newcomer(index) else {
                 continue;
             };
             if !matches!(admission.phase, AdmissionPhase::CatchingUp { .. }) {
@@ -1180,7 +1269,7 @@ impl Game {
                 *who != index && *at > clock && *at <= clock + JOINER_ROSTER_CLEAR_MS
             });
             let id = self.id;
-            let Some(admission) = self.admissions[index].as_mut() else {
+            let Some(admission) = self.newcomer_mut(index) else {
                 continue;
             };
             for (time, verdict) in verdicts {
@@ -1285,7 +1374,7 @@ impl Game {
             snapshot.body.len(),
             majority.map_or("unknown".to_owned(), |majority| format!("{majority:08x}"))
         );
-        if let Some(admission) = self.admissions[index].as_mut() {
+        if let Some(admission) = self.newcomer_mut(index) {
             admission.upload_received = true;
         }
         self.dump(snapshot, index, "joiner");

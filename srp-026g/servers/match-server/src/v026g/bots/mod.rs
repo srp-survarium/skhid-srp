@@ -559,8 +559,11 @@ pub(super) struct Bots {
     /// anew with them.
     memo: plays::memo::Memo,
     /// [crossing prewarm] Each place's kits' armours against zones ([`Self::set_kit_armours`]): what its crossings can be
-    /// asked with all match, made at map load ([`Self::crossing_asks`]).
+    /// asked with all match. Those of the bots of the start are made at map load ([`Self::crossing_asks`]).
     kit_armours: Vec<Vec<std::sync::Arc<zone_cost::ZoneArmour>>>,
+    /// [crossing prewarm] In a match that starts without a bot, the armours of the bots it may get, by their side
+    /// ([`Self::set_coming_armours`]): made at map load in the place of those of bots that are not there.
+    coming_armours: Vec<(Side, std::sync::Arc<zone_cost::ZoneArmour>)>,
     /// What each side's bots share, and each crew's, with the tuning each plays by ([`SideStates`]).
     sides: SideStates,
     /// What the match knows of every bot it makes.
@@ -621,6 +624,12 @@ impl Bots {
         self.bots.get(place).is_some_and(Option::is_some)
     }
 
+    /// TEST ONLY: [`Self::is_bot`], for the match server's tests.
+    #[cfg(test)]
+    pub(super) fn has_bot(&self, place: Place) -> bool {
+        self.is_bot(place)
+    }
+
     pub(super) fn any(&self) -> bool {
         self.bots.iter().any(Option::is_some)
     }
@@ -672,11 +681,8 @@ impl Bots {
         rung: Option<RungGun>,
         time: u32,
     ) -> Result<Vec<Note>, ArmError> {
-        let (Some(side), Some(profile)) = (self.tracker.side_of(place), self.issued.as_ref().and_then(|all| all.get(place))) else {
-            return Err(ArmError::NoProfile);
-        };
-        let slot = self.sides.slot_of(side);
-        let mut bot = self.maker.make_armed(place, slot, role, profile, &self.sides)?;
+        let (mut bot, profile) = self.made_for(place, role)?;
+        let slot = self.sides.slot_of(bot.side);
         bot.features.crossing.armour = Arc::new(zone_cost::ZoneArmour::of_profile(profile, usize::from(kit)));
         self.trace.line(serde_json::json!({
             "t": time, "bot": place, "team": bot.side.byte(), "back": true,
@@ -690,6 +696,35 @@ impl Bots {
             self.sides.side_mut(slot).round_began();
         }
         Ok(notes)
+    }
+
+    /// TEST ONLY: how many armours of bots to come the match told ([`Self::set_coming_armours`]).
+    #[cfg(test)]
+    pub(crate) fn coming_armours_count(&self) -> usize {
+        self.coming_armours.len()
+    }
+
+    /// The new bot of `place`, a place added to the match, of `role`, made before its entry is told ([`Self::entered`]) as
+    /// the match armed it, with its crew's present skill; no dial is made anew. Where every player is alone its side gets
+    /// its state.
+    pub(super) fn join(&mut self, place: Place, role: Option<BotRole>, time: u32) -> Result<(), ArmError> {
+        let side = self.tracker.side_of(place).ok_or(ArmError::NoProfile)?;
+        self.sides.add_lone(side);
+        let (bot, _) = self.made_for(place, role)?;
+        self.trace.line(serde_json::json!({
+            "t": time, "bot": place, "team": bot.side.byte(), "new": true,
+        }));
+        self.bots[place] = Some(bot);
+        Ok(())
+    }
+
+    /// A bot for `place` of `role`, armed by the kits the match issued the place, and those kits.
+    fn made_for(&self, place: Place, role: Option<BotRole>) -> Result<(Bot, &MatchProfile), ArmError> {
+        let (Some(side), Some(profile)) = (self.tracker.side_of(place), self.issued.as_ref().and_then(|all| all.get(place))) else {
+            return Err(ArmError::NoProfile);
+        };
+        let bot = self.maker.make_armed(place, self.sides.slot_of(side), role, profile, &self.sides)?;
+        Ok((bot, profile))
     }
 
     /// Whether a bot waits to see its body in a world (just entered, or

@@ -15,11 +15,10 @@ use udp_transport::relay::{Peer, Route};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use session::matchmaking_policy::Closed;
+use session::matchmaking_policy::{BotRefill, BotSeats, Closed};
 use session::v026g::level_stats::AgainstHumans;
-use session::matchmaking_policy::BotFill;
 use session::v026g::match_kind::MatchKind;
-use session::v026g::pvb;
+use session::v026g::pvb::{self, MatchBots};
 use session::v026g::replays::ReplayId;
 use survarium::v026g::{arms_race, faction_wars};
 use survarium::v026g::keeper;
@@ -132,10 +131,10 @@ pub struct MatchSetup {
     /// ([`MatchResult::kind`]: the rewards pay less). A room's with a
     /// PIN: its result says so (the rewards pay nothing). Anti-AFK removes nobody from either.
     pub kind: MatchKind,
-    /// How the server's bots make room for who comes while it is played, as
-    /// the lobby sends newcomers by it (a room's `Room::bot_fill`). `None`:
-    /// no bot leaves (players alone, Player vs Bots, the shooting range).
-    pub bot_fill: Option<BotFill>,
+    /// The server's bots of a room's match with bots: the fill, which the lobby sends newcomers by (a room's
+    /// `Room::bot_fill`) and the bots make room by, and what they wear. `None`: no bot comes or goes while it is played
+    /// (no bots, Player vs Bots, the shooting range).
+    pub bots: Option<MatchBots>,
     /// A room's match: the room's own minimum of players to start (2 for
     /// 1 v 1, 4, 6; 1 for a private room, which its owner starts with whoever
     /// is in, 1 v 0 too: no side needs a player; `docs/notes/rooms.md`). With it, a match the clients'
@@ -299,8 +298,8 @@ pub(crate) struct Formed {
     pub initial_players: usize,
     /// [`MatchSetup::kind`].
     pub kind: MatchKind,
-    /// [`MatchSetup::bot_fill`].
-    pub bot_fill: Option<BotFill>,
+    /// [`MatchSetup::bots`]; a fill of nobody is none.
+    pub bots: Option<MatchBots>,
     /// [`MatchSetup::room_minimum`].
     pub room_minimum: Option<u8>,
     /// Keeper of the Artifacts' kind, drawn once when the match is made and written into every
@@ -381,6 +380,14 @@ impl Formed {
     /// When its play begins: decided by its kind and the places it was made with, whoever joined later.
     pub fn start(&self) -> Start {
         start_of(self.kind, self.initial_players)
+    }
+
+    /// Whether it has the server's bots now, or by `refill` may get some while it is played: what needs their map, and a
+    /// worker of theirs where the server has them.
+    pub fn has_or_may_get_bots(&self, refill: BotRefill) -> bool {
+        // A fixed roster takes no place for a new bot.
+        refill != BotRefill::Off && self.growing_roster && self.bots.is_some()
+            || self.places.iter().any(|place| place.driven)
     }
 }
 
@@ -642,13 +649,23 @@ impl Connection {
     }
 }
 
+/// A growing roster's admission while it takes someone (`Game::admission`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Open {
+    /// Until when it takes a joiner.
+    pub until: Instant,
+    /// The server's bots it asks for now, by side ([`MatchRegistry::add_bot`]); as a rule none.
+    pub wants: BotSeats,
+}
+
 /// A growing roster's admission as the match loop last said it
 /// ([`MatchRegistry::set_admitting`]), and the phase it was in when it said
 /// so: one record, so a join reads both from the same word.
 #[derive(Clone, Copy, Debug)]
 struct Admitting {
-    /// Until when it takes a joiner, or why it takes none.
-    admission: Result<Instant, Closed>,
+    /// While it takes someone, until when and which bots it asks for; else why it takes none. An ask cannot outlive an
+    /// open admission.
+    admission: Result<Open, Closed>,
     /// Keeper of the Artifacts' late joiner is one taken in this phase.
     phase: LivePhase,
 }
@@ -835,20 +852,23 @@ impl MatchRegistry {
             }
             MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => None,
         };
+        // A fill of nobody is no fill: no bot of it comes or goes.
+        let mut bots = setup.bots.filter(|bots| bots.fill.start_places() > 0);
         // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold
         // (`ModeRules::of`): checked independently, so a port keeps its own map id while the bots play its source's
-        // project.
-        if range.is_none()
-            && setup.players.iter().any(|player| player.driven)
-            && (!bots_may_play(setup.kind, &played)
-                || crate::v026g::bots::objective::ModeRules::of(map).is_err())
-        {
+        // project. A match with a bot of theirs elsewhere is refused; one that would get bots only later is made without.
+        let unplayable = range.is_none()
+            && (!bots_may_play(setup.kind, &played) || crate::v026g::bots::objective::ModeRules::of(map).is_err());
+        if unplayable && setup.players.iter().any(|player| player.driven) {
             return Err(CreateError::Map(map.id));
         }
+        if unplayable && bots.take().is_some() {
+            log::warn!("A match on map {}: the server's bots cannot play it, so it is made without them", map.id);
+        }
         // A range's targets keep the kits they were given: they never use a pocket.
-        if range.is_none() && self.bot_pockets != BotPocketKit::default() {
+        if range.is_none() {
             for player in setup.players.iter_mut().filter(|player| player.driven) {
-                survarium::v026g::loadouts::with_bot_pockets(&mut player.profile, self.bot_pockets);
+                self.give_pockets(player);
             }
         }
         for (place, player) in setup.players.iter_mut().enumerate() {
@@ -970,7 +990,7 @@ impl MatchRegistry {
                 growing_roster,
                 initial_players: options.players.len(),
                 kind: setup.kind,
-                bot_fill: setup.bot_fill,
+                bots,
                 room_minimum: setup.room_minimum,
                 keeper,
                 equipment,
@@ -1036,13 +1056,12 @@ impl MatchRegistry {
         if players.is_empty() {
             return Err(JoinError::EmptyGroup);
         }
-        // The server's own bots are put in when a match is made, never
-        // into one being played.
+        // A bot of the server's comes by its own door, which asks what the match wants ([`Self::add_bot`]).
         if players.iter().any(|player| player.driven) {
             return Err(JoinError::Unavailable);
         }
         let mut inner = self.inner();
-        let formed = inner.matches.get(&match_id).ok_or(JoinError::Unavailable)?;
+        let formed = inner.matches.get(&match_id).ok_or(JoinError::Unavailable)?.clone();
         // A shooting range is its one player's: nobody joins it, whatever its roster's dialect.
         if formed.kind == MatchKind::ShootingRange || !formed.growing_roster {
             return Err(JoinError::Unavailable);
@@ -1050,12 +1069,7 @@ impl MatchRegistry {
         if players.len() > MAX_PLAYERS.saturating_sub(formed.places.len()) {
             return Err(JoinError::Full);
         }
-        let Some(admitting) = inner
-            .admitting
-            .get(&match_id)
-            .copied()
-            .filter(|admitting| open_at(Some(admitting), Instant::now()))
-        else {
+        let Some((_, phase)) = open_at(inner.admitting.get(&match_id), Instant::now()) else {
             return Err(JoinError::Unavailable);
         };
         // An account whose place in this match has no seat any more (it
@@ -1078,85 +1092,67 @@ impl MatchRegistry {
                 return Err(JoinError::AlreadyPlaying);
             }
         }
-        // Keeper of the Artifacts (artefact-skills.md): a joiner taken before the match is in
-        // process still chooses its kit, so it gets the gift at the start as everyone; one taken
-        // after it is late (its gift after its first death). The phase is the one the match was
-        // in when it opened this admission, from the same record.
-        let gift: fn(&mut MatchProfile, keeper::Kind) = match admitting.phase {
-            LivePhase::Gathering | LivePhase::Countdown => keeper::give,
-            LivePhase::Playing | LivePhase::Over => keeper::give_late,
+        append(&mut inner, &formed, Appended::Players(players), phase)?;
+        Ok(self.ticket(match_id))
+    }
+
+    /// Add one of the server's bots to the match being played, on a place after its last: only one the match asks for
+    /// now ([`Self::wanted_bots`]), and one ask gives one place, for the append closes the admission. It has no seat: no
+    /// client connects for it. Every game installs the place before the bot is made (`game/late_join`).
+    pub fn add_bot(&self, match_id: u32, mut bot: MatchPlayer) -> Result<MatchTicket, JoinError> {
+        if !bot.driven {
+            return Err(JoinError::Unavailable);
+        }
+        self.give_pockets(&mut bot);
+        let mut inner = self.inner();
+        let formed = inner.matches.get(&match_id).ok_or(JoinError::Unavailable)?.clone();
+        if formed.bots.is_none() || !formed.growing_roster {
+            return Err(JoinError::Unavailable);
+        }
+        if formed.places.len() >= MAX_PLAYERS {
+            return Err(JoinError::Full);
+        }
+        let Some((open, phase)) = open_at(inner.admitting.get(&match_id), Instant::now()) else {
+            return Err(JoinError::Unavailable);
         };
-        let mut next = (**formed).clone();
-        let first = next.places.len();
-        let mut players = players;
-        for (offset, player) in players.iter_mut().enumerate() {
-            own_side(next.played.map(), first + offset, &mut player.profile);
+        // The side as the lobby gives it; where every player is alone its own is set as it is appended.
+        if !open.wants.has_one_for(bot.profile.team) {
+            return Err(JoinError::Unavailable);
         }
-        next.profiles.extend(players.iter().map(|player| {
-            let mut profile = player.profile.clone();
-            next.equipment.arm(next.played, &mut profile);
-            gift(&mut profile, next.keeper);
-            profile
-        }));
-        next.info = StaticInfo::new(
-            &MatchOptions {
-                players: next.profiles.clone(),
-                map: next.played.match_map(),
-                match_id: static_id(match_id),
-                match_level: next.match_level,
-                score_weights: next.score_weights,
-                privacy: privacy(next.kind),
-                ladder: next.equipment.ladder(),
-                factions: next.equipment.factions(),
-                start: next.start(),
-            },
-            Dictionary::shared(),
-        )
-        .map_err(JoinError::StaticInfo)?;
-        for (offset, player) in players.into_iter().enumerate() {
-            next.places.push(Place {
-                session_id: player.session_id,
-                account_id: player.account_id,
-                name: player.profile.name,
-                team: player.profile.team,
-                bot: player.bot,
-                driven: false,
-                bot_identity: None,
-            });
-            inner.seats.insert(
-                player.session_id,
-                Seat {
-                    match_id,
-                    place: (first + offset) as u8,
-                },
-            );
-        }
-        let count = next.places.len() - first;
-        inner.matches.insert(match_id, std::sync::Arc::new(next));
-        // Closed until the match says otherwise of the grown roster.
-        if let Some(admitting) = inner.admitting.get_mut(&match_id) {
-            admitting.admission = Err(Closed::Joining);
-        }
-        log::info!(
-            "Match {match_id:#x}: reserved {count} new places from {first}; waiting for resource preparation"
-        );
-        Ok(MatchTicket {
+        append(&mut inner, &formed, Appended::Bot(bot), phase)?;
+        Ok(self.ticket(match_id))
+    }
+
+    /// The server's bots the match asks for at `now`, by side, as it last said; `None`: it takes nobody now.
+    pub fn wanted_bots(&self, match_id: u32, now: Instant) -> Option<BotSeats> {
+        open_at(self.inner().admitting.get(&match_id), now).map(|(open, _)| open.wants)
+    }
+
+    fn ticket(&self, match_id: u32) -> MatchTicket {
+        MatchTicket {
             match_id,
             host: self.host.clone(),
             port: self.port,
-        })
+        }
+    }
+
+    /// The pockets the server gives its own bots (`SRP_BOT_POCKETS`), before the match arms them.
+    fn give_pockets(&self, bot: &mut MatchPlayer) {
+        if self.bot_pockets != BotPocketKit::default() {
+            survarium::v026g::loadouts::with_bot_pockets(&mut bot.profile, self.bot_pockets);
+        }
     }
 
     /// Do not let an observation of an older roster reopen admission after
     /// the lobby has concurrently reserved the next place.
-    /// `admission`: until when it takes a joiner, or why it takes none
+    /// `admission`: what it takes and until when, or why it takes nobody
     /// (`Game::admission`); `phase`: how far the match is as it says so
     /// (`Game::live_phase`), which decides a joiner's Keeper gift.
     pub(crate) fn set_admitting(
         &self,
         match_id: u32,
         roster: usize,
-        admission: Result<Instant, Closed>,
+        admission: Result<Open, Closed>,
         phase: LivePhase,
     ) {
         let mut inner = self.inner();
@@ -1172,7 +1168,7 @@ impl MatchRegistry {
     /// Whether new reservations are allowed at `now`. The absolute deadline
     /// also closes admission if the match thread stops publishing updates.
     pub fn admits(&self, match_id: u32, now: Instant) -> bool {
-        open_at(self.inner().admitting.get(&match_id), now)
+        open_at(self.inner().admitting.get(&match_id), now).is_some()
     }
 
     /// Why the match takes no new reservation at `now`, as it last said;
@@ -1180,7 +1176,7 @@ impl MatchRegistry {
     /// it has said nothing (not a growing roster, not polled yet, or over).
     pub fn closed(&self, match_id: u32, now: Instant) -> Option<Closed> {
         match self.inner().admitting.get(&match_id)?.admission {
-            Ok(deadline) if now < deadline => None,
+            Ok(open) if now < open.until => None,
             Ok(_) => Some(Closed::LastSeconds),
             Err(closed) => Some(closed),
         }
@@ -1449,9 +1445,97 @@ impl MatchRegistry {
     }
 }
 
-/// Whether an admission as the match said it takes a joiner at `now`.
-fn open_at(admitting: Option<&Admitting>, now: Instant) -> bool {
-    matches!(admitting, Some(Admitting { admission: Ok(deadline), .. }) if now < *deadline)
+/// The admission as the match said it and the phase it said it in, if it takes someone at `now`.
+fn open_at(admitting: Option<&Admitting>, now: Instant) -> Option<(Open, LivePhase)> {
+    match admitting {
+        Some(&Admitting { admission: Ok(open), phase }) if now < open.until => Some((open, phase)),
+        _ => None,
+    }
+}
+
+/// Who the places added to a match being played are for ([`append`]).
+enum Appended {
+    /// Players: each has a seat.
+    Players(Vec<MatchPlayer>),
+    /// One of the server's bots: no client connects for it, so it has no seat.
+    Bot(MatchPlayer),
+}
+
+/// The one maker of a place in a match being played: `appended`'s places after `formed`'s last, their profiles armed as
+/// the match's, and the admission closed until the match says otherwise of the grown roster.
+fn append(inner: &mut Inner, formed: &Formed, appended: Appended, phase: LivePhase) -> Result<(), JoinError> {
+    let match_id = formed.match_id;
+    let (mut players, seated) = match appended {
+        Appended::Players(players) => (players, true),
+        Appended::Bot(bot) => (vec![bot], false),
+    };
+    // Keeper of the Artifacts (artefact-skills.md): a joiner taken before the match is in
+    // process still chooses its kit, so it gets the gift at the start as everyone; one taken
+    // after it is late (its gift after its first death). The phase is the one the match was
+    // in when it opened this admission, from the same record.
+    let gift: fn(&mut MatchProfile, keeper::Kind) = match phase {
+        LivePhase::Gathering | LivePhase::Countdown => keeper::give,
+        LivePhase::Playing | LivePhase::Over => keeper::give_late,
+    };
+    let mut next = formed.clone();
+    let first = next.places.len();
+    for (offset, player) in players.iter_mut().enumerate() {
+        own_side(next.played.map(), first + offset, &mut player.profile);
+    }
+    // Before the profiles are armed: an armed one no longer says who wears it. `None` for a player.
+    let identities: Vec<Option<BotIdentity>> = players.iter().map(BotIdentity::before_arming).collect();
+    next.profiles.extend(players.iter().map(|player| {
+        let mut profile = player.profile.clone();
+        next.equipment.arm(next.played, &mut profile);
+        gift(&mut profile, next.keeper);
+        profile
+    }));
+    next.info = StaticInfo::new(
+        &MatchOptions {
+            players: next.profiles.clone(),
+            map: next.played.match_map(),
+            match_id: static_id(match_id),
+            match_level: next.match_level,
+            score_weights: next.score_weights,
+            privacy: privacy(next.kind),
+            ladder: next.equipment.ladder(),
+            factions: next.equipment.factions(),
+            start: next.start(),
+        },
+        Dictionary::shared(),
+    )
+    .map_err(JoinError::StaticInfo)?;
+    for (offset, (player, bot_identity)) in players.into_iter().zip(identities).enumerate() {
+        next.places.push(Place {
+            session_id: player.session_id,
+            account_id: player.account_id,
+            name: player.profile.name,
+            team: player.profile.team,
+            bot: player.bot,
+            driven: player.driven,
+            bot_identity,
+        });
+        if seated {
+            inner.seats.insert(
+                player.session_id,
+                Seat {
+                    match_id,
+                    place: (first + offset) as u8,
+                },
+            );
+        }
+    }
+    let count = next.places.len() - first;
+    inner.matches.insert(match_id, std::sync::Arc::new(next));
+    // Closed until the match says otherwise of the grown roster.
+    if let Some(admitting) = inner.admitting.get_mut(&match_id) {
+        admitting.admission = Err(Closed::Joining);
+    }
+    let whose = if seated { "new players" } else { "a bot of the server's" };
+    log::info!(
+        "Match {match_id:#x}: reserved {count} new places from {first} for {whose}; waiting for resource preparation"
+    );
+    Ok(())
 }
 
 /// A number that differs from run to run and call to call, for the first match id and each
@@ -1665,6 +1749,7 @@ impl<F: FnMut(MatchResult) + Send> ResultsSink for F {
 mod tests {
     use super::*;
     use crate::v026g::bots::objective::ModeRules;
+    use session::matchmaking_policy::{BotFill, OwnFill};
     use session::v026g::match_kind::{BotsFrom, Entry};
     use survarium::v026g::loadouts::{
         BotMask, BotTier, KitFrags, KitMedkit, KitSmoke, KitSwitches, PocketStore, RusherKits, bot_profile,
@@ -1684,6 +1769,41 @@ mod tests {
             // The largest standard deviation over 20 000 matches (a 19 % kind) is 0.28 points.
             let near = (percent - f64::from(share)).abs() < 2.0;
             assert!(near, "{name}: {percent} %");
+        }
+    }
+
+    /// A bot added to an Arms Race is armed with the match's ladder. The tests' data has no map of the mode, so a match
+    /// made on another map is given a made-up one and its draw by hand; the bot goes in by [`MatchRegistry::add_bot`] as
+    /// any does.
+    #[test]
+    fn a_bot_added_to_an_arms_race_is_armed_with_the_ladder() {
+        let registry = MatchRegistry::new("127.0.0.1", 1236);
+        let map = maps::playable_in(GameMode::FreeForAll).next().expect("a free-for-all");
+        let fill = BotFill::Own(OwnFill { start_in_all: 2, cap_in_all: MAX_PLAYERS });
+        let mut setup = crate::v026g::tests::setup(2, map.id);
+        setup.kind = MatchKind::WithBots(BotsFrom::Standing);
+        setup.bots = Some(crate::v026g::tests::match_bots(fill));
+        let id = registry.create_growing(setup).expect("a match").match_id;
+        let race = arms_race::Race::draw(arms_race::Tier::Full, &mut |_| 0).expect("a race");
+        {
+            let mut inner = registry.inner();
+            let mut formed = Formed::clone(&inner.matches[&id]);
+            let arms_race_map = maps::MapMode { mode: GameMode::ArmsRace, ..*map };
+            formed.played = Played::plain(maps::fixtures::match_map(arms_race_map));
+            formed.equipment = Equipment::ArmsRace(Box::new(race));
+            inner.matches.insert(id, std::sync::Arc::new(formed));
+        }
+        let wanting = Ok(Open { until: Instant::now() + Duration::from_secs(60), wants: BotSeats::Own(1) });
+        registry.set_admitting(id, 2, wanting, LivePhase::Playing);
+        let equipment = BotEquipment::of(BotTier::Low, RusherKits::default());
+        let profile = bot_profile(2, 0, BotRole::nth(2), equipment);
+        let bot = MatchPlayer { session_id: 0, account_id: 0, profile, bot: false, driven: true };
+        registry.add_bot(id, bot).expect("asked for");
+        let formed = registry.formed(id).expect("the roster");
+        let held = &formed.profiles[2].items;
+        for (_, rung) in race.ladder().guns() {
+            let item = held.get(usize::from(rung.gun_item)).map(|item| item.dict_id);
+            assert_eq!(item, Some(rung.gun), "a gun of the ladder");
         }
     }
 

@@ -1206,7 +1206,7 @@ impl Server {
                 self.pending.insert(addr, transport);
                 return;
             };
-            if formed.places.iter().any(|place| place.driven) {
+            if formed.has_or_may_get_bots(self.settings.timing.bot_refill) {
                 if formed.growing_roster != growing {
                     transport.disconnect(now);
                     self.pending.insert(addr, transport);

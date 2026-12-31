@@ -6,7 +6,7 @@ use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::Tdm;
 use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, TICK_MS};
 
-use super::{Bench, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
+use super::{Bench, MAP_TDM, match_bots, seat_bots, session_of, setup, setup_vs_bots};
 use crate::v026g::drive::key;
 use crate::v026g::{MatchEnd, MatchRegistry, Settings};
 
@@ -670,7 +670,7 @@ fn a_rooms_match(maps: std::sync::Arc<crate::v026g::bots::maps::Maps>) -> Bench 
     setup.kind = session::v026g::match_kind::MatchKind::WithBots(
         session::v026g::match_kind::BotsFrom::Standing,
     );
-    setup.bot_fill = Some(BotFill::Teams(TeamFill { a_side: 5 }));
+    setup.bots = Some(match_bots(BotFill::Teams(TeamFill { a_side: 5 })));
     let settings = Settings {
         maps: Some(maps),
         ..Settings::default()

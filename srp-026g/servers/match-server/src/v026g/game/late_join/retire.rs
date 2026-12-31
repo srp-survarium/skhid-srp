@@ -267,7 +267,9 @@ impl Game {
         match self.place_state(index, clock) {
             PlaceState::Bot(BotPlace::In { .. }) => Some(Playing::Bot),
             PlaceState::Bot(BotPlace::Coming(_)) => to_come_count.then_some(Playing::Bot),
-            PlaceState::Bot(BotPlace::Out { .. } | BotPlace::Returning { .. }) => None,
+            PlaceState::Bot(
+                BotPlace::Out { .. } | BotPlace::Returning { .. } | BotPlace::Installing { .. } | BotPlace::Dropped,
+            ) => None,
             PlaceState::Human(HumanPlace::In) => Some(Playing::Human),
             PlaceState::Human(HumanPlace::Kept) if to_come_count => Some(Playing::Human),
             PlaceState::Human(HumanPlace::Coming | HumanPlace::Kept | HumanPlace::Away | HumanPlace::Open) => {
@@ -365,7 +367,7 @@ impl Game {
     /// Resolve a whole admission against the current roster, including any
     /// partial failure. No bot leaves until all required exits are safe.
     pub(super) fn replacements(&self, entering: &[usize], clock: u32) -> Replacements {
-        let Some(fill) = self.formed.bot_fill.filter(|_| self.replaces_bots()) else {
+        let Some(fill) = self.formed.bots.map(|bots| bots.fill).filter(|_| self.replaces_bots()) else {
             return Replacements::Enter { leaving: Vec::new() };
         };
         let there =
@@ -426,6 +428,8 @@ mod tests {
     use crate::v026g::tests::Bench;
     use session::matchmaking_policy::OwnFill;
     use session::v026g::match_kind::{BotsFrom, MatchKind};
+    use session::v026g::pvb::MatchBots;
+    use survarium::v026g::loadouts::{BotEquipment, BotTier, RusherKits};
     use survarium::v026g::maps::GameMode;
 
     /// A bot that has entered, on the stage 0 script.
@@ -668,14 +672,14 @@ mod tests {
         assert_eq!(has(game, 0, clock), held_out);
 
         // A late joiner, connected: coming until he enters or fails.
-        game.admissions[2] = Some(Admission::new(Instant::now()));
+        game.admissions[2] = Some(LatePlace::Player(Admission::new(Instant::now())));
         assert_eq!(has(game, 2, clock), (Some(HumanPlace::Coming), None, comes));
         game.fail_admission(2);
         assert_eq!(has(game, 2, clock), held_out);
         let mut admission = Admission::new(Instant::now());
         admission.phase = AdmissionPhase::CatchingUp { snapshot_after: 0 };
         admission.enter();
-        game.admissions[2] = Some(admission);
+        game.admissions[2] = Some(LatePlace::Player(admission));
         assert_eq!(has(game, 2, clock), (Some(HumanPlace::In), stays, comes));
 
         // One of the server's: its own state says it, whatever is among the entering.
@@ -737,7 +741,10 @@ mod tests {
         let formed = Arc::make_mut(&mut game.formed);
         formed.kind = MatchKind::WithBots(BotsFrom::Standing);
         // The match was filled to three, so place 3 is the newcomer.
-        formed.bot_fill = Some(BotFill::Own(OwnFill { start_in_all: 3, cap_in_all: 4 }));
+        formed.bots = Some(MatchBots {
+            fill: BotFill::Own(OwnFill { start_in_all: 3, cap_in_all: 4 }),
+            equipment: BotEquipment::of(BotTier::Low, RusherKits::default()),
+        });
         for bot in [1, 2] {
             formed.places[bot].driven = true;
             game.places.set_bot(bot, script_in());

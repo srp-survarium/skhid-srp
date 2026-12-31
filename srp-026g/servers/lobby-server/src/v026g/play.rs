@@ -28,9 +28,10 @@ use std::time::{Duration, Instant};
 
 use udp_transport::relay::Peer;
 
-use session::matchmaking_policy::{self as policy, BotFill, BotSeats, LateRule, Worth};
+use session::matchmaking_policy::{self as policy, BotSeats, LateRule, Worth};
 use session::v026g::level_stats;
 use session::v026g::match_kind::{BotsFrom, MatchKind};
+use session::v026g::pvb::MatchBots;
 use session::v026g::{Account, matchmaking, quests, rules, wire};
 use session::{Level, LockExt, MAX_PLAYERS_PER_MATCH, QueuePool, QueueState, Strength};
 use survarium::v026g::equipment_level::EquipmentLevel;
@@ -74,6 +75,15 @@ pub trait MatchHost: Send + Sync {
     fn create(&self, setup: MatchSetup) -> Result<MatchTicket, String>;
     /// Atomically reserve an entire party; false leaves it in the lobby.
     fn join_running(&self, _match_id: u32, _players: Vec<MatchPlayer>) -> bool {
+        false
+    }
+    /// The server's bots the match asks for now, by side; `None`: it takes nobody now.
+    fn wanted_bots(&self, _match_id: u32, _now: Instant) -> Option<policy::BotSeats> {
+        None
+    }
+    /// Give the match one of the server's bots it asks for ([`Self::wanted_bots`]): `bot`'s place is added after its last.
+    /// False leaves the match as it was.
+    fn add_bot(&self, _match_id: u32, _bot: MatchPlayer) -> bool {
         false
     }
     /// Whether the match takes a late joiner now: in play and to its end,
@@ -214,9 +224,9 @@ pub struct MatchSetup {
     /// a PIN (it pays nothing: the owner's of 2026-10-20), or a normal one:
     /// the match server's `MatchSetup::kind`.
     pub kind: MatchKind,
-    /// How the server's bots make room for who comes while it is played (the
-    /// match server's `MatchSetup::bot_fill`).
-    pub bot_fill: Option<BotFill>,
+    /// The server's bots of a room's match with bots, which make room for who comes while it is played (the match
+    /// server's `MatchSetup::bots`).
+    pub bots: Option<MatchBots>,
     /// A room's match: the room's minimum of players (the match server's
     /// `MatchSetup::room_minimum`).
     pub room_minimum: Option<u8>,
@@ -1261,7 +1271,7 @@ impl Core<'_> {
                     match_level,
                     players,
                     kind,
-                    bot_fill,
+                    bots: bot_fill.map(|fill| MatchBots { fill, equipment: bot_equipment }),
                     room_minimum: room.map(|room| room.minimum),
                 })
                 .map(|ticket| (ticket, played)),

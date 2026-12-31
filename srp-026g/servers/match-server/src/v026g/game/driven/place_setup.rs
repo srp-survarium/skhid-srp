@@ -1,8 +1,12 @@
-//! What the bots are told of one place before the match begins ([`PlaceSetup`]), and how a place's profile is read for it: the
-//! worlds' later word on a place is read by the same ([`Game::observe_stock`]). This is what is kept by place, for a bot or a
-//! human and whether a bot is in it or not; what a bot itself holds of its profile it takes as it is armed (`Bot::arm_issued`).
+//! What the bots are told of one place before the match begins, or as a new bot's place is added to it ([`PlaceSetup`]), and
+//! how a place's profile is read for it: the worlds' later word on a place is read by the same ([`Game::observe_stock`]). This
+//! is what is kept by place, for a bot or a human and whether a bot is in it or not; what a bot itself holds of its profile it
+//! takes as it is armed (`Bot::arm_issued`).
 
+use session::v026g::pvb::MatchBots;
 use survarium::v026g::bot_skills::KitSpeeds;
+use survarium::v026g::loadouts::{BotRole, bot_profile};
+use survarium::v026g::maps::Sides;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use super::*;
@@ -85,6 +89,26 @@ impl Walkers {
             rung: None,
         }
     }
+}
+
+/// [crossing prewarm] The armours of the bots `formed` may get, its server's `bots`: every role's kits as the match arms
+/// them, by side. For a match that starts without one, so that its map's load makes their crossings.
+pub(super) fn coming_armours(formed: &Formed, bots: MatchBots, shape: Sides) -> Vec<(Side, ZoneArmour)> {
+    let teams: &[u8] = match shape {
+        Sides::Teams => &[0, 1],
+        Sides::Own => &[0],
+    };
+    let mut armours = Vec::new();
+    for &team in teams {
+        // A team byte of the two, so a side of the match.
+        let Ok(side) = Side::of(shape, 0, team) else { continue };
+        for role in BotRole::ALL {
+            let mut profile = bot_profile(1, team, role, bots.equipment);
+            formed.equipment.arm(formed.played, &mut profile);
+            armours.extend((0..profile.kits.len()).map(|kit| (side, zone_armour_of(&profile, kit))));
+        }
+    }
+    armours
 }
 
 /// The kit a place starts the match in ([`first_kit`]); its first for a profile with none loaded, whose place has no body.
