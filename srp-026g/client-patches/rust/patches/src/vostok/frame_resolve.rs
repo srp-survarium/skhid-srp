@@ -52,15 +52,16 @@ pub fn is_opaque_lit(ctx: &Context<'_>) -> bool {
 
 /// The program's own constants, registered with the G-buffer stage's.
 #[derive(Clone, Copy)]
-pub struct Hosts([raw::ConstantHost; 7]);
+pub struct Hosts([raw::ConstantHost; 12]);
 
 // SAFETY: a constant host lives as long as the backend that made it; only
 // the render thread reads the handles, inside its frame.
 unsafe impl Send for Hosts {}
 
 /// The float4 of temporal_antialiasing.ps that say what the frame is seen
-/// with, in the order it names them.
-pub type Constants = [[f32; 4]; 6];
+/// with and where its light is read, in the order it names them: the six of
+/// the picture, then the water's box and this view space to the world.
+pub type Constants = [[f32; 4]; 11];
 
 /// srp_resolve_draw's x: what a draw of the program makes.
 #[derive(Clone, Copy)]
@@ -77,11 +78,13 @@ enum Draw {
 
 impl Hosts {
     pub fn register(_: &Context<'_>) -> Option<Hosts> {
-        let [x, y, z, lens, held, frame, draw] = [
+        let [x, y, z, lens, held, frame, low, high, world_x, world_y, world_z, draw] = [
             c"srp_resolve_view_x", c"srp_resolve_view_y", c"srp_resolve_view_z",
-            c"srp_resolve_lens", c"srp_resolve_held", c"srp_resolve_frame", c"srp_resolve_draw",
+            c"srp_resolve_lens", c"srp_resolve_held", c"srp_resolve_frame",
+            c"srp_resolve_water_low", c"srp_resolve_water_high",
+            c"srp_resolve_world_x", c"srp_resolve_world_y", c"srp_resolve_world_z", c"srp_resolve_draw",
         ].map(render_stage::register_host);
-        Some(Hosts([x?, y?, z?, lens?, held?, frame?, draw?]))
+        Some(Hosts([x?, y?, z?, lens?, held?, frame?, low?, high?, world_x?, world_y?, world_z?, draw?]))
     }
 }
 
@@ -172,6 +175,42 @@ impl DepthSurface {
         // SAFETY: render_models' third argument, a byte of its own frame
         // that it reads for each surface and nowhere after its loop.
         unsafe { write(self.args.pre_pass(), u8::from(technique == DepthTechnique::DepthOnly)) }
+    }
+}
+
+/// A box of the world: its low and its high corner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WorldBox {
+    pub low: [f32; 3],
+    pub high: [f32; 3],
+}
+
+impl WorldBox {
+    fn with(self, other: WorldBox) -> WorldBox {
+        WorldBox {
+            low: core::array::from_fn(|i| self.low[i].min(other.low[i])),
+            high: core::array::from_fn(|i| self.high[i].max(other.high[i])),
+        }
+    }
+}
+
+/// At `water.draws`: the box around the water surfaces the stage is about to
+/// draw.
+pub fn water(ctx: &Context<'_>) -> Option<WorldBox> {
+    // SAFETY: EBP is stage_screen_space_reflections::execute's frame: its
+    // own vector of the camera's water surfaces, which it walks right after
+    // the site; each a live surface of the frame, its world box six f32.
+    unsafe {
+        let frame = raw::site::water_draws::frame(ctx)?;
+        let first = frame.water()?;
+        let count = frame.water_end()?.index_from(first)?;
+        let mut all: Option<WorldBox> = None;
+        for place in 0..count {
+            let [lx, ly, lz, hx, hy, hz]: [f32; 6] = floats(first.at(place).surface()?.bounds());
+            let one = WorldBox { low: [lx, ly, lz], high: [hx, hy, hz] };
+            all = Some(all.map_or(one, |all| all.with(one)));
+        }
+        all
     }
 }
 

@@ -32,7 +32,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::frame_resolve::{self, Constants, DepthSurface, DepthTechnique, Drawn, Frame, Hosts, LightHistory, Seen, Solid, Targets};
+use crate::vostok::frame_resolve::{self, Constants, DepthSurface, DepthTechnique, Drawn, Frame, Hosts, LightHistory, Seen, Solid, Targets, WorldBox};
 use crate::vostok::frame_resolve_gate_Surfaces as SURFACES;
 use crate::hud_options;
 use crate::vostok::motion_vectors::Matrix;
@@ -123,21 +123,37 @@ struct Resolver {
 static RESOLVER: Lock<Option<Resolver>> = Lock::new(None);
 /// What the last frame drew that reads the light on the opaque frame. A
 /// frame is resolved before it is known to draw any: the first one that does
-/// has no history of the light to go on from in any case, and reads its own.
+/// has no history of the light to go on from in any case, and reads its own,
+/// as a water surface does in the first frame the camera has it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Readers {
-    water: bool,
+    /// The box around the water surfaces it drew.
+    water: Option<WorldBox>,
     rain: bool,
 }
 
+/// Where a frame's light and gloss are read after its resolve.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum LightRead {
+    Nowhere,
+    /// Where water can be drawn: in this box of the world.
+    Water(WorldBox),
+    Everywhere,
+}
+
 impl Readers {
-    /// Only the rain of the 0.11 weathers reads it (rain_v011w.ps).
-    fn read_light(self, v011w: bool) -> bool {
-        self.water || (self.rain && v011w)
+    /// Only the rain of the 0.11 weathers reads it (rain_v011w.ps), at every
+    /// pixel a drop is drawn over.
+    fn read_light(self, v011w: bool) -> LightRead {
+        match self.water {
+            _ if self.rain && v011w => LightRead::Everywhere,
+            Some(water) => LightRead::Water(water),
+            None => LightRead::Nowhere,
+        }
     }
 }
 
-static READERS: Lock<Readers> = Lock::new(Readers { water: false, rain: false });
+static READERS: Lock<Readers> = Lock::new(Readers { water: None, rain: false });
 
 static HOSTS: Lock<Option<Hosts>> = Lock::new(None);
 
@@ -150,7 +166,8 @@ pub(crate) fn targets_replaced(thread: &Thread) {
 
 /// `water.draws`: the frame has water surfaces to draw.
 pub fn on_water(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    READERS.with(ctx.thread(), |readers| readers.water = true);
+    let water = frame_resolve::water(ctx);
+    READERS.with(ctx.thread(), |readers| readers.water = water);
     Flow::Continue
 }
 
@@ -223,10 +240,14 @@ pub fn on_opaque_lit(ctx: &mut Context<'_>) -> Flow<NoExit> {
         frame.draw_offsets();
     }
     let seen = frame.seen();
-    let constants = constants(&seen, last.as_ref(), jitter);
-    let hosts = HOSTS.with(thread, |hosts| *hosts).expect("the resolve's constants");
     // The window's targets hold no light of their own to read meanwhile.
-    let lit = sampled || readers.read_light(crate::v011w_render::uses_alpha_lighting(ctx, Some(seen.scene)));
+    let read = match sampled {
+        true => LightRead::Everywhere,
+        false => readers.read_light(crate::v011w_render::uses_alpha_lighting(ctx, Some(seen.scene))),
+    };
+    let lit = read != LightRead::Nowhere;
+    let constants = constants(&seen, last.as_ref(), jitter, read);
+    let hosts = HOSTS.with(thread, |hosts| *hosts).expect("the resolve's constants");
     let light = lit.then(|| light_history(&seen, last.as_ref()));
     frame.resolve(thread, &mut targets, &hosts, &constants, light);
     let last = Some(Resolved { seen, accumulates: jitter.accumulates(), lit });
@@ -282,6 +303,31 @@ fn to_previous(now: &Matrix, before: &Matrix) -> [[f32; 4]; 3] {
     })
 }
 
+/// This view space to the world, as three rows that a position (x, y, z, 1)
+/// is multiplied with: the view's rotation transposed and the eye.
+fn to_world(view: &Matrix) -> [[f32; 4]; 3] {
+    let n = view.map(f64::from);
+    core::array::from_fn(|r| {
+        let eye = -(0..3).map(|k| n[12 + k] * n[r * 4 + k]).sum::<f64>();
+        [n[r * 4] as f32, n[r * 4 + 1] as f32, n[r * 4 + 2] as f32, eye as f32]
+    })
+}
+
+/// How far past a water surface's box its pixels are looked for: a wave's
+/// height and the rounding of a pixel's place in the world.
+const WATER_MARGIN: f32 = 0.5;
+
+/// The water's box as the program takes it: low.w below 0 says every pixel.
+fn water_corners(read: LightRead) -> [[f32; 4]; 2] {
+    match read {
+        LightRead::Water(WorldBox { low: [lx, ly, lz], high: [hx, hy, hz] }) => [
+            [lx - WATER_MARGIN, ly - WATER_MARGIN, lz - WATER_MARGIN, 1.0],
+            [hx + WATER_MARGIN, hy + WATER_MARGIN, hz + WATER_MARGIN, 1.0],
+        ],
+        LightRead::Everywhere | LightRead::Nowhere => [[0.0, 0.0, 0.0, -1.0], [0.0; 4]],
+    }
+}
+
 /// Whether `last` is the frame right before `now`, of one view of one scene.
 fn follows(last: &Seen, now: &Seen) -> bool {
     last.scene == now.scene && last.frame.followed_by(now.frame)
@@ -295,7 +341,7 @@ fn light_history(now: &Seen, last: Option<&Resolved>) -> LightHistory {
 }
 
 /// temporal_antialiasing.ps's constants.
-fn constants(now: &Seen, last: Option<&Resolved>, jitter: Jitter) -> Constants {
+fn constants(now: &Seen, last: Option<&Resolved>, jitter: Jitter, read: LightRead) -> Constants {
     let history = last.filter(|last| follows(&last.seen, now) && last.accumulates == jitter.accumulates());
     let before = history.map_or(now, |last| &last.seen);
     let focal = |seen: &Seen| [seen.projection[0], seen.projection[5]];
@@ -308,7 +354,9 @@ fn constants(now: &Seen, last: Option<&Resolved>, jitter: Jitter) -> Constants {
     // Depth 1 as the depth copy turns it into a view depth.
     let sky = -now.projection[14] / (now.projection[10] - 1.0);
     let known = if history.is_some() { samples } else { -samples };
-    [x, y, z, [fx, fy, bx, by], held(before), [jx, jy, known, 0.98 * sky]]
+    let [low, high] = water_corners(read);
+    let [world_x, world_y, world_z] = to_world(&now.view);
+    [x, y, z, [fx, fy, bx, by], held(before), [jx, jy, known, 0.98 * sky], low, high, world_x, world_y, world_z]
 }
 
 /// What takes a first-person surface's view depth to what the frame's depth
@@ -342,6 +390,20 @@ mod tests {
             let got = row[0] * seen[0] + row[1] * seen[1] + row[2] * seen[2] + row[3];
             assert!((got - was).abs() < 1e-5);
         }
+    }
+
+    #[test]
+    fn a_point_of_the_view_goes_back_to_the_world() {
+        // turned a quarter about y, and moved
+        let view: Matrix = [0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 2.0, -1.0, 3.0, 1.0];
+        let world = [1.0, 2.0, 7.0];
+        let seen = apply(&view, world);
+        for (row, was) in to_world(&view).iter().zip(world) {
+            assert!((row[0] * seen[0] + row[1] * seen[1] + row[2] * seen[2] + row[3] - was).abs() < 1e-5);
+        }
+        // the rows' fourth numbers are the eye
+        let eye = to_world(&view).map(|row| row[3]);
+        assert!(apply(&view, eye).iter().all(|v| v.abs() < 1e-5));
     }
 
     #[test]
@@ -383,7 +445,7 @@ mod tests {
     #[test]
     fn only_the_frame_right_before_is_history() {
         let last = |number, accumulates| Resolved { seen: Seen::for_test(number), accumulates, lit: false };
-        let known = |last: Option<Resolved>, jitter| constants(&Seen::for_test(8), last.as_ref(), jitter)[5][2];
+        let known = |last: Option<Resolved>, jitter| constants(&Seen::for_test(8), last.as_ref(), jitter, LightRead::Nowhere)[5][2];
         let place = Jitter::Place([0.25, 0.0]);
         assert_eq!(known(Some(last(7, true)), place), 1.0);
         assert_eq!(known(Some(last(7, false)), Jitter::Pair), 2.0);
@@ -395,9 +457,16 @@ mod tests {
 
     #[test]
     fn the_light_is_resolved_for_what_reads_it() {
+        let pond = WorldBox { low: [-4.0, 1.0, 2.0], high: [6.0, 1.5, 9.0] };
         let readers = |water, rain| Readers { water, rain };
-        assert!(readers(true, false).read_light(false) && readers(false, true).read_light(true));
-        assert!(!readers(false, true).read_light(false) && !readers(false, false).read_light(true));
+        assert_eq!(readers(Some(pond), false).read_light(false), LightRead::Water(pond));
+        assert_eq!(readers(None, true).read_light(true), LightRead::Everywhere);
+        assert_eq!(readers(Some(pond), true).read_light(true), LightRead::Everywhere);
+        assert_eq!([readers(None, true).read_light(false), readers(None, false).read_light(true)], [LightRead::Nowhere; 2]);
+        // the box with its margin, and every pixel said by the low corner's w
+        let [low, high] = water_corners(LightRead::Water(pond));
+        assert_eq!((low, high), ([-4.5, 0.5, 1.5, 1.0], [6.5, 2.0, 9.5, 1.0]));
+        assert!(water_corners(LightRead::Everywhere)[0][3] < 0.0);
         let last = |number, lit| Resolved { seen: Seen::for_test(number), accumulates: true, lit };
         let history = |last: Resolved| light_history(&Seen::for_test(8), Some(&last));
         assert_eq!(history(last(7, true)), LightHistory::Last);
