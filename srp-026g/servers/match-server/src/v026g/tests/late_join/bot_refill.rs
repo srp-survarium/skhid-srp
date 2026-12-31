@@ -694,7 +694,7 @@ fn a_bot_comes_back_to_a_match_all_of_whose_bots_are_out() {
 }
 
 #[test]
-fn a_player_who_leaves_a_side_no_bot_left_gets_no_bot() {
+fn a_player_who_leaves_a_side_no_bot_left_brings_back_no_bot_of_the_other() {
     let mut filled = Filled::teams(2, 2, on());
     filled.play(&[0, 1]);
     let (_, bot) = filled.newcomer_for_a_bot(0);

@@ -289,11 +289,12 @@ impl BotRefill {
     }
 
     /// Whether a match that has given `taken` places of its roster may give one more to a new bot: those left after it
-    /// are the ones kept for players at least. Off: never.
-    pub fn may_add_bot(self, taken: usize) -> bool {
+    /// are the ones kept for players at least, and one for each of the `held` players let in on a place they have not
+    /// taken yet (who are among those it is kept for). Off: never.
+    pub fn may_add_bot(self, taken: usize, held: usize) -> bool {
         match self {
             Self::Off => false,
-            Self::On { keep, .. } => taken + 1 + keep <= crate::MAX_PLAYERS_PER_MATCH,
+            Self::On { keep, .. } => taken + 1 + keep.max(held) <= crate::MAX_PLAYERS_PER_MATCH,
         }
     }
 }
@@ -658,12 +659,17 @@ mod tests {
     #[test]
     fn a_new_bot_leaves_the_places_kept_for_players() {
         let keeps = |keep: &str| BotRefill::default().keeping(Some(keep)).unwrap();
-        assert!(keeps("2").may_add_bot(17));
-        assert!(!keeps("2").may_add_bot(18));
-        assert!(keeps("0").may_add_bot(19));
-        assert!(!keeps("0").may_add_bot(20));
-        assert!(!keeps("20").may_add_bot(0));
-        assert!(!BotRefill::Off.may_add_bot(0));
+        assert!(keeps("2").may_add_bot(17, 0));
+        assert!(!keeps("2").may_add_bot(18, 0));
+        assert!(keeps("0").may_add_bot(19, 0));
+        assert!(!keeps("0").may_add_bot(20, 0));
+        assert!(!keeps("20").may_add_bot(0, 0));
+        assert!(!BotRefill::Off.may_add_bot(0, 0));
+        // Players who hold a place are among those the places are kept for.
+        assert!(keeps("2").may_add_bot(17, 2));
+        assert!(!keeps("2").may_add_bot(17, 3));
+        assert!(keeps("0").may_add_bot(18, 1));
+        assert!(!keeps("0").may_add_bot(19, 1));
     }
 
     /// What a fill of bots lacks and what it has past its size.

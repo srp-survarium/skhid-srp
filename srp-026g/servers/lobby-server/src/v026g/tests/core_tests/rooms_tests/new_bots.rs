@@ -181,6 +181,30 @@ fn a_member_who_cannot_go_in_holds_no_bot_back() {
     assert_eq!(sent_to_match(&room.world.take(bob)), None);
 }
 
+/// Members let in who cannot go in yet hold a place each: no bot takes it, and each goes in once it can.
+#[test]
+fn bots_leave_a_place_to_each_member_let_in() {
+    let mut room = Made::new(6);
+    room.starts();
+    let waiting = ["Bob", "Carol", "Dave"].map(|name| {
+        let member = room.comes(name);
+        let kits = room.world.account(member).kits.clone();
+        without_ammo(&mut room.world, member);
+        room.world.take(member);
+        (member, kits)
+    });
+    for _ in 0..8 {
+        asked(&mut room);
+    }
+    assert_eq!(places(&room), MAX_PLAYERS_PER_MATCH - waiting.len());
+    for (n, (member, kits)) in waiting.into_iter().enumerate() {
+        room.world.change(member, |account| account.kits = kits);
+        room.tells();
+        room.world.advance(Duration::from_secs(17));
+        assert_eq!(seat(&room, member), Some(17 + n));
+    }
+}
+
 /// A bot the match does not take leaves no place in the store, the lobby's lists, the room's count or the match.
 #[test]
 fn a_bot_the_match_refuses_leaves_no_place_anywhere() {

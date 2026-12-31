@@ -568,8 +568,12 @@ impl Room {
         let Stage::InMatch { roster, .. } = self.stage else {
             return None;
         };
-        let held = self.members.iter().filter(|member| !self.in_match.contains(member)).count();
-        Some(crate::MAX_PLAYERS_PER_MATCH.saturating_sub(roster + held))
+        Some(crate::MAX_PLAYERS_PER_MATCH.saturating_sub(roster + self.held_places()))
+    }
+
+    /// The places of its match being played that its members not in it hold, one each.
+    pub fn held_places(&self) -> usize {
+        self.members.iter().filter(|member| !self.in_match.contains(member)).count()
     }
 
     /// The server's bots its match would start with now: in a mixed room

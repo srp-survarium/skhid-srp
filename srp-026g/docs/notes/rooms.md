@@ -527,7 +527,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       - Which bot: one that left for a human comes back to its own place, the longest out first,
         in the kit it left in and with its Arms Race gun, and takes no new place. With none of
         the side's out, the match asks for a new bot and the lobby gives it a new place of the
-        20, leaving `SRP_BOT_REFILL_KEEP` places (2) for newcomers.
+        20, leaving `SRP_BOT_REFILL_KEEP` places (2) for newcomers, or one for each member who
+        waits outside the match, if they are more.
       - No bot comes with 30 s or less left, in Free for All once the leader has two thirds of
         the goal, or into a team that respawns no more. A new bot is asked for only while the
         match would take a newcomer ("Why it cannot go in now", below), and added only while no

@@ -891,27 +891,35 @@ impl Gather {
     }
 
     /// The options with the places prepared after them ([`with_prepared`]),
-    /// made as the server makes the 0xE4 of the next game to come.
-    fn add_prepared_places(&mut self) -> Result<(), ConvertError> {
-        let Some((_, (_, last))) = self.rosters.last_key_value() else {
-            return Ok(());
+    /// made as the server makes the 0xE4 of the next game to come. Options it cannot make (a recording older than the
+    /// kits sent packed may hold a player whose kit has a gap) stay as the last 0xE4 had them, and the report says so.
+    fn add_prepared_places(&mut self) {
+        let Some((&stored, (_, last))) = self.rosters.last_key_value() else {
+            return;
         };
         let Some(options) = with_prepared(last, |place| Some(&self.prepared.get(&place)?.1)) else {
-            return Ok(());
+            return;
         };
         let newest = options.players.len() as u8 - 1;
         let at = self.prepared[&newest].0;
-        let info = static_info::StaticInfo::new(&options, Dictionary::shared())
-            .map_err(|error| ConvertError::Verify(format!("the options with the prepared places: {error}")))?;
+        let info = match static_info::StaticInfo::new(&options, Dictionary::shared()) {
+            Ok(info) => info,
+            Err(error) => {
+                self.report.notes.push(format!(
+                    "places {stored} to {newest} were prepared after the last 0xE4 and are left out: the options cannot be \
+                     written with them ({error})"
+                ));
+                return;
+            }
+        };
         let payload = info.payload(0).expect("a roster has its first place");
         self.options.insert(info.roster(), payload[1..].to_vec());
         self.rosters.insert(info.roster(), (at, options));
-        Ok(())
     }
 
     /// The file, from what was gathered.
     fn finish(mut self, config: &[u8], settings: Settings) -> Result<(Vec<u8>, Report), ConvertError> {
-        self.add_prepared_places()?;
+        self.add_prepared_places();
         finish(self, config, settings)
     }
 }
@@ -1597,7 +1605,7 @@ pub struct Tables {
 /// [`Tables`] of a recording, by the converter's own reading (the relays' copies resolved as [`finish`] does).
 pub fn tables_of_file(path: &Path, notes: &[Record]) -> Result<Tables, ConvertError> {
     let mut gather = gather_file(path, notes, |_| {})?;
-    gather.add_prepared_places()?;
+    gather.add_prepared_places();
     let Gather { mut report, offset, counts, copies, messages, worlds, accepted_inputs, rosters, .. } = gather;
     let mut starts = Vec::with_capacity(counts.len() + 1);
     let mut total = 0usize;
@@ -2590,6 +2598,26 @@ mod tests {
         let own_game = [records, vec![own]].concat();
         let (with_its_game, _) = convert(&own_game, b"config", Settings::default()).unwrap();
         assert_eq!(file, with_its_game);
+    }
+
+    /// Options no match could be sent now, a kit with a gap as recordings from before 2026-11-07 may hold: the recording
+    /// is read as its games' 0xE4s had it.
+    #[test]
+    fn a_recording_whose_options_cannot_be_written_anew_converts_without_the_place() {
+        let (records, _) = prepared_recording();
+        let mut gather = Gather::new(&records).unwrap();
+        for record in &records {
+            gather.push(record.borrowed());
+        }
+        let mut gapped = armed("a", 0);
+        gapped.kits[0].slots = [None; PROFILE_SLOTS];
+        gapped.kits[0].slots[14] = Some((0, 2));
+        gather.rosters.get_mut(&2).unwrap().1.players[0] = gapped;
+        let (_, report) = gather.finish(b"config", Settings::default()).unwrap();
+        assert_eq!(report.roster, 2);
+        let gap = static_info::StaticInfoError::PocketGap { player: 0, kit: 0, slot: 13 }.to_string();
+        let told = |note: &String| note.starts_with("places 2 to 2 were prepared") && note.contains(&gap);
+        assert!(report.notes.iter().any(told), "{:?}", report.notes);
     }
 
     /// The check of recorded worlds has the place too: a world can name it.

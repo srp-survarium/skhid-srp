@@ -2677,13 +2677,13 @@ impl Core<'_> {
     }
 
     /// The bots room `key`'s match (`match_id`) asks for, while one of them may come now: it takes someone, no
-    /// maintenance is near, the places kept for players stay (`BotRefill::may_add_bot`; with the rule off no bot
-    /// comes), and no member can go in now, for a player comes first. A member whose `late_join_wait` still runs is one
+    /// maintenance is near, the places kept for players and those its members hold stay (`BotRefill::may_add_bot`; with
+    /// the rule off no bot comes), and no member can go in now, for a player comes first. A member whose `late_join_wait` still runs is one
     /// who can.
     fn new_bot_due(&self, key: u32, match_id: u32, now: Instant) -> Option<BotSeats> {
         let room = self.rooms.get(key)?;
         let running = self.matches.get(&match_id)?;
-        if !self.settings.bot_refill.may_add_bot(running.seats.len())
+        if !self.settings.bot_refill.may_add_bot(running.seats.len(), room.held_places())
             || !self.late_admission(running, now)
             || self.maintenance_is_near()
         {
