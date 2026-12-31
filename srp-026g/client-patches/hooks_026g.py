@@ -264,6 +264,17 @@ for _view, _kind, _how in (("Turbulence", "ParticleActionTurbulence", "&"),
         "orig_type": f"{_how}{' ' if _how == '&mut' else ''}{_view}", "orig_raw": "Some({n}.raw())",
         "pass": "&mut {n}" if _how == "&mut" else "&{n}", "null": "{a}",
     }
+# Patch 632's cards (vostok::particle_cards): the emitter that is drawn, and where the camera is.
+TYPES["CardEmitter"] = {
+    "raw": "Option<RenderParticleEmitterInstance>", "fallible": True,
+    "build": "CardEmitter::from_raw(&thread, {a})",
+    "orig_type": "&mut CardEmitter", "orig_raw": "Some({n}.raw())",
+    "pass": "&mut {n}", "null": "{a}",
+}
+TYPES["CardEye"] = {
+    "raw": "*const f32", "binding": "let {n} = unsafe {{ CardEye::from_raw(&thread, {a}) }};",
+    "orig_type": "&CardEye", "orig_raw": "{n}.raw()", "pass": "&{n}", "null": "{a}",
+}
 # Patch 360's model sort (vostok::model_sort): the surfaces' list renderer::sort_models is given.
 TYPES["ModelList"] = {
     "raw": "Option<SurfaceList>", "fallible": True,

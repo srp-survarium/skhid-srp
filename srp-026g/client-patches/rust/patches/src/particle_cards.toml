@@ -1,0 +1,25 @@
+# Patch 632: a particle emitter's cards counted, put in order and built four at a time (particle_cards.rs).
+name = "particle_cards"
+patch = 632
+
+# before every draw of an emitter: is there anything of it to be seen
+[[hook]]
+site = "particles.count_cards"
+handler = "on_count"
+replaces = true
+
+# lit cards, the farthest first (every frame); solid ones, the nearest first
+[[hook]]
+site = "particles.sort_cards"
+handler = "on_sort"
+
+# the vertices and indices, between the locks and the draw
+[[hook]]
+site = "particles.build_sprites"
+handler = "on_sprites"
+replaces = true
+
+[[hook]]
+site = "particles.build_sub_images"
+handler = "on_sub_images"
+replaces = true
