@@ -13,6 +13,9 @@
 //! the boundary: a world's pitch, an input's pitch turn, the kick. [`Pitch`] is that unit as a type, using the client's
 //! scale (60.0 degrees up, 67.48 degrees down).
 
+/// How far above a point that a bot is told to look at its view goes, metres.
+pub(super) const LOOK_OVER_M: f32 = 1.0;
+
 /// Degrees of elevation per unit of pitch above the horizon and below it.
 const UP_DEG_PER_UNIT: f32 = mapdata::stands::VIEW_UP_DEG;
 const DOWN_DEG_PER_UNIT: f32 = mapdata::stands::VIEW_DOWN_DEG;

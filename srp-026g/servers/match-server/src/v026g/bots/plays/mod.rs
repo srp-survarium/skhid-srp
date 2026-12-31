@@ -438,16 +438,13 @@ pub(super) enum EscapeWhy {
     Zone,
 }
 
-/// How far above the point of a [`Look::At`] or a [`Look::Watch`] the view goes, metres.
-pub(super) const LOOK_OVER_M: f32 = 1.0;
-
 /// Where a body looks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Look {
     /// The way it goes.
     Path,
     /// At a point (a pickup point held, a door watched), moving or not:
-    /// the view goes [`LOOK_OVER_M`] above it, at a body's height. On a walk it is a glance off the course ([`super::view_schedule`]).
+    /// the view goes [`LOOK_OVER_M`](super::pitch::LOOK_OVER_M) above it, at a body's height. On a walk it is a glance off the course ([`super::view_schedule`]).
     At(Vec3),
     /// The same at a place where it expects a man: the view stays on it on a walk too, as a person comes at a corner where he knows
     /// somebody sits.
@@ -743,7 +740,7 @@ pub(super) struct BotFacts<'a> {
     pub(super) resumes: Option<&'a round::Resume>,
     /// When it was last hit, by the worlds.
     /// His group gives ground and he is to get to safety.
-    pub(super) withdrawal: Option<&'a super::think::alert::Withdrawal>,
+    pub(super) withdrawal: Option<&'a super::alert::Withdrawal>,
     pub(super) hit_ms: Option<u32>,
     /// What it has stopped its duty for, if anything.
     pub(super) errand: Option<super::alert::Errand>,

@@ -31,7 +31,7 @@ use std::time::Duration;
 use mapdata::Vec3;
 
 use super::super::leaves::Leaves;
-use super::super::view::{Place, still_eye};
+use super::super::view::{Place, SHOT_MS, still_eye};
 use super::memory::SIGHT_UNTESTED_MS;
 
 /// Up to this share of him hidden a man is seen as in the open.
@@ -43,8 +43,6 @@ const BREAK_MS: u32 = 1_000;
 /// A man as near as this is noticed as in the open, metres: chosen, not measured (people at under 20 m see through leaves hardly
 /// better).
 pub(in super::super) const NEAR_M: f32 = 5.0;
-/// How long a shot of his counts, ms.
-pub(in super::super) const SHOT_MS: u32 = 1_000;
 /// What is left of the leaves' part of the delay while a shot of his counts.
 const SHOT_LEAVES: f32 = 0.5;
 /// He fires at the bot when his view is this near the line to its chest, degrees.

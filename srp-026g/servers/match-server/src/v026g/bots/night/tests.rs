@@ -3,6 +3,7 @@ use std::time::Instant;
 use mapdata::project::glows;
 use mapdata::{MapData, Vec3};
 use mission::words::Alert;
+use mission_rule::LightSource;
 
 use super::super::aimpoint;
 use super::super::alert::{Eyes as CalmEyes, Kind};

@@ -12,6 +12,9 @@ use mapdata::Vec3;
 use super::super::geom::view_dir;
 use super::{Blast, Place, Sound};
 
+/// How long a man's shot counts as one of a moment ago, ms: its flash, and what it does to the leaves that hide him.
+pub(crate) const SHOT_MS: u32 = 1_000;
+
 /// What happened in the last few seconds, in the order it came to the server.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Recent<T> {
