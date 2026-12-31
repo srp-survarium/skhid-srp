@@ -5,7 +5,9 @@
 //!
 //! What goes where:
 //! - the options (chunk 1): the stream of a 0xE4 the server sent, without
-//!   its first byte, from the place that got the largest roster;
+//!   its first byte, from the place that got the largest roster; and the
+//!   places added after it, for which no game came to get one (a new bot's),
+//!   by the message that prepared them in the match's games;
 //! - the events (chunk 2): what the server relayed to the players (0xEB,
 //!   0xEC, 0xED, 0xEE, 0xF3, 0xE9, 0xEA), every message of every place put
 //!   together, a copy of an event dropped. Its tick byte is read against the
@@ -573,6 +575,23 @@ pub(crate) fn mask_len(growing_roster: bool, roster: u8) -> usize {
     }
 }
 
+/// `options`, the largest roster a recording's 0xE4s had, with the places
+/// `prepared` after it; `None`: there are none. The match's games installed
+/// them by their [`late_join::Prepare`], but no game came for a 0xE4 with
+/// them: a server's bot has no game of its own, and a player's may never have
+/// come.
+pub(crate) fn with_prepared<'a>(
+    options: &static_info::MatchOptions,
+    prepared: impl Fn(u8) -> Option<&'a static_info::MatchProfile>,
+) -> Option<static_info::MatchOptions> {
+    let first = options.players.len();
+    let mut options = options.clone();
+    while let Some(profile) = prepared(options.players.len() as u8) {
+        options.players.push(profile.clone());
+    }
+    (options.players.len() > first).then_some(options)
+}
+
 /// Makes the `.sur` of a recording. `config` is the mode's `.options` file.
 pub fn convert(
     records: &[Record],
@@ -703,10 +722,10 @@ struct Gather {
     options: BTreeMap<u8, Vec<u8>>,
     /// The options of each roster, and when a 0xE4 of it first went out.
     rosters: BTreeMap<u8, (u32, static_info::MatchOptions)>,
-    /// When each late place's profile first went to the games of the match
-    /// (the 0xE4 that prepares it, [`late_join::Prepare`]): they install it
-    /// then, however long its own game takes to come for its 0xE4.
-    prepared: BTreeMap<u8, u32>,
+    /// Each late place's profile, and when it first went to the games of the
+    /// match (the 0xE4 that prepares it, [`late_join::Prepare`]): they install
+    /// it then, however long its own game takes to come for its 0xE4.
+    prepared: BTreeMap<u8, (u32, static_info::MatchProfile)>,
     /// Which uploads a key frame may be made of; the worlds the server
     /// took, as they come.
     worlds_from: WorldsFrom,
@@ -830,8 +849,11 @@ impl Gather {
                     if whole.starts_with(&srp_validate::executable::REPLY_MAGIC) { continue; }
                     let clock = (i64::from(record.at_ms) - self.offset).max(0) as u32;
                     if let Ok(prepare) = late_join::Prepare::decode(&whole, dictionary) {
-                        let first = self.prepared.entry(prepare.proposal.place).or_insert(clock);
-                        *first = (*first).min(clock);
+                        let first = self
+                            .prepared
+                            .entry(prepare.proposal.place)
+                            .or_insert((clock, prepare.profile));
+                        first.0 = first.0.min(clock);
                     } else if let Ok((_, parsed)) = static_info::parse_payload(&whole, dictionary) {
                         let roster = parsed.players.len() as u8;
                         place.roster = roster;
@@ -868,8 +890,28 @@ impl Gather {
         }
     }
 
+    /// The options with the places prepared after them ([`with_prepared`]),
+    /// made as the server makes the 0xE4 of the next game to come.
+    fn add_prepared_places(&mut self) -> Result<(), ConvertError> {
+        let Some((_, (_, last))) = self.rosters.last_key_value() else {
+            return Ok(());
+        };
+        let Some(options) = with_prepared(last, |place| Some(&self.prepared.get(&place)?.1)) else {
+            return Ok(());
+        };
+        let newest = options.players.len() as u8 - 1;
+        let at = self.prepared[&newest].0;
+        let info = static_info::StaticInfo::new(&options, Dictionary::shared())
+            .map_err(|error| ConvertError::Verify(format!("the options with the prepared places: {error}")))?;
+        let payload = info.payload(0).expect("a roster has its first place");
+        self.options.insert(info.roster(), payload[1..].to_vec());
+        self.rosters.insert(info.roster(), (at, options));
+        Ok(())
+    }
+
     /// The file, from what was gathered.
-    fn finish(self, config: &[u8], settings: Settings) -> Result<(Vec<u8>, Report), ConvertError> {
+    fn finish(mut self, config: &[u8], settings: Settings) -> Result<(Vec<u8>, Report), ConvertError> {
+        self.add_prepared_places()?;
         finish(self, config, settings)
     }
 }
@@ -1065,7 +1107,7 @@ fn finish(
         .unwrap_or(0);
     if options.len() > 1 {
         report.notes.push(format!(
-            "the roster was {:?} in the 0xE4s the places got; used {roster}",
+            "the roster was {:?} in the 0xE4s the places got and with those prepared after; used {roster}",
             options.keys().collect::<Vec<_>>()
         ));
     }
@@ -1267,7 +1309,7 @@ struct LatePlace {
 /// so the largest roster's is the one the recorded games installed.
 fn late_places(
     rosters: &BTreeMap<u8, (u32, static_info::MatchOptions)>,
-    prepared: &BTreeMap<u8, u32>,
+    prepared: &BTreeMap<u8, (u32, static_info::MatchProfile)>,
     entered: &BTreeMap<(u32, u8), ()>,
     initial: u8,
     report: &mut Report,
@@ -1303,7 +1345,7 @@ fn late_places(
             .iter()
             .filter(|&(&roster, _)| roster > place)
             .map(|(_, (time, _))| *time)
-            .chain(prepared.get(&place).copied())
+            .chain(prepared.get(&place).map(|(time, _)| *time))
             .min()
             .map(|time| time.saturating_sub(OFFER_SLACK_MS));
         let from = match (offered, entry) {
@@ -1547,13 +1589,15 @@ pub struct Tables {
     pub inputs: BTreeMap<(u32, u8), InputValue>,
     pub worlds: BTreeMap<u32, Vec<Vec<u8>>>,
     pub report: Report,
-    /// The 0xE4 options of each roster size, and when one first went out (fx-review's A314/A332 reading): the players' profiles.
+    /// The 0xE4 options of each roster size, and when one first went out (fx-review's A314/A332 reading): the players'
+    /// profiles; the largest with the places prepared after it.
     pub rosters: BTreeMap<u8, (u32, static_info::MatchOptions)>,
 }
 
 /// [`Tables`] of a recording, by the converter's own reading (the relays' copies resolved as [`finish`] does).
 pub fn tables_of_file(path: &Path, notes: &[Record]) -> Result<Tables, ConvertError> {
-    let gather = gather_file(path, notes, |_| {})?;
+    let mut gather = gather_file(path, notes, |_| {})?;
+    gather.add_prepared_places()?;
     let Gather { mut report, offset, counts, copies, messages, worlds, accepted_inputs, rosters, .. } = gather;
     let mut starts = Vec::with_capacity(counts.len() + 1);
     let mut total = 0usize;
@@ -2508,17 +2552,15 @@ mod tests {
         assert_eq!(frames[2].1, [vec![0; 4], map_objects()].concat());
     }
 
-    /// The games of the match are told of a late place when it is taken
-    /// (the 0xE4 that prepares it) and install it then; its own game got
-    /// its 0xE4 here 4.5 s later, after the worlds had its objects.
-    #[test]
-    fn an_install_is_looked_for_from_the_places_prepare_not_its_own_games_options() {
+    /// [`late_recording`] whose games were told of place 2 by the 0xE4 that
+    /// prepares it, and the 0xE4 with the grown roster, which is not in it.
+    fn prepared_recording() -> (Vec<Record>, Record) {
         let mut records = late_recording(5, false);
         let options: Vec<usize> = (0..records.len())
             .filter(|&i| records[i].kind == OUT && records[i].at_ms == 20_000)
             .collect();
         assert_eq!(options.len(), 3);
-        let own = records[options[2]].clone();
+        let own = records.remove(options[2]);
         let prepare = late_join::Prepare {
             proposal: late_join::Proposal {
                 match_id: 1,
@@ -2532,10 +2574,56 @@ mod tests {
         for (place, &at) in options[..2].iter().enumerate() {
             records[at] = datagram(OUT, place as u8, 20_000, 0xE4, Some(1), &prepare);
         }
-        records[options[2]] = Record {
-            at_ms: 24_500,
-            ..own
-        };
+        (records, own)
+    }
+
+    /// A new bot's place has no game that comes for a 0xE4: the file is the
+    /// one a game of its own would have given, its place in the options and
+    /// its objects in the key frames before its install.
+    #[test]
+    fn a_place_no_game_came_for_is_in_the_replay_by_its_prepare() {
+        let (records, own) = prepared_recording();
+        let (file, report) = convert(&records, b"config", Settings::default()).unwrap();
+        assert_eq!((report.roster, report.late_joiners), (3, 1));
+        assert_eq!(report.installs, [(2, 20_050, 5)]);
+        assert_eq!(report.padded_key_frames, 2);
+        let own_game = [records, vec![own]].concat();
+        let (with_its_game, _) = convert(&own_game, b"config", Settings::default()).unwrap();
+        assert_eq!(file, with_its_game);
+    }
+
+    /// The check of recorded worlds has the place too: a world can name it.
+    #[test]
+    fn a_place_no_game_came_for_is_in_the_roster_worlds_are_checked_with() {
+        let (records, _) = prepared_recording();
+        let mut raw = Vec::new();
+        for record in &records {
+            raw.extend([record.kind, record.place]);
+            raw.extend(record.at_ms.to_le_bytes());
+            raw.extend((record.bytes.len() as u32).to_le_bytes());
+            raw.extend(&record.bytes);
+        }
+        let packed = lzma2::packed(&raw);
+        let mut file = record::MAGIC.to_vec();
+        file.extend((packed.len() as u32).to_le_bytes());
+        file.extend((raw.len() as u32).to_le_bytes());
+        file.extend(&packed);
+        let path = std::env::temp_dir().join(format!("srp-prepared-place-{}.srprec", std::process::id()));
+        std::fs::write(&path, file).unwrap();
+        let read = crate::v026g::world_check::read_recording(&path);
+        std::fs::remove_file(&path).unwrap();
+        let read = read.unwrap();
+        assert_eq!((read.initial_players, read.unparsed_options), (Some(2), 0));
+        assert_eq!(read.roster().unwrap().profiles.last(), Some(&armed("c", 0)));
+    }
+
+    /// The games of the match are told of a late place when it is taken
+    /// (the 0xE4 that prepares it) and install it then; its own game got
+    /// its 0xE4 here 4.5 s later, after the worlds had its objects.
+    #[test]
+    fn an_install_is_looked_for_from_the_places_prepare_not_its_own_games_options() {
+        let (mut records, own) = prepared_recording();
+        records.push(Record { at_ms: 24_500, ..own });
         let (file, report) = convert(&records, b"config", Settings::default()).unwrap();
         assert_eq!(report.installs, [(2, 20_050, 5)]);
         assert!(report.installs_unsure.is_empty());
