@@ -66,7 +66,6 @@ class Checkout:
         self.write(data / 'crates/mapdata/built-keys.tsv', 'SRC_GRID\tone\n')
         self.write(data / 'crates/session/src/v026g/bot-projects.tsv', 'level_a/day_2\n')
         self.write(self.tree / 'release/bot-data.tsv', f'mapdata/level_a_day_2.mapdata\t{sha(b"map")}\t3\n')
-        self.write(self.cache / 'surfaces/level_a.surfaces', '')
         self.pack('old@1', 'textures/old')
         self.manifest('edit\tlights-1.json\t-\tthe lights')
         subprocess.run(['git', 'init', '-q', '--bare', top / 'origin'], check=True)
@@ -154,7 +153,6 @@ class Plan(unittest.TestCase):
         shutil.rmtree(at.packs / 'old-1')
         (at.cache / 'patches/resources.db.patch_3').unlink()
         (at.cache / 'patches/resources.db.patch_5').unlink()
-        (at.cache / 'surfaces/level_a.surfaces').unlink()
         (at.bots / 'mapdata/level_a_day_2.mapdata').write_text('new')
         (at.tree / 'srp-026g/crates/mapdata/built-keys.tsv').write_text('SRC_GRID\ttwo\n')
         (at.top / 'torrent-signing.pem').chmod(0o644)
@@ -165,9 +163,9 @@ class Plan(unittest.TestCase):
         self.said(ran, 'the next is 6, not 7', 'does not name: SKHID_SITE (', 'The porting tool', 'missing or not mode 600',
                   'Dropbox: no Dropbox account', 'SKHID_STOCK_DB has sha256',
                   'The original graphics of the movies menu (resources.db.patch_3)',
-                  "The bots' files: 1 of 1", 'The surface data of level_a', 'new or changed since 026g-rev5, their folders not here: shine@1.',
+                  "The bots' files: 1 of 1", 'new or changed since 026g-rev5, their folders not here: shine@1.',
                   'the build downloads them (0.0 GB): resources.db.patch_5')
-        self.assertTrue(ran.stdout.endswith('\nnot ready: 10 thing(s)\n'), ran.stdout)
+        self.assertTrue(ran.stdout.endswith('\nnot ready: 9 thing(s)\n'), ran.stdout)
         self.assertEqual(ran.returncode, 1)
         for name, value in at.settings.items():
             if len(str(value)) >= 4:
@@ -209,22 +207,10 @@ class Plan(unittest.TestCase):
         self.said(self.at.plan(), "No pack of the manifest has a map's bake", "The maps' baked shade: no pack has any")
 
     def test_a_retired_map_is_not_missed(self):
-        (self.at.cache / 'surfaces/level_a.surfaces').unlink()
-        self.said(self.at.plan(), 'The surface data of level_a')
         self.at.write(self.at.tree / 'srp-026g/scripts/content-edit/gone-1.json', json.dumps({'add_value': [
             {'files': ['gameplay/game_modes/ffa/level_a_day_2.options'], 'key': 'srp_retired', 'value': True}]}))
         self.at.manifest('edit\tlights-1.json\t-\tthe lights', 'edit\tgone-1.json\t-\tlevel_a is gone')
-        ran = self.at.plan()
-        self.said(ran, 'as versions of it are retired: level_a')
-        self.assertNotIn('The surface data of', ran.stdout)
-
-    def test_a_map_changed_after_its_bake(self):
-        self.baked()
-        self.assertNotIn('May be refused', self.at.plan().stdout)
-        self.at.edit('lights-2.json', 3)
-        self.at.manifest('edit\tlights-1.json\t-\tthe lights', 'edit\tlights-2.json\t-\tother lights')
-        self.at.commit('Other lights')
-        self.said(self.at.plan(), 'May be refused, changed by lights-2.json after its bake: level_a')
+        self.said(self.at.plan(), 'as versions of it are retired: level_a')
 
     def test_the_pull_requests_of_the_exe(self):
         self.at.git('checkout', '-q', '-b', 'side')

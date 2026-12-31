@@ -110,7 +110,9 @@ release/pack-bakes --game <game folder> <bakes>...                           one
 - **Projects with one scene are baked once.** Weathers mostly have one, modes do not: they place other crates and other batteries.
   The 273 projects a match can be made on are 156 scenes.
 
-**At a release.** `release/check-bakes` runs `ao-bake --check-game --surfaces <surfaces>` over the data players will have: each map version a player can
+**When a map or its models change.** No release runs this by itself since revision 118 (the owner, 2026-12-30: it was for the release that
+brought the bakes); run it after a change to a map, to a model on one, or to a bake (`tools/check baked-maps`).
+`release/check-bakes` runs `ao-bake --check-game --surfaces <surfaces>` over the data players will have: each map version a player can
 enter (the server's own table of the maps, `maps::played_projects`, the shooting range's too) has a whole bake of this
 geometry and of this build's format; there is `movers.shapes`, both resolve programs, and the triangle's record in every G-buffer
 program. The lobby's scenes are none of them: the game draws those without a bake. Each fault names the map version, and the
