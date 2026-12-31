@@ -260,9 +260,9 @@ fn of_two_men_who_go_to_look_and_do_not_come_back_both_are_missed() {
     camp.gets(4, 0.0, Event::Sent(shot));
     camp.men.truncate(3);
     let known = |camp: &Camp| [2, 3, 4].map(|man| camp.group.known(man).unwrap());
-    camp.gets(2, 29.9, Event::Quiet);
+    camp.gets(2, 30.9, Event::Quiet);
     assert_eq!(known(&camp), [Known::Present; 3]);
-    camp.gets(2, 30.0, Event::Quiet);
+    camp.gets(2, 31.0, Event::Quiet);
     assert_eq!(known(&camp), [Known::Present, Known::Missed, Known::Missed]);
 }
 
@@ -271,7 +271,7 @@ fn a_camp_searches_once_for_a_man_who_falls_to_a_loud_shot_as_he_goes_to_look() 
     let mut camp = Camp::new();
     camp.loses_one_who_looks(Shot::Loud);
     assert_eq!([5.0, 35.0, 65.0, 100.0].map(|s| camp.levels_at(s)), [Alert::Searching, Alert::Wary, Alert::Wary, Alert::Wary].map(|level| vec![level; 4]));
-    // Whom nobody hears fall is missed (after capped 28 s wait -> 30 s with startle).
+    // Whom nobody hears fall is missed, 29 s after he set out.
     let mut camp = Camp::new();
     camp.loses_one_who_looks(Shot::Quiet);
     assert_eq!([5.0, 30.0].map(|s| camp.levels_at(s)), [Alert::Suspicious, Alert::Searching].map(|level| vec![level; 4]));
