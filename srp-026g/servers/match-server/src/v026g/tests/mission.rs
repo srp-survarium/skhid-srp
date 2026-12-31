@@ -33,11 +33,12 @@ use super::driven::{map_with_a_storey_of, walking_map_file_of, walking_map_of, w
 use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::{MapState, Maps};
-use crate::v026g::drive::key;
+use crate::v026g::drive::{half_value, key};
 use crate::v026g::game::{BOTS_ALONE, Handover};
 use mission_run::meadow::Bell;
 use crate::v026g::missions::{APART, CalmHappens, Missions, row_at};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
+use crate::v026g::scripted::HORIZON_MS;
 use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, record, sur_convert, world_check};
 
 mod actors;
@@ -589,7 +590,12 @@ fn patrol_bench(mission: Mission, maps: Arc<Maps>) -> Bench {
 
 /// [`patrol_bench`] with this roster; its first player is in.
 fn patrol_bench_of(mission: Mission, setup: MatchSetup, maps: Arc<Maps>) -> Bench {
-    let mut bench = bench_of(mission, setup, Settings { maps: Some(maps), ..Settings::default() });
+    patrol_bench_on(registry(mission), setup, maps)
+}
+
+/// [`patrol_bench_of`] on this server.
+fn patrol_bench_on(server: MatchRegistry, setup: MatchSetup, maps: Arc<Maps>) -> Bench {
+    let mut bench = bench_on(server, setup, Settings { maps: Some(maps), ..Settings::default() });
     bench.join(0);
     // The bots' tactics are built on a thread of their own, in real time, and nobody comes in before them.
     let started = Instant::now();
@@ -805,6 +811,17 @@ impl CalmWeaver {
 
     /// The same in the mission as `edit` leaves it.
     fn at_the_bridge_in(edit: impl FnOnce(Mission) -> Mission) -> Self {
+        Self::on(registry, edit)
+    }
+
+    /// [`Self::at_the_bridge_in`] in the match whose id follows from `last_id`: the bots' draws are seeded by the id, so
+    /// that a run that fails does so again.
+    fn in_the_match(last_id: u32, edit: impl FnOnce(Mission) -> Mission) -> Self {
+        Self::on(|mission| registry(mission).with_last_id(last_id), edit)
+    }
+
+    /// [`Self::at_the_bridge_in`] on the server that `server` makes of the mission.
+    fn on(server: impl FnOnce(Mission) -> MatchRegistry, edit: impl FnOnce(Mission) -> Mission) -> Self {
         let mut mission = with_calm_men(mission(Humans { least: 1, most: 1 }, 1));
         let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
         (villagers.side, villagers.life) = (name("millers"), None);
@@ -830,7 +847,7 @@ impl CalmWeaver {
         // The one player is at place 0, and the men come behind.
         let place = 1 + u8::try_from(weaver).expect("a place");
         let setup = roster(&mission, 1);
-        let mut bench = patrol_bench_of(mission, setup, open_floor());
+        let mut bench = patrol_bench_on(server(mission), setup, open_floor());
         show(&mut bench, 0, None);
         assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&place) && plays(bench)));
         let stays = Order::Stay { at: name("bridge"), pose: None };
@@ -917,38 +934,49 @@ fn a_gesture_of_a_man_in_a_pose_plays_whole_and_the_pose_comes_back_after_it() {
 #[test]
 fn a_man_who_is_told_to_face_a_man_looks_at_his_eyes() {
     let [x, y, z] = bridge();
-    for (away, higher) in [(1.0, 0.0), (2.0, 0.0), (5.0, 0.0), (2.0, 0.5), (2.0, -0.5)] {
-        let mut weaver = CalmWeaver::at_the_bridge_in(|mut mission| {
-            for profile in mission.shared.profiles.values_mut() {
-                profile.notice = Some(100.0);
-            }
-            mission
-        });
-        show(&mut weaver.bench, 0, Some([x + away, y + higher, z]));
-        weaver.bench.run(2_000);
-        weaver.tells(|game, man, _| game.has_him_face(man, &Whereabouts::NearestHuman));
-        // The fake test client never integrates relayed pitch deltas into `look_pitch`, so replay each relayed tick's
-        // pitch delta onto `player_states` like a real client does before reading `pitch_and_eye_line()`.
-        let mut applied = std::collections::BTreeSet::new();
-        for _ in 0..60 {
-            weaver.bench.run(50);
-            let place = weaver.place;
-            let mut delta = 0.0f32;
-            for input in weaver.bench.clients[0].relays_of(place) {
-                if applied.insert((input.time.tick, input.time.ms)) {
-                    let bits = u16::from_le_bytes([input.rotation[2], input.rotation[3]]);
-                    delta += crate::v026g::drive::half_value(bits);
+    for match_id in [1, 3] {
+        for (away, higher) in [(1.0, 0.0), (2.0, 0.0), (5.0, 0.0), (2.0, 0.5), (2.0, -0.5)] {
+            let mut weaver = CalmWeaver::in_the_match(match_id, |mut mission| {
+                for profile in mission.shared.profiles.values_mut() {
+                    profile.notice = Some(100.0);
                 }
-            }
-            if delta != 0.0
-                && let Some(state) = weaver.bench.clients[0].sim.player_states[usize::from(place)].as_mut()
-            {
-                state.look_pitch = (state.look_pitch + delta).clamp(-1.0, 1.0);
-            }
+                mission
+            });
+            show(&mut weaver.bench, 0, Some([x + away, y + higher, z]));
+            weaver.bench.run(2_000);
+            // His game turns him by the turns that are sent from here on.
+            let mut turned = weaver.bench.clients[0].relays_of(weaver.place).len();
+            weaver.tells(|game, man, _| game.has_him_face(man, &Whereabouts::NearestHuman));
+            runs_turning(&mut weaver.bench, weaver.place, &mut turned, 3_000);
+            let (pitch, line) = weaver.pitch_and_eye_line();
+            assert!(
+                (pitch - line).to_degrees().abs() < 1.0,
+                "match {match_id}, {away} m, {higher} up: looks {} for {}",
+                pitch.to_degrees(),
+                line.to_degrees()
+            );
+            weaver.bench.assert_no_faults();
         }
-        let (pitch, line) = weaver.pitch_and_eye_line();
-        assert!((pitch - line).to_degrees().abs() < 1.0, "{away} m, {higher} up: looks {} for {}", pitch.to_degrees(), line.to_degrees());
-        weaver.bench.assert_no_faults();
+    }
+}
+
+/// The match goes on for `ms`, and the client of place 0 turns the man at `place` by each pitch turn that it is sent,
+/// from the `turned`th on. A world that a client uploads is its event horizon's, [`HORIZON_MS`] back: it holds the turns
+/// up to that tick and none that are later, for the server adds those to the world itself.
+fn runs_turning(bench: &mut Bench, place: u8, turned: &mut usize, ms: u64) {
+    for _ in 0..ms / 5 {
+        let next = bench.clock() + 5;
+        let client = &mut bench.clients[0];
+        for input in client.relays_of(place).into_iter().skip(*turned) {
+            if input.time.resolve(next).expect("a tick near the clock") + HORIZON_MS > next {
+                break;
+            }
+            let turn = half_value(u16::from_le_bytes([input.rotation[2], input.rotation[3]]));
+            let state = client.sim.player_states[usize::from(place)].as_mut().expect("the man is in");
+            state.look_pitch = (state.look_pitch + turn).clamp(-1.0, 1.0);
+            *turned += 1;
+        }
+        bench.step(5);
     }
 }
 
