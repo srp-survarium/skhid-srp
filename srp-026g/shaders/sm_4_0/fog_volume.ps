@@ -1,0 +1,36 @@
+// The fog volumes at half the screen's size (exe patch 590, technique 1 of effect_exponential_volume_fog):
+// a pixel is the fog of one of its four of the screen, by turns the nearest and the farthest of them, so
+// that both sides of an edge are there for fog_volume_apply.ps.
+#include "fog_volume.h"
+
+struct half_fog
+{
+	float4	light	: SV_Target0;	// rgb the fog's light, a what it lets through
+	float2	depth	: SV_Target1;	// x the view depth the ray ends at, y the depth past which nothing changes it
+};
+
+half_fog main( float4 hpos : SV_Position )
+{
+	int2	corner	= int2( hpos.xy )*2;
+	int2	most	= int2( screen_res.xy ) - 1;
+	bool	near	= ( ( (int)hpos.x + (int)hpos.y ) & 1 ) != 0;
+	int2	pixel	= min( corner, most );
+	float	depth	= t_position.Load( int3( pixel, 0 ) ).x;
+	[unroll] for ( int i = 1; i < 4; ++i )
+	{
+		int2	other	= min( corner + int2( i & 1, i >> 1 ), most );
+		float	its		= t_position.Load( int3( other, 0 ) ).x;
+		if ( near ? its < depth : its > depth )
+		{
+			depth	= its;
+			pixel	= other;
+		}
+	}
+	static const float	starts[4]	= { 0.25f, 0.75f, 1.f, 0.5f };
+	int2	of4		= int2( hpos.xy ) & 1;
+	fog		f		= fog_of( ( pixel + 0.5f )*screen_res.zw, fog_span( pixel ), starts[of4.y*2 + of4.x] );
+	half_fog	result;
+	result.light	= float4( f.light, f.clear );
+	result.depth	= min( float2( depth, f.end ), 60000.f );
+	return result;
+}

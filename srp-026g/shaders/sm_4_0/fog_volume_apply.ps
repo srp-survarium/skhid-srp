@@ -1,0 +1,56 @@
+// The fog volumes over the scene (exe patch 590, technique 2 of effect_exponential_volume_fog): the four
+// half-size pixels around, those of them whose ray ends where this pixel's does or whose fog ends before
+// either. Where none is (a branch the half size missed), and where a pane splits the ray, the pixel's own.
+// Blended SRC_ALPHA, INV_SRC_ALPHA.
+#include "fog_volume.h"
+
+#ifdef SRP_EXE_SLOTS
+// fog_volume.ps's targets, bound by the exe as the glass layer's
+Texture2D	srp_fog_light	: register( t119 );
+Texture2D	srp_fog_depth	: register( t120 );
+#endif
+
+float4 main( float4 hpos : SV_Position ) : SV_Target
+{
+	int2	pixel	= int2( hpos.xy );
+	float2	span	= fog_span( pixel );
+	if ( span.y <= span.x )
+		discard;
+
+	float2	place	= hpos.xy*0.5f - 0.5f;
+	int2	corner	= int2( floor( place ) );
+	float2	part	= place - corner;
+	int2	most	= int2( ( screen_res.xy + 1.f )*0.5f ) - 1;
+	float	whole	= t_position.Load( int3( pixel, 0 ) ).x;
+
+	float4	sum		= 0.f;
+	float	weight	= 0.f;
+#ifdef SRP_EXE_SLOTS
+	[unroll] for ( int i = 0; i < 4; ++i )
+	{
+		int2	step	= int2( i & 1, i >> 1 );
+		int3	at		= int3( clamp( corner + step, 0, most ), 0 );
+		float2	depth	= srp_fog_depth.Load( at ).xy;
+		float2	near	= step ? part : 1.f - part;
+		float	much	= near.x*near.y + 0.01f;
+		bool	same	= abs( depth.x - min( span.y, 60000.f ) ) < 0.04f*span.y + 0.03f;
+		bool	before	= depth.y < span.y && depth.y < depth.x - 0.01f;
+		if ( same || before )
+		{
+			sum		+= srp_fog_light.Load( at )*much;
+			weight	+= much;
+		}
+	}
+#endif
+
+	float4	seen;
+	[branch] if ( weight > 0.1f && span.x == 0.f && span.y == whole )
+		seen		= sum/weight;
+	else
+	{
+		fog		f	= fog_of( hpos.xy*screen_res.zw, span, 0.6f );
+		seen		= float4( f.light, f.clear );
+	}
+	float	fogged	= 1.f - seen.a;
+	return float4( seen.rgb/max( fogged, 0.0001f ), fogged );
+}

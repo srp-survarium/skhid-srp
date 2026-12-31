@@ -276,6 +276,8 @@ pub mod forward_copy;
 pub mod scope_reticle;
 // patch 447: see-through glass as a second deferred layer
 pub mod glass_layer;
+// patch 590: fog volumes: heavy fog drawn once a pixel where a project's table says
+pub mod fog_volumes;
 // patch 385: what is held in first person glows where it is drawn (its emission in the first-person pass)
 pub mod first_person_emission;
 // patch 347: the temporal anti-aliasing accumulates: eight jitter places

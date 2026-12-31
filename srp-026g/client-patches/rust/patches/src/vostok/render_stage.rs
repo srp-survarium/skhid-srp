@@ -111,6 +111,8 @@ pub enum StageSite {
     CompositionTechnique,
     /// `composition.constants`.
     CompositionConstants,
+    /// `volume_fog.execute`.
+    VolumeFog,
 }
 
 /// The renderer context of the stage at `site`.
@@ -157,6 +159,7 @@ fn context(ctx: &Context<'_>, site: StageSite) -> Option<raw::RendererContext> {
             StageSite::CloudsConstants => raw::site::atmosphere_clouds_constants::stage(ctx)?.context(),
             StageSite::CompositionTechnique => raw::site::composition_technique::stage(ctx)?.context(),
             StageSite::CompositionConstants => raw::site::composition_constants::stage(ctx)?.context(),
+            StageSite::VolumeFog => raw::site::volume_fog_execute::stage(ctx)?.context(),
         }
     }
 }
