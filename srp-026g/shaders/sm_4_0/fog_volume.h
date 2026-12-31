@@ -36,7 +36,7 @@ uniform float4x4	m_shadow0;
 uniform float4x4	m_shadow1;
 uniform float4x4	m_shadow2;
 uniform float4x4	m_shadow3;
-// x: the volumes; y: the sun's cascades, 0, 3 or 4
+// x: the volumes; y: the sun's cascades, 0, 3 or 4; z: the greatest extinction of the volumes
 uniform float4		srp_fog_frame;
 // the box's low corner; the fog's extinction a metre
 uniform float4		srp_fog_low[FOG_VOLUMES];
@@ -135,23 +135,40 @@ bool fog_inside( float3 at )
 	return all( at > 0.002f ) && all( at < 0.998f );
 }
 
-// Whether the sun reaches a place (view space): one read of the nearest cascade that has it.
-float fog_sunlit( float3 position )
+// A ray in the four cascades' maps: where it begins and what a metre of view depth adds.
+struct sun_ray
 {
-	float4	place	= float4( position, 1.f );
-	float3	at0		= mul( m_shadow0, place ).xyz;
-	float3	at1		= mul( m_shadow1, place ).xyz;
-	float3	at2		= mul( m_shadow2, place ).xyz;
-	float3	at3		= mul( m_shadow3, place ).xyz;
+	float3	at0, by0, at1, by1, at2, by2, at3, by3;
+};
+
+sun_ray fog_sun_ray( float3 view )
+{
+	sun_ray	ray;
+#define ALONG( n ) { float4 from = mul( m_shadow##n, float4( 0.f, 0.f, 0.f, 1.f ) ); ray.at##n = from.xyz; ray.by##n = mul( m_shadow##n, float4( view, 0.f ) ).xyz; }
+	ALONG( 0 ) ALONG( 1 ) ALONG( 2 ) ALONG( 3 )
+#undef ALONG
+	return ray;
+}
+
+// Whether the sun reaches the ray at a view depth: one read of the nearest cascade that has the place.
+float fog_sunlit( sun_ray ray, float depth )
+{
+	float3	at0		= ray.at0 + ray.by0*depth;
+	float3	at1		= ray.at1 + ray.by1*depth;
+	float3	at2		= ray.at2 + ray.by2*depth;
+	float3	at3		= ray.at3 + ray.by3*depth;
 	float	lit		= 1.f;
-	[branch] if ( srp_fog_frame.y > 0.f && fog_inside( at0 ) )
-		lit			= t_cascaded_shadow_map0.SampleCmpLevelZero( s_shmap, at0.xy, at0.z - 0.0002f );
-	else if ( srp_fog_frame.y > 0.f && fog_inside( at1 ) )
-		lit			= t_cascaded_shadow_map1.SampleCmpLevelZero( s_shmap, at1.xy, at1.z - 0.0003f );
-	else if ( srp_fog_frame.y > 0.f && fog_inside( at2 ) )
-		lit			= t_cascaded_shadow_map2.SampleCmpLevelZero( s_shmap, at2.xy, at2.z - 0.0006f );
-	else if ( srp_fog_frame.y > 3.f && fog_inside( at3 ) )
-		lit			= t_cascaded_shadow_map3.SampleCmpLevelZero( s_shmap, at3.xy, at3.z - 0.0012f );
+	[branch] if ( srp_fog_frame.y > 0.f )
+	{
+		[branch] if ( fog_inside( at0 ) )
+			lit		= t_cascaded_shadow_map0.SampleCmpLevelZero( s_shmap, at0.xy, at0.z - 0.0002f );
+		else if ( fog_inside( at1 ) )
+			lit		= t_cascaded_shadow_map1.SampleCmpLevelZero( s_shmap, at1.xy, at1.z - 0.0003f );
+		else if ( fog_inside( at2 ) )
+			lit		= t_cascaded_shadow_map2.SampleCmpLevelZero( s_shmap, at2.xy, at2.z - 0.0006f );
+		else if ( srp_fog_frame.y > 3.f && fog_inside( at3 ) )
+			lit		= t_cascaded_shadow_map3.SampleCmpLevelZero( s_shmap, at3.xy, at3.z - 0.0012f );
+	}
 	return lit;
 }
 
@@ -162,9 +179,9 @@ struct fog
 	float	end;	// the view depth past which nothing changes the two
 };
 
-#define FOG_STEPS 24
+#define FOG_STEPS 20
 // Less than this of what is behind is nothing.
-#define FOG_NOTHING 0.012f
+#define FOG_NOTHING 0.03f
 
 // `start`: the part of a first step this pixel begins with, so that four neighbours see four places.
 fog fog_of( float2 uv, float2 span, float start )
@@ -200,11 +217,12 @@ fog fog_of( float2 uv, float2 span, float start )
 	[branch] if ( from < to )
 	{
 		result.end		= to;
-		// Steps of 0.3 m that grow: 24 of them are 75 m; what is left is the last one's.
+		// Steps of 0.35 m that grow: 20 of them are 65 m; what is left is the last one's.
 		float	at		= from;
-		float	stride	= 0.3f/metres;
+		float	stride	= 0.35f/metres;
 		// Fog sends light on more than back: it is brighter toward the sun.
 		float3	sunlight	= sun_color*( 1.f + 3.8f*saturate( dot( way, to_sun_direction )/metres ) );
+		sun_ray	sun			= fog_sun_ray( view );
 		[loop] for ( int n = 0; n < FOG_STEPS && at < to; ++n )
 		{
 			float	next	= n == FOG_STEPS - 1 ? to : min( at + stride*( n == 0 ? start : 1.f ), to );
@@ -225,7 +243,7 @@ fog fog_of( float2 uv, float2 span, float start )
 					float	much	= there.x*srp_fog_low[v].w;
 					float3	its		= srp_fog_shade[v].rgb*( 1.7f - 1.4f*there.y );
 					[branch] if ( !asked )
-						lit			= 0.5f*( fog_sunlit( view*( middle - quarter ) ) + fog_sunlit( view*( middle + quarter ) ) );
+						lit			= 0.5f*( fog_sunlit( sun, middle - quarter ) + fog_sunlit( sun, middle + quarter ) );
 					asked			= true;
 					[branch] if ( lit > 0.f )
 					{
@@ -249,7 +267,7 @@ fog fog_of( float2 uv, float2 span, float start )
 				}
 			}
 			at			= next;
-			stride		*= 1.17f;
+			stride		*= 1.2f;
 		}
 		// What is left of it is let go evenly, so the end of the walk is no edge.
 		float	clear	= saturate( ( result.clear - FOG_NOTHING )/( 1.f - FOG_NOTHING ) );

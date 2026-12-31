@@ -225,7 +225,8 @@ impl Drawing {
             raw::engine_set_ps_constant(self.stage.eye_ray(), Some(self.backend), self.context.eye_ray_x().cast_const());
         }
         let cascades = self.cascades();
-        self.set(FRAME, [frame.len() as f32, cascades as f32, 0.0, 0.0].as_ptr());
+        let most = frame.iter().map(|volume| volume.look.extinction).fold(0.0, f32::max);
+        self.set(FRAME, [frame.len() as f32, cascades as f32, most, 0.0].as_ptr());
         let with = |[x, y, z]: [f32; 3], w: f32| [x, y, z, w];
         self.set_volumes(LOW, frame, |v| with(v.bounds.low(), v.look.extinction));
         self.set_volumes(HIGH, frame, |v| with(v.bounds.high(), v.look.whole_to));

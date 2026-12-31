@@ -41,12 +41,12 @@ vertex program (a box, its far sides, so the eye may be inside):
 1. `fog_volume.ps` into two targets of half the size: the fog's light and what it lets through, and the
    depths its ray ends at. A half-size pixel takes the nearest of its four depths, the next one the
    farthest.
-2. `fog_volume_apply.ps` over `$user$generic0`: the four half-size pixels around whose ray ends where this
-   pixel's does, or whose fog ends before either. Where there is none, or a pane splits the ray
+2. `fog_volume_apply.ps` over `$user$generic0`: the four half-size pixels around, those that are right for this
+   pixel (the fog between their ends would not show). Where there is none, or a pane splits the ray
    (glass-layer.md), the pixel walks its own ray.
 
 One draw each for all volumes in view, over the box around them. The ray (`fog_volume.h`) is clipped to
-the boxes and walked in steps from 0.3 m that grow by 17 %, at most 24, and ends where 1.2 % is let
+the boxes and walked in steps from 0.35 m that grow by a fifth, at most 20, and ends where 3 % is let
 through. At a step: the swirls (`textures/engine/fog_volume_shape`, a 64 x 64 x 64 volume of two noise
 fields that repeats, one bilinear read for all eight corners), which take the fog apart where it thins
 out; the sun by two reads of its cascades; what of it the fog has let come that far, by the depth in it
