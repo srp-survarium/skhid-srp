@@ -4,8 +4,9 @@ Heavy fog and smoke drawn once a screen pixel instead of as particles. Made for 
 along the tracks of Chemical Plant v0.11: 100 emitters, 10,000 lit smoke cards, 4 to 12 ms of GPU a
 frame and most of the render thread's time.
 
-Status, 2026-12-31: draws in the game, headless, on Chemical Plant v0.11 (day, evening, rain; every stage on,
-the stages at their own times, and a replay that starts at 203 s). Not played, not run on Windows.
+Status, 2027-01-01: draws in the game, headless, on Chemical Plant v0.11 (day, evening, rain; every stage on,
+the stages at their own times, a replay that starts at 203 s, and a local match against the server's bots with
+their smoke grenades, live and as its replay). Not played by a person, not run on Windows.
 
 ## Where they are
 
@@ -43,18 +44,27 @@ the box around them:
    depths its ray ends at. A half-size pixel takes the nearest of its four depths, the next one the
    farthest. Sixteen neighbours begin their walk at sixteen places of a first step.
 2. `fog_volume_smooth.ps`, half size: the mean of those sixteen, of the ones that are right for the pixel:
-   the fog between their two ends would not show.
+   the fog between their two ends would not show. A pixel with fewer than three of them (a wire's) is marked
+   and not used: one walk's fog differs from the next one's with the place it began at.
 3. `fog_volume_apply.ps` over `$user$generic0`: the four half-size pixels around, by the same rule. Where none
-   is right (a branch the half size missed), and where a pane (glass-layer.md) or a grenade's cloud splits the
-   ray, the pixel walks its own.
+   is right and the pixel's ray ends in fog that one of the four went on through (a wire before a wall), it takes
+   that one's fog up to its own end, the fog taken to thicken evenly from where the ray enters the boxes to where
+   the other's ends. Where there is none of those either (a gap between near things), and where a pane
+   (glass-layer.md) or a grenade's cloud splits the ray, the pixel walks its own.
 
-The ray (`fog_volume.h`) is clipped to the boxes and walked in steps from 0.7 m that grow by a half,
-and ends where 8 % is let through. At a step: the swirls (`textures/engine/fog_volume_shape`, a
-64 x 64 x 64 volume of two noise fields that repeats, one bilinear read for all eight corners), which take
-the fog apart where it thins out, the small ones going as less shows (a switch there drew blocks); the sun by one or two reads of the nearest cascade that has the step's
-middle; what of the light the fog has let come that far, by the depth in it and one more read toward the
-sun, or upward in the shade; the probe's light, the mean of its four sides (`t_probe_cubemap_diffuse`). It is
-brighter toward the sun, and thinner in the two metres before the eye.
+What a ray lets through is kept as nothing below 8 % (below), so "right" counts a ray that ended in thick fog
+as one that let 8 % through: a wire a metre into the fog is not given the fog of the wall behind it. (It was,
+and a wire showed as a row of dots: the pixels that walked their own ray.)
+
+The ray (`fog_volume.h`) is clipped to the boxes and walked in steps from 0.7 m that grow by a half, and ends
+where 8 % is let through. At a step: the swirls (`textures/engine/fog_volume_shape`, a 64 x 64 x 64 volume of
+two noise fields that repeats, one bilinear read for all eight corners), which take the fog apart where it thins
+out, the small ones going as less shows (a switch there drew blocks); the sun by one or two reads of the nearest
+cascade that has the step's middle, half a step apart, at sixteen places of their halves for the sixteen
+neighbours (at the same two places of a step, a shaft of sun narrower than a later step fell between the reads
+of all sixteen or of none: bands); what of the light the fog has let come that far, by the depth in it and one
+more read toward the sun, or upward in the shade; the probe's light, the mean of its four sides
+(`t_probe_cubemap_diffuse`). It is brighter toward the sun, and thinner in the two metres before the eye.
 
 The probe is the smallest that has the middle of all the volume can reach. The lit particles' own choice
 (0x1964F6..0x1965BB) is another: `calc_attenuation` (0x1C3150) puts a point through a box probe's world matrix
@@ -64,13 +74,27 @@ and boxes of one radius are listed by a hash of their addresses. On this map tho
 
 No history and no noise of time: nothing ghosts.
 
+**Particles before the fog.** Slot 21 comes after the particles (slot 20), so the fog lies over every particle
+on its rays, also over a muzzle flash or sparks before it (seen: a fire above the fog was all but gone). The
+particle stage draws its unlit emitters as two lists around the lit ones' resolve (`stage_particles::execute`
+0x14C220). At its partition (`particles.partitioned`, after patch 429) the unlit emitters that are before the
+fog leave the two lists and are drawn after the fog, by the stage's own draw (`render_particle_entries`
+0x14BFD0; `fog_volumes.rs` `on_partition`, `particle_draw.rs`). An emitter is before the fog while the fog
+between the eye and the middle of its box lets more than half through (the walk without its swirls). One that
+a lit emitter before the fog is nearer than stays in its list: lit particles (a grenade's smoke) are resolved
+in one piece inside the stage, and a flash behind smoke must stay under the smoke.
+
+So an unlit particle is whole or under all the fog of its ray, nothing between: one in the fog's first half
+metre or so shows whole, a deeper one not at all (as before). Lit particles before the fog (dust, steam) still
+have the fog over them, but for a grenade's smoke:
+
 **Smoke grenades.** Slot 21 comes after the particles (slot 20), so fog behind a grenade's smoke would be laid
 over the smoke. Seen in the game: dark holes in the cloud where the fog is behind it, and whoever stands between
 the two shows as a bright shape in them, through smoke that hides them. So `smoke_card.rs` keeps where each cloud
 lies until its last card is gone, and while there is one the third pass draws twice, each ray split at the middle
 of the nearest cloud on it (10 m around, 6 m high: `smoke_pattern.rs`): what is behind after slot 19
 (`glass_layer.stage_done`), so that the smoke is drawn over it, the rest at slot 21. The first two passes run once,
-with the first of them. Other particles are not split: the fog lies over them, also over a flash or sparks before it.
+with the first of them. Other particles are not split.
 
 `shaders/fog_volume_pack.py` builds the programs and the swirls.
 
@@ -95,12 +119,13 @@ standing eye at y 3.9, a crouching one at 3.3; the mean of four moments):
 From the walkway and from a hopper's roof the volume lets through as much as the cards or less. At the lowest
 settings it is the same: no setting reaches these passes.
 
-GPU at 2560x1440 on an RTX 3060 Ti: 0.47 to 0.58 ms in six views of the fog, 0.28 ms looking away from it from
+GPU at 2560x1440 on an RTX 3060 Ti: 0.49 to 0.62 ms in six views of the fog, 0.28 ms looking away from it from
 its edge; the cards took 4.4 to 12.2 ms.
 
 ## Known
 
 - Local lamps do not light the fog.
 - All volumes of a frame have the light of the first one's probe.
-- A narrow shaft of sun through thick shade shows the steps of the walk as faint bands.
-- A cable or a wire half hidden by bright fog can show as dots: the half size misses parts of it.
+- An unlit particle in the fog is whole or hidden, a lit one before the fog has the fog over it (above).
+- The fog of a wire or a branch the half size missed is an estimate (step 3 above): in the thin rim of a box it
+  can be a little too much.
