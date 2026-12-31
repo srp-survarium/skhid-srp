@@ -5214,3 +5214,4 @@ vostok::render::scene_view	emitters_end	0x17D04	ptr<vostok::render::emitter_slot
 vostok::render::emitter_slot	emitter	0x0	ptr<vostok::render::render_particle_emitter_instance>	one place of the scene view's emitters (+17D00h): the emitter (mov esi,[edi] at 0x1B84F7)
 vostok::render::emitter_slot	size	0x4	size	a place is a pointer: 0x18E450's copies step 4
 vostok::render::render_particle_emitter_instance	bounds	0x9C	f32	its world box, 6 f32: min x, y, z, max x, y, z (get_results_and_prepare_bounds_particles 0x1B8530 bounds it by no matrix)
+vostok::render::light	attenuation_power	0x25C	f32	the power its light falls off by to its range (renderer-026g.md 4.2): 0.001 to it is left of its light from the range on

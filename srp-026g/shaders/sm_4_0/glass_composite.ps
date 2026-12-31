@@ -61,7 +61,7 @@ float jump(float inverse, float beside)
 }
 
 #if GATHER
-SamplerState s_any : register(s0);  // a gather has no use of what it filters
+SamplerState s_any : register(s15);  // no one binds it: the device's default
 
 float largest(float4 of) { return max(max(of.x, of.y), max(of.z, of.w)); }
 float smallest(float4 of) { return min(min(of.x, of.y), min(of.z, of.w)); }

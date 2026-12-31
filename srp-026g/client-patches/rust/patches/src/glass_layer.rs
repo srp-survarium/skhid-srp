@@ -109,13 +109,6 @@ impl Region {
         Region { rect: Rect { left: low(left, width), top: low(top, height), right: high(right, width), bottom: high(bottom, height) }, width, height }
     }
 
-    /// Its sides on the screen (left, bottom, right, top), x and y from -1 to 1, y up.
-    fn on_screen(&self) -> [f32; 4] {
-        let x = |at: i32| at as f32 / self.width as f32 * 2.0 - 1.0;
-        let y = |at: i32| 1.0 - at as f32 / self.height as f32 * 2.0;
-        [x(self.rect.left), y(self.rect.bottom), x(self.rect.right), y(self.rect.top)]
-    }
-
     /// In a target `halvings` times smaller than the scene.
     pub fn halved(&self, halvings: u32) -> Rect {
         self.rect.halved(halvings)
@@ -154,6 +147,8 @@ pub struct Lamp {
     pub kind: u32,
     pub position: [f32; 3],
     pub range: f32,
+    /// The power its light falls off by.
+    pub attenuation: f32,
     /// A spot's full outer angle, radians.
     pub penumbra: f32,
     pub extents: [f32; 3],
@@ -176,6 +171,9 @@ impl Lamp {
         const PI: f32 = core::f32::consts::PI;
         let cube = SQRT3 * self.range.max(0.1);
         let radius = match self.kind {
+            // A point's light is 0.001 to the power of its fall from the range on (point_light_accumulator.ps):
+            // of these a millionth at most, nothing a pixel shows. A spot's reaches past its range.
+            0 if self.attenuation >= 2.0 => self.range.max(0.1) * 1.05,
             0 => (self.range * 1.05).max(cube),
             5 => ((self.range + self.extents[0]) * 1.05).max(cube),
             // A box's corner is no farther than sqrt 3 times its longest half side.
@@ -423,7 +421,7 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 RUN.transition(thread, |_| (Run::Opaque, ()));
             }
             // Without a run the frame goes on as one without panes.
-            let Some((region, pass)) = seen.and_then(|shown| Some((shown.region, stage::Pass::begin(ctx, shown)?))) else {
+            let Some((region, pass)) = seen.and_then(|shown| Some((shown.region, stage::Pass::begin(ctx, shown.region)?))) else {
                 stage::forget(thread);
                 return Flow::Continue;
             };
@@ -616,17 +614,21 @@ mod tests {
     use super::*;
 
     const REGION: Region = Region { rect: Rect { left: 872, top: 452, right: 1048, bottom: 628 }, width: 1920, height: 1080 };
-    const SHOWN: Seen = Seen { region: REGION, nearest: 2.0 };
 
     #[test]
     fn the_layer_runs_after_the_water_when_glass_can_show() {
-        assert_eq!(step(Run::Opaque, WATER, Some(SHOWN)), Step::Layer(Some(SHOWN)));
+        let view = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+        let eye = look::Camera { eye: [0.0; 3], axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], lens: [1.0; 2] };
+        let pane = look::Sheet { bounds: [-1.0, -1.0, 9.0, 1.0, 1.0, 10.0], key: crate::vostok::occlusion::BoundKey::test(1) };
+        let seen = look::shown(&eye, &view, [1920, 1080], &[pane], None);
+        assert!(seen.is_some());
+        assert_eq!(step(Run::Opaque, WATER, seen), Step::Layer(seen));
         // The look can be due when none can.
         assert_eq!(step(Run::Opaque, WATER, None), Step::Layer(None));
-        assert_eq!(step(Run::Opaque, 13, Some(SHOWN)), Step::Nothing);
+        assert_eq!(step(Run::Opaque, 13, seen), Step::Nothing);
         assert_eq!(step(Run::Opaque, FOG, None), Step::Nothing);
         // A frame that did not come to its end leaves nothing to the next.
-        assert_eq!(step(Run::Later(Part::OverDraws, REGION), FIRST, Some(SHOWN)), Step::Forget);
+        assert_eq!(step(Run::Later(Part::OverDraws, REGION), FIRST, seen), Step::Forget);
         let over = [FORWARD, LIGHTS, RAIN, PARTICLES].map(|slot| step(Run::Later(Part::OverDraws, REGION), slot, None));
         assert_eq!(over, [Step::Before(REGION, Next::Lights), Step::Before(REGION, Next::AfterLights),
                           Step::Before(REGION, Next::Particles), Step::Distort(REGION)]);
@@ -668,9 +670,11 @@ mod tests {
 
     #[test]
     fn a_lamps_ball_holds_all_it_draws() {
-        let lamp = |x: f32, kind| Lamp { kind, position: [x, 0.0, 0.0], range: 5.0, penumbra: 1.0, extents: [0.0; 3] };
+        let lamp = |x: f32, kind| Lamp { kind, position: [x, 0.0, 0.0], range: 5.0, attenuation: 1.0, penumbra: 1.0, extents: [0.0; 3] };
         // A point light's faces reach the corners of its range's cube.
         assert!(lamp(9.5, 0).reach().is_some_and(|ball| ball.radius > 8.7 && ball.radius < 9.0));
+        // One that has fallen to nothing by its range ends there.
+        assert!(Lamp { attenuation: 2.1, ..lamp(0.0, 0) }.reach().is_some_and(|ball| ball.radius > 5.2 && ball.radius < 5.5));
         // A capsule's volume was not read: never left out.
         assert_eq!(lamp(1000.0, 3).reach(), None);
         assert_eq!(Lamp { penumbra: 3.2, ..lamp(1000.0, 1) }.reach(), None);

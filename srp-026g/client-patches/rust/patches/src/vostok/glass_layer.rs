@@ -15,7 +15,7 @@ use super::render_size::{ColourTarget, DepthTarget, Scratch, Size};
 use super::render_stage::RenderSceneId;
 use super::world::{floats, read, write_floats};
 use super::{Context, Lock, Reg, Thread, ThreadBound};
-use crate::glass_layer::look::{self, Answer, Asked, Camera, Mark, STEPS, Seen, Sheet, Sight, Volume};
+use crate::glass_layer::look::{self, Answer, Asked, Camera, Few, Mark, STEPS, Seen, Sheet, Volume};
 use crate::glass_layer::{Ball, Blend, Decal, Lamp, Part, Rect, Region, Rule};
 use crate::raw;
 
@@ -76,9 +76,7 @@ enum Fill {
     /// The three grids, and the mode's own texture with the frame's lens.
     Marks = 6,
     /// The marks.
-    Gather = 7,
-    /// What the last made.
-    Total = 8,
+    Cells = 7,
 }
 
 // Render targets by their index in the context's table (renderer-026g.md 1.1).
@@ -143,6 +141,8 @@ struct Sheets {
     surfaces: [u32; SHEETS],
     sheets: [Sheet; SHEETS],
     count: usize,
+    /// How many of them can show, the first ones, from the end of the list on.
+    lit: usize,
     /// The frame's, from its first sheet on.
     view: Option<View>,
     /// Where the scene can show any of them, from the end of the list on.
@@ -154,6 +154,7 @@ static DRAWN: Lock<Sheets> = Lock::new(Sheets {
     surfaces: [0; SHEETS],
     sheets: [Sheet { bounds: [0.0; 6], key: BoundKey::NONE }; SHEETS],
     count: 0,
+    lit: 0,
     view: None,
     seen: None,
 });
@@ -175,12 +176,23 @@ pub fn close_list(thread: &Thread) {
     Looks::hear(thread);
     DRAWN.with(thread, |drawn| {
         drawn.list = List::Closed;
-        drawn.seen = drawn.view.as_ref().and_then(|view| {
+        let seen = drawn.view.as_ref().and_then(|view| {
             let Size { width, height } = view.size;
             ANSWER.with(thread, |answer| {
                 look::shown(&view.camera, &view.view_projection, [width, height], &drawn.sheets[..drawn.count], answer.as_ref().map(|(answer, _)| answer))
             })
         });
+        drawn.lit = 0;
+        if let Some(seen) = &seen {
+            for place in 0..drawn.count {
+                if seen.sight.shows(&drawn.sheets[place]) {
+                    drawn.sheets.swap(place, drawn.lit);
+                    drawn.surfaces.swap(place, drawn.lit);
+                    drawn.lit += 1;
+                }
+            }
+        }
+        drawn.seen = seen.filter(|_| drawn.lit > 0);
     });
 }
 
@@ -188,6 +200,7 @@ pub fn close_list(thread: &Thread) {
 pub fn forget(thread: &Thread) {
     DRAWN.with(thread, |sheets| {
         sheets.count = 0;
+        sheets.lit = 0;
         sheets.view = None;
         sheets.seen = None;
     });
@@ -273,19 +286,16 @@ pub fn light(ctx: &Context<'_>) -> Lamp {
             kind: read(light.kind()) & 0xF,
             position: floats(light.position()),
             range: read(light.range()),
+            attenuation: read(light.attenuation_power()),
             penumbra: read(light.penumbra()),
             extents: floats(light.extents()),
         }
     }
 }
 
-/// The room the run's glass is in, while it is lit.
-static SIGHT: Lock<Option<Sight>> = Lock::new(None);
-
-/// Whether any of what is drawn on `volume` can be on the glass being lit.
+/// Whether any of what is drawn on `volume` can be on the frame's glass.
 fn meets(thread: &Thread, volume: &Volume) -> bool {
-    let sight = SIGHT.with(thread, |sight| *sight).expect("glass_layer: the lit glass's room");
-    DRAWN.with(thread, |drawn| sight.meets(volume, &drawn.sheets[..drawn.count]))
+    DRAWN.with(thread, |drawn| drawn.seen.as_ref().is_some_and(|seen| seen.sight.meets(volume, &drawn.sheets[..drawn.lit])))
 }
 
 /// Whether anything the lamp draws can be on the glass being lit.
@@ -788,7 +798,7 @@ pub fn show(ctx: &mut Context<'_>, replaced: Replaced) {
 /// apart that the 24-bit depth cannot. `last`: the mode that asks for it. `depth`:
 /// the frame's depth-stencil view, which hides what is behind the opaque picture
 /// and is not written; 0, all of them.
-fn nearest(ctx: &Context<'_>, frame: &Frame, gbuffer: raw::Stage, into: &Scratch, last: *mut c_void, region: &Region, sight: Option<Sight>, depth: u32) {
+fn nearest(ctx: &Context<'_>, frame: &Frame, gbuffer: raw::Stage, into: &Scratch, last: *mut c_void, region: &Region, of: Of, depth: u32) {
     let nearest = into.depth.target();
     const NONE: [f32; 4] = [f32::MAX; 4];
     // SAFETY: the target's own view cleared; it alone bound, with the frame's
@@ -801,21 +811,24 @@ fn nearest(ctx: &Context<'_>, frame: &Frame, gbuffer: raw::Stage, into: &Scratch
     }
     frame.keep_to(Some(region));
     frame.slots([null_mut(), null_mut(), null_mut(), last]);
-    draw(ctx, gbuffer, sight);
+    draw(ctx, gbuffer, of);
     frame.release();
 }
 
-/// The frame's one-layer surfaces through the G-buffer pass's own draw, those
-/// that can be in `sight` or all, by their addresses: one order for every frame,
-/// in which a later sheet wins a tie with an earlier.
-fn draw(ctx: &Context<'_>, gbuffer: raw::Stage, sight: Option<Sight>) {
+/// Which of the frame's sheets a draw is of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Of {
+    All,
+    /// Those that can show.
+    Lit,
+}
+
+/// The frame's one-layer surfaces through the G-buffer pass's own draw, by their
+/// addresses: one order for every frame, in which a later sheet wins a tie with
+/// an earlier.
+fn draw(ctx: &Context<'_>, gbuffer: raw::Stage, of: Of) {
     // render_models re-enters `collect`'s site: the list is copied out of its lock.
-    let mut surfaces = [0; SHEETS];
-    let count = DRAWN.with(ctx.thread(), |drawn| {
-        let noted = drawn.surfaces[..drawn.count].iter().zip(&drawn.sheets);
-        let shown = noted.filter(|(_, sheet)| sight.is_none_or(|sight| sight.shows(sheet)));
-        surfaces.iter_mut().zip(shown).map(|(place, (surface, _))| *place = *surface).count()
-    });
+    let (mut surfaces, count) = DRAWN.with(ctx.thread(), |drawn| (drawn.surfaces, if of == Of::All { drawn.count } else { drawn.lit }));
     surfaces[..count].sort_unstable();
     let range = [surfaces.as_ptr(), surfaces[count..].as_ptr()];
     let mut draws = 0u32;
@@ -1059,13 +1072,11 @@ struct Looks {
     shared: Scratch,
     grids: [ColourTarget; 3],
     marks: ColourTarget,
-    gathered: ColourTarget,
-    total: ColourTarget,
+    cells: ColourTarget,
     last: Viewed,
     grid: Viewed,
     coarser: Viewed,
-    gather: Viewed,
-    sum: Viewed,
+    cell: Viewed,
     /// The mode of MARKS with the frame's lens in its second texel.
     lens: ColourTarget,
     flights: [Flight; FLIGHTS],
@@ -1080,10 +1091,10 @@ impl Looks {
         let device = frame.device;
         let parts = |by: u32| Size { width: size.width.div_ceil(by), height: size.height.div_ceil(by) };
         let target = |size| ColourTarget::make(thread, size, R32G32B32A32_FLOAT);
-        let gathered = parts(8 * 16);
-        let total = target(Size { width: STEPS.len() as u32, height: 1 })?;
+        let part = parts(8 * 16);
+        let cells = target(Size { height: part.height * STEPS.len() as u32, ..part })?;
         // SAFETY: a target we hold, and its texture.
-        let source = unsafe { total.target().texture()?.hw_resource()? };
+        let source = unsafe { cells.target().texture()?.hw_resource()? };
         let flight = || {
             // D3D11_USAGE_STAGING, no bind, D3D11_CPU_ACCESS_READ.
             let desc = Desc { usage: 3, bind: 0, cpu_access: 1 << 17, misc: 0, ..desc_of(source) };
@@ -1098,13 +1109,11 @@ impl Looks {
             shared: Scratch::of(thread, size)?,
             grids: [target(parts(8))?, target(parts(8 * 4))?, target(parts(8 * 16))?],
             marks: target(parts(8))?,
-            gathered: target(Size { height: gathered.height * STEPS.len() as u32, ..gathered })?,
-            total,
+            cells,
             last: mode_texture(device, LAST)?,
             grid: fill_texture(device, Fill::Grid)?,
             coarser: fill_texture(device, Fill::Coarser)?,
-            gather: fill_texture(device, Fill::Gather)?,
-            sum: fill_texture(device, Fill::Total)?,
+            cell: fill_texture(device, Fill::Cells)?,
             lens: target(Size { width: 2, height: 1 })?,
             flights: [flight()?, flight()?, flight()?],
         })
@@ -1116,10 +1125,11 @@ impl Looks {
         ANSWER.with(thread, |answer| *answer = answer.take().map(|(answer, age)| (answer, age + 1)).filter(|(_, age)| *age <= LASTS));
         LOOKS.with(thread, |slot| {
             let Some(looks) = slot.as_mut().and_then(|bound| bound.get_mut(thread)) else { return };
+            let size = looks.size;
             for flight in &mut looks.flights {
                 let Some((asked, age)) = flight.asked.take() else { continue };
                 let age = age + 1;
-                match flight.read() {
+                match flight.read(size) {
                     None => flight.asked = Some((asked, age)),
                     Some(marks) => ANSWER.with(thread, |answer| {
                         if answer.as_ref().is_none_or(|(_, held)| age < *held) && age <= LASTS {
@@ -1138,28 +1148,40 @@ impl Looks {
 }
 
 impl Flight {
-    /// The answer, none while the GPU has it.
-    fn read(&self) -> Option<[Option<Mark>; STEPS.len()]> {
+    /// The marks of each step in a scene of `size`, none while the GPU has them.
+    fn read(&self, size: Size) -> Option<[Few<Mark>; STEPS.len()]> {
         #[repr(C)]
         struct Mapped {
-            data: *const [[f32; 4]; STEPS.len()],
-            pitch: [u32; 2],
+            data: *const u8,
+            pitch: u32,
+            slice: u32,
         }
         /// D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT.
         const READ: u32 = 1;
         const DO_NOT_WAIT: u32 = 1 << 20;
-        let mut mapped = Mapped { data: null(), pitch: [0; 2] };
+        let [width, rows] = [size.width, size.height].map(|side| side.div_ceil(8 * 16) as usize);
+        let mut mapped = Mapped { data: null(), pitch: 0, slice: 0 };
         let d3d = immediate();
         // SAFETY: a staging texture we hold, mapped to be read, without waiting, into `mapped`.
         let hr = unsafe { raw::engine_context_map(Some(d3d), Some(self.copy.0), 0, READ, DO_NOT_WAIT, (&raw mut mapped).cast()) };
         if (hr as i32) < 0 || mapped.data.is_null() {
             return None;
         }
-        // SAFETY: the one row of its texels of four f32, until the unmap below.
-        let texels = unsafe { mapped.data.read_unaligned() };
+        let mut marks = [Few::NONE; STEPS.len()];
+        for (step, marks) in marks.iter_mut().enumerate() {
+            for cell in 0..rows * width {
+                let at = (step * rows + cell / width) * mapped.pitch as usize + cell % width * size_of::<[f32; 4]>();
+                // SAFETY: a texel of four f32 of the texture, which was made `width` by `rows` a step
+                // for this size, until the unmap below.
+                let texel = unsafe { mapped.data.add(at).cast::<[f32; 4]>().read_unaligned() };
+                if let Some(mark) = Mark::parse(texel) {
+                    marks.add(mark);
+                }
+            }
+        }
         // SAFETY: mapped above, through the same context.
         unsafe { raw::engine_context_unmap(Some(d3d), Some(self.copy.0), 0) };
-        Some(texels.map(Mark::parse))
+        Some(marks)
     }
 }
 
@@ -1213,7 +1235,7 @@ impl Look {
     }
 
     pub fn sheets(&self, ctx: &Context<'_>) {
-        nearest(ctx, &self.frame, self.gbuffer, &self.looks.shared, self.looks.last.view.ptr(), &self.whole(), None, 0);
+        nearest(ctx, &self.frame, self.gbuffer, &self.looks.shared, self.looks.last.view.ptr(), &self.whole(), Of::All, 0);
     }
 
     /// The fills, each from what the one before it made.
@@ -1232,11 +1254,10 @@ impl Look {
         fill(coarsest, [shader_view(coarse), null_mut(), null_mut()], coarser);
         looks.say_lens(frame, &view.camera);
         fill(&looks.marks, [grid, coarse, coarsest].map(shader_view), shader_view(&looks.lens));
-        fill(&looks.gathered, [shader_view(&looks.marks), null_mut(), null_mut()], looks.gather.view.ptr());
-        fill(&looks.total, [shader_view(&looks.gathered), null_mut(), null_mut()], looks.sum.view.ptr());
+        fill(&looks.cells, [shader_view(&looks.marks), null_mut(), null_mut()], looks.cell.view.ptr());
         // SAFETY: a target we hold, and its texture.
-        let total = unsafe { looks.total.target().texture().and_then(|texture| texture.hw_resource()) };
-        frame.copy(looks.flights[self.flight].copy.0, total.expect("glass_layer: the look's answer"));
+        let cells = unsafe { looks.cells.target().texture().and_then(|texture| texture.hw_resource()) };
+        frame.copy(looks.flights[self.flight].copy.0, cells.expect("glass_layer: the look's answer"));
         self.looks.flights[self.flight].asked = Some((self.asked, 0));
         SINCE.with(thread, |since| *since = 0);
         LOOKS.with(thread, |slot| *slot = Some(ThreadBound::new(thread, self.looks)));
@@ -1309,8 +1330,6 @@ pub struct Pass {
     frame: Frame,
     kept: Kept,
     region: Region,
-    /// The room the region shows.
-    sight: Sight,
     /// The frame's own depth-stencil view.
     depth: u32,
     gbuffer: raw::Stage,
@@ -1357,9 +1376,8 @@ impl Pass {
     /// At `glass_layer.stage_done` after the water: a depth-stencil for the
     /// glass alone, and nothing of the first layer in what the stages accumulate
     /// in. None when the device refuses the run's targets: the console says so.
-    pub fn begin(ctx: &Context<'_>, shown: Seen) -> Option<Pass> {
+    pub fn begin(ctx: &Context<'_>, region: Region) -> Option<Pass> {
         let thread = ctx.thread();
-        let region = shown.region;
         // SAFETY: the site, on the render thread.
         let frame = unsafe { Frame::at(ctx) }.expect("glass_layer: the frame's renderer, context and device");
         // SAFETY: the frame's scene, alive while its stages run.
@@ -1403,10 +1421,7 @@ impl Pass {
             }
             raw::engine_context_clear_depth_stencil(Some(frame.d3d), kept.depth.view() as usize as *mut c_void, CLEAR_DEPTH_STENCIL, 1.0, 0);
         }
-        // SAFETY: the site's frame, between two of its stages.
-        let view = unsafe { View::of(frame.context, frame.size()) };
-        let sight = Sight::of(&shown, &view.view_projection);
-        Some(Pass { frame, kept, region, sight, depth, gbuffer })
+        Some(Pass { frame, kept, region, depth, gbuffer })
     }
 
     fn confine(&self) {
@@ -1415,7 +1430,7 @@ impl Pass {
 
     /// The view depth of the nearest see-through fragment at each pixel of the region.
     pub fn nearest(&self, ctx: &Context<'_>) {
-        nearest(ctx, &self.frame, self.gbuffer, &self.kept.shared, self.kept.last.view.ptr(), &self.region, Some(self.sight), self.depth);
+        nearest(ctx, &self.frame, self.gbuffer, &self.kept.shared, self.kept.last.view.ptr(), &self.region, Of::Lit, self.depth);
     }
 
     /// The see-through texels into the G-buffer, over the first layer's:
@@ -1431,7 +1446,7 @@ impl Pass {
         let step = self.kept.step.view.ptr();
         frame.slots([depth_view(opaque_depth(ctx, frame)), nearest, null_mut(), step]);
         bound();
-        draw(ctx, self.gbuffer, Some(self.sight));
+        draw(ctx, self.gbuffer, Of::Lit);
         frame.release();
         frame.slots([null_mut(), null_mut(), null_mut(), step]);
     }
@@ -1461,7 +1476,6 @@ impl Pass {
     /// beside the glass once more, which nothing reads after the frame's composition.
     pub fn decals(&self, ctx: &Context<'_>) {
         let thread = ctx.thread();
-        SIGHT.with(thread, |slot| *slot = Some(self.sight));
         let on_glass = |volume: &Volume| meets(thread, volume);
         let _met = (Narrowed::of(Painted::of(&self.frame), on_glass), Narrowed::of(Decals::of(&self.frame), on_glass));
         self.confine();
@@ -1503,7 +1517,6 @@ impl Pass {
     pub fn give_back(&self, ctx: &Context<'_>) {
         let Pass { frame, kept, gbuffer, .. } = self;
         let thread = ctx.thread();
-        SIGHT.with(thread, |slot| *slot = None);
         let glass = kept.shared.colour.target();
         frame.bind([Some(glass), None, None, None]);
         // SAFETY: the backend's clear of the bound target.
@@ -1554,8 +1567,8 @@ impl Pass {
         let Pass { frame, kept, .. } = self;
         let thread = ctx.thread();
         // From here to the last of the draws before the panes nothing is drawn beside the region.
-        let sight = self.sight.from_the_eye();
-        let in_sight = |volume: &Volume| sight.holds(volume);
+        let sight = seen(thread).map(|seen| seen.sight.from_the_eye());
+        let in_sight = |volume: &Volume| sight.is_none_or(|sight| sight.holds(volume));
         let later = (Narrowed::of(Forward::of(frame), in_sight), Narrowed::of(Emitters::of(frame), in_sight));
         LATER.with(thread, |slot| *slot = Some(ThreadBound::new(thread, later)));
         tell(thread, Part::RoomPicture, Reads::Nearest);

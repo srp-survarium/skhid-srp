@@ -14,13 +14,7 @@ One sheet a pixel, the nearest (the owner, 2026-12-22: "make sure the picture is
 yourself"). That is what `use_olta` ("one-layer transparency") always showed and what the art's
 opacity is set for; see "Why one sheet".
 
-Status, 2026-12-22: built on `feat/glass-layer` (exe patch 447). An earlier state (the layer's run
-without the confinement and the nearest-sheet draws) loaded Vector Laboratory headless and drew its
-floor glass. The nearest-sheet draws after it are linted, their unit tests and the pack's proofs pass,
-and they have not run in a game. On `feat/glass-effects` the draws after the water are split at the
-panes (pack `glass-layer@2`): the exe builds, the unit tests pass, the pack's programs were made for a
-sample of every family and all of the distortion's; the whole pack is not built. Not run in a game,
-not played, not timed.
+In players' hands since revision 116. What it costs, and what decides that it runs, is below (2026-12-31, #5145).
 
 ## Why not the two earlier ways
 
@@ -114,8 +108,8 @@ So the GPU is asked where glass shows (**the look**, `Looks`, every other frame 
 1. every sheet's see-through texels drawn for their view depth over the whole screen, hidden or not (`nearest`);
 2. fills of small targets (`glass_composite.ps`): the **grid**, a texel for 8x8 pixels, has the farthest and nearest
    opaque view depth, the largest jump of 1/depth between two pixels side by side, and the least view depth of the
-   glass, below 0 where a pixel shows it; two coarser grids; the **marks**; and the marks' rectangle with the least
-   depth of the glass in them;
+   glass, below 0 where a pixel shows it; two coarser grids; the **marks**; and the **cells**, for 16x16 marks (128
+   pixels a side) the marked ones' rectangle and the least depth of the glass in them;
 3. a copy the CPU reads when the GPU is done (`Map`, no wait), two or three frames later.
 
 An answer is about the look's eye and is used from another. A turn changes nothing of what hides what; a step does. So
@@ -126,11 +120,13 @@ screen, and no jump of depth there opens to a pixel: what is behind an edge is n
 The first person covers nothing for longer than its frame.
 
 The frame that uses it (`look::shown`, when its G-buffer is drawn) takes the marks of the shortest step its eye is
-within, and their rectangle as the rays from the look's eye through it, from the glass's least depth on, seen from its own
-eye. What the look was not asked adds to it: a surface it did not draw, or that has moved since, its whole box; of one
-that was partly off the look's screen, the part of this screen that was. With no answer (the first frames, a step over 35
-cm, an answer older than 8 frames) it is all the boxes. So a pane that comes round a corner, in from the screen's edge or
-into the world is in the first frame that shows it. Where nothing is left there is no run.
+within, joins the cells into at most eight rectangles (`Few`: panes far apart stay apart), and has each as the rays from
+the look's eye through it, from its glass's least depth on, seen from its own eye. What the look was not asked adds to
+them: a surface it did not draw, or that has moved since, its whole box; of one that was partly off the look's screen, the
+part of this screen that was. With no answer (the first frames, a step over 35 cm, an answer older than 8 frames) they are
+the boxes. So a pane that comes round a corner, in from the screen's edge or into the world is in the first frame that
+shows it. Where nothing is left there is no run. The run's scissor is the one rectangle around the parts; what is drawn on
+a volume, and the sheets themselves, go by the parts.
 
 What this does not hold for is what an opaque surface has no better (the hi-Z's answers, renderer-026g.md 5.7): glass
 wholly hidden by a thing that then moves away (a door, a person) shows when the next answer comes, up to five frames later.
@@ -148,7 +144,8 @@ AA's jitter from frame to frame and with every step of the eye.
 
 So the run chooses by view depth in a 32-bit float, and by a fixed order where that cannot tell:
 
-1. **The depth draw** (`Run::Nearest`). Every noted surface drawn with no depth buffer into an
+1. **The depth draw** (`Run::Nearest`). The noted surfaces that can show, drawn before the frame's depth-stencil
+   (tested, not written; in a frame with a look all of them, without it: what is nearest is the same) into an
    R32_FLOAT target of the layer's own under a MIN blend, each see-through fragment writing its view
    depth (`SV_Position.w`; mode texel 128). The target then holds the least view depth of the glass at
    each pixel. A float's step is 6e-8 of the value: 2.4 micrometres at 40 m, against the depth buffer's
@@ -156,7 +153,7 @@ So the run chooses by view depth in a 32-bit float, and by a fixed order where t
 2. **The layer's draw** (`Run::Sheets`; mode texel 255). The same surfaces into the G-buffer with depth
    function ALWAYS, depth and stencil written. The program keeps a see-through fragment only when its
    view depth is within `2.5e-4 m + 2^-20 of the distance` of the least (the nearest sheet's own plane)
-   and its depth is not behind the opaque depth (read from the kept depth-stencil: the hardware's
+   and its depth is not behind the opaque depth (read from the frame's depth-stencil: the hardware's
    LESS_EQUAL, done in the program because the hardware test is off). Of the fragments kept at a pixel
    the last drawn stays, with its own depth.
 3. **One order.** The surfaces are drawn sorted by their addresses, and a surface's triangles in its
@@ -215,8 +212,7 @@ the game's descriptor, so the colour, the normal, the parameters and the write m
 - a decal that covers (SRC_ALPHA / INV_SRC_ALPHA): a + (1 - a) x g. The glass is as solid as the decal;
 - a decal that darkens or brightens (ZERO / SRC_COLOR, SRC_ALPHA / ONE): g. As see-through as it was.
 
-Which pixels are glass is read from a copy of the albedo taken before the decals, never from the alpha
-after them. The materials with `draw_to_gbuffer` (42 in the game and the packs: 34 multiply, 8 additive)
+Which pixels are glass is told by the stencil the sheets wrote, never by the alpha after the decals. The materials with `draw_to_gbuffer` (42 in the game and the packs: 34 multiply, 8 additive)
 have no stencil test, so in the run they are drawn beside the glass too, into an albedo nothing reads
 there any more.
 
@@ -248,8 +244,8 @@ The run is kept to the glass in three ways. Each leaves every value a glass pixe
   apply, the reflection mask) is shown the glass's (`tests_nothing`, `Replaced::Glass`): nothing reads what it wrote
   beside the glass.
 - **What is drawn on a volume.** The run needs a lamp, a probe, an ambient light, a decal or a surface drawn into the
-  albedo only where it can be on the glass: in the room the region shows from the nearest glass on (`Sight`, five
-  half-spaces), and touching a noted surface's box. The probes, ambient lights, decals and those surfaces are walked from
+  albedo only where it can be on the glass: in one of the rooms the parts show from their nearest glass on (`Sight`, five
+  half-spaces each), and touching the box of a surface that can show. The probes, ambient lights, decals and those surfaces are walked from
   lists of the scene view, which hold for the run only those (`Narrowed`; whole again, in their order, after); the draws
   before the panes and the room's picture, which are kept to the region, take the forward surfaces and the emitters so
   too, from the eye on. A lamp is left out in the walk itself (`Lamp::reach`, `glass_layer.light` at 0x193504), by a ball
@@ -392,19 +388,15 @@ from the placed models, 2026-12-22. A map that puts glass in water needs the wat
 
 ## Video memory
 
-Kept only after the first frame with one-layer glass on the screen, at the scene's size, in bytes a pixel:
-the kept frame, later the room (4), the kept depth-stencil (4), the albedo with the sheets in it (4), the
-lit particles at full size (8), the mask of the haze behind the panes (1): 21, or 74 MiB at 2560x1440. The
-nearest's view depth (4) and the glass's light (8) are the resolve's own scratch targets (`Scratch`,
-`render_size.rs`: one owner a frame at a time, freed with the last holder); without anti-aliasing the run
-makes them. A 0.11 weather's map keeps the light too (4). Not kept: the half-size depth, the sun's mask and
-the AO's targets and histories, which nothing after the water reads.
+Kept only after the first frame with one-layer glass in the view, at the scene's size, in bytes a pixel:
+the room (4), the run's own depth-stencil (4), the lit particles at full size (8), the mask of the haze behind the
+panes (1): 17, or 60 MiB at 2560x1440. The nearest's view depth (4) and the glass's light (8) are the resolve's own
+scratch targets (`Scratch`, `render_size.rs`: one owner a frame at a time, freed with the last holder); without
+anti-aliasing the run makes them. A 0.11 weather's map keeps the light too (4). The look's targets are 2 MiB. Not kept:
+the half-size depth, the sun's mask and the AO's targets and histories, which nothing after the water reads.
 
 ## Open
 
-- Not run in a game since the nearest-sheet draws, the confinement and the split of the later draws were
-  written; not timed. The split's cost is slots 15 to 18, 20 and 21 submitted twice, 3 twice more and 19
-  once more, the lit particles two times more at full size, all but the first part inside the region.
 - The repeatable check (the floor shards from 2 to 20 m in small steps: no pixel of
   the glass may change between frames of one pose beyond the picture's noise, against the same poses on
   the release's exe) waits for the machine. It measures change, not which sheet a pixel shows; that
@@ -421,5 +413,5 @@ the AO's targets and histories, which nothing after the water reads.
 Each is a red console line, once a run of the game, and nothing is drawn in its place (`vostok::console::Fault`):
 
 - a decal with a blend other than the three of `Decal::of`: it is not drawn on the glass;
-- a one-layer material on a first-person model, or a surface past the 4096th of a frame: its see-through parts;
+- a one-layer material on a first-person model, or a surface past the 1024th of a frame: its see-through parts;
 - the render device refusing the layer's targets: the frame goes on as one without panes.
