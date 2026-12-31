@@ -296,6 +296,7 @@ fn settled(journal: Option<Arc<Journal>>, stays: &[u32]) -> (Reward, Account) {
                 entered: true,
                 present_at_end: last,
                 left: !last,
+                on_roster_at_end: last,
                 time_in_match_ms: stay * 1000,
                 statistics: Some(statistics),
                 pay_statistics: None,

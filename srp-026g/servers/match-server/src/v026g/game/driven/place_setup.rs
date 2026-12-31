@@ -1,5 +1,6 @@
 //! What the bots are told of one place before the match begins ([`PlaceSetup`]), and how a place's profile is read for it: the
-//! worlds' later word on a place is read by the same ([`Game::observe_stock`]).
+//! worlds' later word on a place is read by the same ([`Game::observe_stock`]). This is what is kept by place, for a bot or a
+//! human and whether a bot is in it or not; what a bot itself holds of its profile it takes as it is armed (`Bot::arm_issued`).
 
 use survarium::v026g::bot_skills::KitSpeeds;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
@@ -9,10 +10,9 @@ use crate::v026g::bots::guns::first_kit;
 use crate::v026g::bots::kin::SpeedBonuses;
 use crate::v026g::bots::live_grenades::{Player, Throws};
 use crate::v026g::bots::reflex::{EnemyShot, WeaponKind};
-use crate::v026g::bots::stock::Pantry;
 use crate::v026g::bots::zone_cost::ZoneArmour;
 
-/// What the bots are told of one place, all read from its profile.
+/// What the bots are told of one place to keep by place, all read from its profile.
 pub(super) struct PlaceSetup {
     /// The kit its first life is in: what it is taken for until a world names the kit in use.
     kit: u8,
@@ -21,8 +21,6 @@ pub(super) struct PlaceSetup {
     enemy_shot: Option<EnemyShot>,
     shot_reach: Option<f32>,
     throws: Throws,
-    pantry: Pantry,
-    armour: ZoneArmour,
     /// [crossing prewarm] Every kit's armour, in order: the crossings a bot can ask all match are made at map load.
     kit_armours: Vec<ZoneArmour>,
     speed_bonuses: SpeedBonuses,
@@ -43,8 +41,6 @@ impl PlaceSetup {
             enemy_shot: EnemyShot::of_profile(profile, kit, 7),
             shot_reach: shot_reach_of(profile),
             throws: Throws::of_profile(profile, Player::of(driven), true),
-            pantry: Pantry::of_profile(profile),
-            armour: zone_armour_of(profile, kit),
             kit_armours: (0..profile.kits.len()).map(|kit| zone_armour_of(profile, kit)).collect(),
             speed_bonuses: kit_speed_bonuses(profile, kit),
             quiet_steps: kit_quiet_steps(profile, kit),
@@ -55,18 +51,14 @@ impl PlaceSetup {
 }
 
 impl Walkers {
-    /// The next place in order, as `setup` has it: the bots are told of it, and it gets its entry in each table of what was
-    /// last sent.
-    pub(super) fn set_up_next_place(&mut self, setup: PlaceSetup) {
-        let place = self.picked.len();
+    /// Tells the bots of `place` as `setup` has it. Gives what they were told, for its row of [`Walkers::told`].
+    pub(super) fn tell(&mut self, place: usize, setup: PlaceSetup) -> PlaceTold {
         let PlaceSetup {
             kit,
             weapon,
             enemy_shot,
             shot_reach,
             throws,
-            pantry,
-            armour,
             kit_armours,
             speed_bonuses,
             quiet_steps,
@@ -77,8 +69,6 @@ impl Walkers {
         self.bots.set_enemy_shot_of(place, enemy_shot);
         self.bots.set_shot_reach_of(place, shot_reach);
         self.bots.set_throws(place, throws);
-        self.bots.set_pantry(place, pantry);
-        self.bots.set_zone_armour(place, armour);
         self.bots.set_kit_armours(place, kit_armours);
         self.bots.set_speed_bonuses(place, speed_bonuses);
         self.bots.set_quiet_steps(place, quiet_steps);
@@ -87,10 +77,13 @@ impl Walkers {
             self.bots.set_speed_candidates(place, speeds.candidates());
             self.bots.set_none_speed_level(place, Some(speeds.none));
         }
-        self.speed_kits.push(speeds.map(|_| SpeedKit { kit, hands_slot: None, rung: None }));
-        self.armour_kits.push(kit);
-        self.held_weapons.push(Some((kit, 7, None)));
-        self.picked.push(None);
+        PlaceTold {
+            speed_kit: speeds.map(|_| SpeedKit { kit, hands_slot: None, rung: None }),
+            armour_kit: kit,
+            held_weapon: (kit, 7, None),
+            picked: None,
+            rung: None,
+        }
     }
 }
 

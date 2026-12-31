@@ -3,11 +3,13 @@
 //! clocks, histories and normal input relay while this state machine waits.
 
 use super::*;
-use session::matchmaking_policy::{self as policy, Closed};
+use crate::v026g::game::places::BotPlace;
+use session::matchmaking_policy::{self as policy, BotRefill, Closed};
 use srp_validate::Team;
 use survarium::v026g::match_msgs::late_join::{Prepare, Prepared, Proposal, Status};
 use survarium::v026g::match_msgs::{MAX_PLAYERS, id};
 
+mod refill;
 mod retire;
 use retire::Replacements;
 pub(super) use retire::RetireOrder;
@@ -252,7 +254,9 @@ impl Game {
     /// A disconnected player keeps one place until the registry releases
     /// it. Only a match whose bots make room asks the registry, while someone is on the way in.
     pub(crate) fn refresh_held_places(&mut self, registry: &crate::v026g::registry::MatchRegistry) {
-        if self.replaces_bots()
+        // With the bots' refill on, a place is not told by its seat (`Game::place_state`).
+        if self.settings.timing.bot_refill == BotRefill::Off
+            && self.replaces_bots()
             && self
                 .admissions
                 .iter()
@@ -444,14 +448,20 @@ impl Game {
         if let Some(closed) = self.closed_to_joiners() {
             return Err(closed);
         }
+        let open_for = self.time_to_come_in(now)?;
+        now.checked_add(open_for).ok_or(Closed::LastSeconds)
+    }
+
+    /// How long one still comes into the match, joiner or bot: what is left of its time before
+    /// its last [`policy::LOAD_MARGIN`], or why there is none.
+    fn time_to_come_in(&self, now: Instant) -> Result<Duration, Closed> {
         let Some(limit) = self.artefact_hunt_limit().or_else(|| self.rule.time_limit_at()) else {
             return Err(Closed::Loading);
         };
         let remaining = Duration::from_millis(u64::from(limit.saturating_sub(self.clock(now))));
         remaining
-            .checked_sub(session::matchmaking_policy::LOAD_MARGIN)
+            .checked_sub(policy::LOAD_MARGIN)
             .filter(|open_for| !open_for.is_zero())
-            .and_then(|open_for| now.checked_add(open_for))
             .ok_or(Closed::LastSeconds)
     }
 
@@ -791,6 +801,7 @@ impl Game {
         }
         self.check_joiner_worlds(&caught_up, now);
         self.enter_group(caught_up, clock, now);
+        self.refill_bots(clock, now);
         // A member that caught up, or waits for the balance, and is past
         // its deadline had its entry check above first: when its group
         // shrank (its last slow member failed, by a timeout here or by its
@@ -1032,11 +1043,12 @@ impl Game {
                     );
                     leaving
                 }
-                Replacements::Wait => {
+                Replacements::Wait { waited_for } => {
                     let admission = self.admissions[caught_up[0]].as_mut().unwrap();
                     if !std::mem::replace(&mut admission.waits_for_balance, true) {
                         log::info!("Match {:#x}: {caught_up:?} waiting for a safe bot departure", self.id);
                     }
+                    self.hurry_entries(&waited_for, clock, now);
                     return;
                 }
             };
@@ -1089,8 +1101,11 @@ impl Game {
         let team = |index: usize| Team::of(self.formed.places[index].team);
         let mut sides = [0usize; 2];
         for index in 0..self.players() {
-            let in_match = self.places.has_driver(index)
-                || !self.waiting_entry(index)
+            // A bot on its way back is one of its side's already (`refill`).
+            let in_match = matches!(
+                self.places.bot(index),
+                Some(BotPlace::Coming(_) | BotPlace::In { .. } | BotPlace::Returning { .. })
+            ) || !self.waiting_entry(index)
                 && self.peers[index]
                     .as_ref()
                     .is_some_and(|peer| peer.stage != Stage::Gone);

@@ -1,13 +1,15 @@
 //! Which of the server's bots leave a match being played for the newcomers
-//! who take their places ([`Game::replacements`]), by the newest trusted
+//! who take their places ([`Game::replacements`]) and for the players who
+//! come back to theirs ([`Game::bots_past_the_fill`]), by the newest trusted
 //! world ([`Game::retirement_order`]). When newcomers may come, and when
-//! they enter, is the late join's (`late_join.rs`).
+//! they enter, is the late join's (`late_join.rs`); when a bot comes back,
+//! `refill.rs`'s.
 
 use super::*;
 use crate::v026g::game::places::{BotPlace, HumanPlace, PlaceState};
 use crate::v026g::race::Race;
 use crate::v026g::registry;
-use session::matchmaking_policy::BotFill;
+use session::matchmaking_policy::{BotFill, BotRefill};
 use srp_validate::Team;
 
 /// The server's bots that may make room for a newcomer, by the match's
@@ -20,8 +22,10 @@ pub(in crate::v026g::game) enum RetireOrder {
     Own(OwnOrder),
 }
 
-/// [`RetireOrder`] where every player is alone: every bot of the match is
-/// in one of the two lists.
+/// [`RetireOrder`] where every player is alone: every bot of the match the
+/// world was read for is in one of the two lists. One back since is in
+/// neither: [`OwnOrder::make_room`] takes it for one the world does not tell
+/// of, and [`Game::bots_past_the_fill`] sees it from the next world on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in crate::v026g::game) struct OwnOrder {
     leave: Vec<usize>,
@@ -73,19 +77,66 @@ impl RetireOrder {
     }
 }
 
+/// Who a match sends out now, of those a leave is wanted of.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Departures {
+    pub(super) leaving: Vec<usize>,
+    /// Where those leaving are fewer than wanted: the order's bots that may
+    /// not leave now ([`Game::hurry_entries`]).
+    pub(super) passed_over: Vec<usize>,
+}
+
+impl Departures {
+    /// The first `count` bots of `order` that `may_leave` now.
+    fn of(order: &[usize], count: usize, may_leave: impl Fn(usize) -> bool) -> Self {
+        let (mut leaving, mut passed_over): (Vec<usize>, Vec<usize>) =
+            order.iter().copied().partition(|&bot| may_leave(bot));
+        if leaving.len() >= count {
+            passed_over.clear();
+        }
+        leaving.truncate(count);
+        Self { leaving, passed_over }
+    }
+
+    /// These and `other`'s.
+    fn and(mut self, other: Self) -> Self {
+        self.leaving.extend(other.leaving);
+        self.passed_over.extend(other.passed_over);
+        self
+    }
+}
+
 impl OwnOrder {
-    /// `count` bots of those `in_match` make room. The match's places are
-    /// the cap here: who stays had one already.
-    fn make_room(&self, count: usize, in_match: impl Fn(usize) -> bool) -> Replacements {
-        let leaving: Vec<usize> =
-            self.leave.iter().copied().filter(|&place| in_match(place)).take(count).collect();
+    /// Whether the bot at `place`, in the match, may leave later though not
+    /// now: its entry is still to be played, or the world does not tell of it.
+    fn may_leave_later(&self, place: usize, may_leave: impl Fn(usize) -> bool) -> bool {
+        match self.stay.iter().find(|&&(staying, _)| staying == place) {
+            Some(&(_, why)) => why == Stays::Unknown,
+            None => !self.leave.contains(&place) || !may_leave(place),
+        }
+    }
+
+    /// `count` bots make room, each once it `may_leave`; `in_match` are the
+    /// match's. The match's places are the cap here: who stays had one already.
+    fn make_room(
+        &self,
+        count: usize,
+        in_match: impl IntoIterator<Item = usize>,
+        may_leave: impl Fn(usize) -> bool,
+    ) -> Replacements {
+        let Departures { leaving, .. } = Departures::of(&self.leave, count, &may_leave);
         let over = count - leaving.len();
         if over == 0 {
-            Replacements::Enter { leaving }
-        } else if self.stay.iter().any(|&(place, why)| why == Stays::Unknown && in_match(place)) {
-            Replacements::Wait
-        } else {
+            return Replacements::Enter { leaving };
+        }
+        let waited_for: Vec<usize> = in_match
+            .into_iter()
+            .filter(|&place| self.may_leave_later(place, &may_leave))
+            .collect();
+        if waited_for.is_empty() {
             Replacements::EnterBeside { leaving, over }
+        } else {
+            Replacements::Wait { waited_for }
         }
     }
 }
@@ -101,8 +152,9 @@ pub(super) enum Replacements {
     /// objective ([`Stays`]). A lead can last to the end: waiting for it to
     /// pass would let the newcomers run out of time.
     EnterBeside { leaving: Vec<usize>, over: usize },
-    /// No bot can leave safely as the match stands: the newcomers wait.
-    Wait,
+    /// No bot can leave safely as the match stands: the newcomers wait, for
+    /// these bots among others ([`Game::hurry_entries`]).
+    Wait { waited_for: Vec<usize> },
 }
 
 /// Who carries Artifact Hunt's artefact, as the rule of a map of these
@@ -206,16 +258,107 @@ impl Game {
         )
     }
 
-    /// Who has the place at `index` as `entering` come in: they, the bots
-    /// still in the match, and the players in it or whose place is held.
-    fn playing(&self, index: usize, entering: &[usize]) -> Option<Playing> {
-        match self.place_state(index) {
-            PlaceState::Bot(BotPlace::Coming(_) | BotPlace::In(_)) => Some(Playing::Bot),
-            PlaceState::Bot(BotPlace::Out) => None,
-            PlaceState::Human(HumanPlace::In | HumanPlace::Held) => Some(Playing::Human),
-            PlaceState::Human(HumanPlace::Coming | HumanPlace::Open) => {
+    /// Who has the place at `index` as `entering` come in: they, and the
+    /// bots and players in the match. With the bots' refill off, also a bot
+    /// yet to enter and a player whose place is kept, as no bot can make
+    /// room for them later.
+    fn playing(&self, index: usize, entering: &[usize], clock: u32) -> Option<Playing> {
+        let to_come_count = self.settings.timing.bot_refill == BotRefill::Off;
+        match self.place_state(index, clock) {
+            PlaceState::Bot(BotPlace::In { .. }) => Some(Playing::Bot),
+            PlaceState::Bot(BotPlace::Coming(_)) => to_come_count.then_some(Playing::Bot),
+            PlaceState::Bot(BotPlace::Out { .. } | BotPlace::Returning { .. }) => None,
+            PlaceState::Human(HumanPlace::In) => Some(Playing::Human),
+            PlaceState::Human(HumanPlace::Kept) if to_come_count => Some(Playing::Human),
+            PlaceState::Human(HumanPlace::Coming | HumanPlace::Kept | HumanPlace::Away | HumanPlace::Open) => {
                 entering.contains(&index).then_some(Playing::Human)
             }
+        }
+    }
+
+    /// Whether the bot at `place` may be sent out now: it has its driver, and
+    /// with the bots' refill on it has entered and every game has played that
+    /// entry (a bot just back may not be in a game yet, which would drop its
+    /// leave).
+    fn may_leave(&self, place: usize) -> bool {
+        match self.settings.timing.bot_refill {
+            BotRefill::Off => self.places.has_driver(place),
+            BotRefill::On { .. } => matches!(
+                self.places.bot(place),
+                Some(BotPlace::In { entered, .. }) if self.not_played(*entered).is_empty()
+            ),
+        }
+    }
+
+    /// The order of the newest trusted world, if it is fresh enough to go by.
+    fn fresh_order(&self, clock: u32) -> Option<&RetireOrder> {
+        self.state
+            .as_ref()
+            .filter(|state| clock.saturating_sub(state.time) <= FRESH_SNAPSHOT_MS)
+            .map(|state| &state.retire)
+    }
+
+    /// A leave is wanted and waits, among others, for `bots`. Where one's
+    /// entry has not been played by every game, so that it may not leave
+    /// ([`Self::may_leave`]), and those games were waited for long enough, they
+    /// are started again from a world that has it, as for a place that is
+    /// entered again ([`Self::restart_behind`]). Only that restart is capped:
+    /// the leave still waits until the games have loaded, or are gone. Nothing
+    /// with the bots' refill off.
+    pub(super) fn hurry_entries(&mut self, bots: &[usize], clock: u32, now: Instant) {
+        if self.settings.timing.bot_refill == BotRefill::Off {
+            return;
+        }
+        for &bot in bots {
+            let Some(&BotPlace::In { entered, .. }) = self.places.bot(bot) else {
+                continue;
+            };
+            let behind = self.not_played(entered);
+            if behind.is_empty() {
+                continue;
+            }
+            // Waited for since the entry; one that has loaded or shown that it goes on since
+            // (`Peer::simulating_at`), from then: it does not stand, and may not have had time to show a tick.
+            let since_entry = Duration::from_millis(u64::from(clock.saturating_sub(entered)));
+            let waited = behind
+                .iter()
+                .filter_map(|&game| self.peers[game].as_ref()?.simulating_at)
+                .fold(since_entry, |waited, at| waited.min(now.saturating_duration_since(at)));
+            self.restart_behind(&behind, waited, entered, "a bot's entry", now);
+        }
+    }
+
+    /// The bots to send out now of a match that has more players in it than
+    /// its `fill`: a team's past its size from that team, or where every
+    /// player is alone those past the fill in all, of those that may leave
+    /// ([`Self::may_leave`]), in the order of the newest trusted world. A side
+    /// with none that may waits, and holds up no other.
+    pub(super) fn bots_past_the_fill(&self, fill: BotFill, clock: u32) -> Departures {
+        let there = (0..self.players()).filter(|&index| self.place_state(index, clock).is_in());
+        let is_bot = |index: usize| self.places.bot(index).is_some();
+        match (fill, self.fresh_order(clock)) {
+            (BotFill::Teams(fill), Some(RetireOrder::Teams(order))) => {
+                let mut total = [0; 2];
+                let mut bots = [0; 2];
+                for index in there {
+                    let Some(team) = Team::of(self.formed.places[index].team) else {
+                        continue;
+                    };
+                    total[team.index()] += 1;
+                    bots[team.index()] += usize::from(is_bot(index));
+                }
+                order
+                    .iter()
+                    .zip(fill.over(total, bots))
+                    .map(|(side, count)| Departures::of(side, count, |bot| self.may_leave(bot)))
+                    .fold(Departures::default(), Departures::and)
+            }
+            (BotFill::Own(fill), Some(RetireOrder::Own(order))) => {
+                let total = there.clone().count();
+                let bots = there.filter(|&index| is_bot(index)).count();
+                Departures::of(&order.leave, fill.over(total, bots), |bot| self.may_leave(bot))
+            }
+            (BotFill::Teams(_) | BotFill::Own(_), _) => Departures::default(),
         }
     }
 
@@ -225,50 +368,51 @@ impl Game {
         let Some(fill) = self.formed.bot_fill.filter(|_| self.replaces_bots()) else {
             return Replacements::Enter { leaving: Vec::new() };
         };
-        let there = (0..self.players()).filter_map(|index| Some((index, self.playing(index, entering)?)));
-        let order = || {
-            self.state
-                .as_ref()
-                .filter(|state| clock.saturating_sub(state.time) <= FRESH_SNAPSHOT_MS)
-                .map(|state| &state.retire)
-        };
-        let in_match = |bot: usize| self.places.has_driver(bot);
+        let there =
+            (0..self.players()).filter_map(|index| Some((index, self.playing(index, entering, clock)?)));
+        let order = || self.fresh_order(clock);
+        let may_leave = |bot: usize| self.may_leave(bot);
+        // Nothing to hurry: no order, a player of no side, or a match no number of bots can make room in.
+        let wait = || Replacements::Wait { waited_for: Vec::new() };
         match fill {
             BotFill::Teams(fill) => {
                 let mut bots = [0; 2];
                 let mut total = [0; 2];
                 for (index, who) in there {
                     let Some(team) = Team::of(self.formed.places[index].team) else {
-                        return Replacements::Wait;
+                        return wait();
                     };
                     total[team.index()] += 1;
                     bots[team.index()] += usize::from(who == Playing::Bot);
                 }
                 let Some(counts) = fill.retire_bots(total, bots) else {
-                    return Replacements::Wait;
+                    return wait();
                 };
                 if counts == [0; 2] {
                     return Replacements::Enter { leaving: Vec::new() };
                 }
                 let Some(RetireOrder::Teams(order)) = order() else {
-                    return Replacements::Wait;
+                    return wait();
                 };
-                let mut leaving = Vec::new();
-                for (side, count) in order.iter().zip(counts) {
-                    let before = leaving.len();
-                    leaving.extend(side.iter().copied().filter(|&bot| in_match(bot)).take(count));
-                    if leaving.len() - before < count {
-                        return Replacements::Wait;
-                    }
+                let Departures { leaving, passed_over } = order
+                    .iter()
+                    .zip(counts)
+                    .map(|(side, count)| Departures::of(side, count, may_leave))
+                    .fold(Departures::default(), Departures::and);
+                if leaving.len() < counts.iter().sum() {
+                    Replacements::Wait { waited_for: passed_over }
+                } else {
+                    Replacements::Enter { leaving }
                 }
-                Replacements::Enter { leaving }
             }
             BotFill::Own(fill) => {
                 let (bots, humans): (Vec<_>, Vec<_>) = there.partition(|&(_, who)| who == Playing::Bot);
                 match (fill.retire_bots(humans.len(), bots.len()), order()) {
                     (Some(0), _) => Replacements::Enter { leaving: Vec::new() },
-                    (Some(count), Some(RetireOrder::Own(order))) => order.make_room(count, in_match),
-                    (Some(_), Some(RetireOrder::Teams(_)) | None) | (None, _) => Replacements::Wait,
+                    (Some(count), Some(RetireOrder::Own(order))) => {
+                        order.make_room(count, self.places.with_driver(), may_leave)
+                    }
+                    (Some(_), Some(RetireOrder::Teams(_)) | None) | (None, _) => wait(),
                 }
             }
         }
@@ -286,7 +430,8 @@ mod tests {
 
     /// A bot that has entered, on the stage 0 script.
     fn script_in() -> BotPlace {
-        BotPlace::In(driven::PlaceDriver::Script(crate::v026g::drive::Drive::new(crate::v026g::drive::stage_0())))
+        let driver = driven::PlaceDriver::Script(crate::v026g::drive::Drive::new(crate::v026g::drive::stage_0()));
+        BotPlace::In { driver, entered: 0 }
     }
 
     /// Every place of `0..count` a bot, dead: only its count tells it apart.
@@ -384,25 +529,51 @@ mod tests {
             stay: vec![(0, Stays::Leads), (2, Stays::Holds)],
         };
         let all = |_: usize| true;
-        assert_eq!(order.make_room(1, all), Replacements::Enter { leaving: vec![3] });
+        let wait = |waited_for: &[usize]| Replacements::Wait { waited_for: waited_for.to_vec() };
+        assert_eq!(order.make_room(1, 0..4, all), Replacements::Enter { leaving: vec![3] });
         // One that left meanwhile is passed over.
-        assert_eq!(order.make_room(1, |bot| bot != 3), Replacements::Enter { leaving: vec![1] });
+        assert_eq!(order.make_room(1, 0..3, |bot| bot != 3), Replacements::Enter { leaving: vec![1] });
         assert_eq!(
-            order.make_room(3, all),
+            order.make_room(3, 0..4, all),
             Replacements::EnterBeside { leaving: vec![3, 1], over: 1 }
         );
         assert_eq!(
-            order.make_room(1, |bot| bot == 0),
+            order.make_room(1, [0], |bot| bot == 0),
             Replacements::EnterBeside { leaving: vec![], over: 1 }
         );
+        // One in the match whose entry a game has still to play may leave soon: the newcomer waits for it.
+        assert_eq!(order.make_room(2, 0..4, |bot| bot != 1), wait(&[1]));
+        // So does one back since the world was read, which is in neither list.
+        assert_eq!(order.make_room(3, 0..5, all), wait(&[4]));
         // A later world may tell of it: nobody leaves till then.
         let unknown = OwnOrder { leave: vec![1], stay: vec![(0, Stays::Leads), (2, Stays::Unknown)] };
-        assert_eq!(unknown.make_room(1, all), Replacements::Enter { leaving: vec![1] });
-        assert_eq!(unknown.make_room(2, all), Replacements::Wait);
+        assert_eq!(unknown.make_room(1, 0..3, all), Replacements::Enter { leaving: vec![1] });
+        assert_eq!(unknown.make_room(2, 0..3, all), wait(&[2]));
         assert_eq!(
-            unknown.make_room(2, |bot| bot != 2),
+            unknown.make_room(2, 0..2, all),
             Replacements::EnterBeside { leaving: vec![1], over: 1 }
         );
+    }
+
+    /// A game that has just loaded a world from before a bot's entry has had no time to show a tick past it: a leave that
+    /// is wanted starts it again only once it has stood for the cap (2 s) since that load.
+    #[test]
+    fn a_game_that_has_just_loaded_is_not_started_again_for_a_bots_leave() {
+        let mut bench = Bench::growing(4, map(GameMode::TeamDeathmatch).id, Settings::default());
+        bench.join_all();
+        bench.run_long(25_000);
+        let (clock, now) = (bench.clock(), bench.now());
+        let game = bench.server.games.get_mut(&bench.match_id).unwrap();
+        // Place 3 is a bot's, in for 5 s; game 1 has just loaded a world from before that.
+        let entered = clock - 5_000;
+        game.places.set_bot(3, BotPlace::In { driver: driven::PlaceDriver::Target, entered });
+        game.finish_sync(1, entered - 1_000, false, now);
+        assert_eq!(game.not_played(entered), [1], "the others have played the entry");
+        game.hurry_entries(&[3], clock, now);
+        game.hurry_entries(&[3], clock + 1_900, now + Duration::from_millis(1_900));
+        assert_eq!(game.resyncs(1), 0, "it has just loaded");
+        game.hurry_entries(&[3], clock + 2_000, now + Duration::from_millis(2_000));
+        assert_eq!(game.resyncs(1), 1, "it has stood for the cap");
     }
 
     /// The bot the rule has with the artefact is not in its team's order; while
@@ -459,58 +630,99 @@ mod tests {
         assert_eq!(order(&rule), [vec![2], vec![1]], "place 3 carries it");
     }
 
-    /// A human's state at `index` (none: a server's place), and who has the place as others come in and as its own player
-    /// does.
-    fn has(game: &Game, index: usize) -> (Option<HumanPlace>, Option<Playing>, Option<Playing>) {
-        let human = match game.place_state(index) {
+    /// A human's state at `index` (none: a server's place) at `clock`, and who has the place as others come in and as its
+    /// own player does.
+    fn has(game: &Game, index: usize, clock: u32) -> (Option<HumanPlace>, Option<Playing>, Option<Playing>) {
+        let human = match game.place_state(index, clock) {
             PlaceState::Human(human) => Some(human),
             PlaceState::Bot(_) => None,
         };
-        (human, game.playing(index, &[]), game.playing(index, &[index]))
+        (human, game.playing(index, &[], clock), game.playing(index, &[index], clock))
     }
 
+    /// With the bots' refill off a player has his place by his game and his seat, and a bot before it enters.
     #[test]
     fn who_has_a_place_goes_by_its_state() {
         use super::super::AdmissionPhase;
-        let mut bench = Bench::growing(4, map(GameMode::TeamDeathmatch).id, Settings::default());
+        let mut settings = Settings::default();
+        settings.timing.bot_refill = BotRefill::Off;
+        let mut bench = Bench::growing(4, map(GameMode::TeamDeathmatch).id, settings);
         bench.join_all();
         bench.run_long(25_000);
+        let clock = bench.clock();
         let game = bench.server.games.get_mut(&bench.match_id).unwrap();
         let (stays, comes) = (Some(Playing::Human), Some(Playing::Human));
         let held_out = (Some(HumanPlace::Open), None, comes);
 
         // A player whose game is connected, then one who gave the match up.
-        assert_eq!(has(game, 0), (Some(HumanPlace::In), stays, comes));
+        assert_eq!(has(game, 0, clock), (Some(HumanPlace::In), stays, comes));
         game.given_up[0] = true;
-        assert_eq!(has(game, 0), held_out);
+        assert_eq!(has(game, 0, clock), held_out);
 
         // A game that is gone: its player has the place only while his seat stands, and never once he gave it up.
         game.peers[1].as_mut().expect("its game").stage = Stage::Gone;
         game.held_places = 0;
-        assert_eq!(has(game, 1), held_out);
+        assert_eq!(has(game, 1, clock), held_out);
         game.held_places = 0b11;
-        assert_eq!(has(game, 1), (Some(HumanPlace::Held), stays, comes));
-        assert_eq!(has(game, 0), held_out);
+        assert_eq!(has(game, 1, clock), (Some(HumanPlace::Kept), stays, comes));
+        assert_eq!(has(game, 0, clock), held_out);
 
         // A late joiner, connected: coming until he enters or fails.
         game.admissions[2] = Some(Admission::new(Instant::now()));
-        assert_eq!(has(game, 2), (Some(HumanPlace::Coming), None, comes));
+        assert_eq!(has(game, 2, clock), (Some(HumanPlace::Coming), None, comes));
         game.fail_admission(2);
-        assert_eq!(has(game, 2), held_out);
+        assert_eq!(has(game, 2, clock), held_out);
         let mut admission = Admission::new(Instant::now());
         admission.phase = AdmissionPhase::CatchingUp { snapshot_after: 0 };
         admission.enter();
         game.admissions[2] = Some(admission);
-        assert_eq!(has(game, 2), (Some(HumanPlace::In), stays, comes));
+        assert_eq!(has(game, 2, clock), (Some(HumanPlace::In), stays, comes));
 
         // One of the server's: its own state says it, whatever is among the entering.
         let driver = || driven::PlaceDriver::Target;
         game.places.set_bot(3, BotPlace::Coming(driver()));
-        assert_eq!(has(game, 3), (None, Some(Playing::Bot), Some(Playing::Bot)));
+        assert_eq!(has(game, 3, clock), (None, Some(Playing::Bot), Some(Playing::Bot)));
         game.places.set_bot(3, script_in());
-        assert_eq!(has(game, 3), (None, Some(Playing::Bot), Some(Playing::Bot)));
-        game.places.left(3);
-        assert_eq!(has(game, 3), (None, None, None));
+        assert_eq!(has(game, 3, clock), (None, Some(Playing::Bot), Some(Playing::Bot)));
+        game.places.left(3, clock);
+        assert_eq!(has(game, 3, clock), (None, None, None));
+    }
+
+    /// With the bots' refill on a player is in by his place's last roster change and kept for the wait after his leave, and
+    /// a group's entry counts those in the match alone.
+    #[test]
+    fn with_the_refill_on_a_place_is_filled_by_who_is_in() {
+        let mut bench = Bench::growing(4, map(GameMode::TeamDeathmatch).id, Settings::default());
+        bench.join_all();
+        bench.run_long(25_000);
+        let clock = bench.clock();
+        let game = bench.server.games.get_mut(&bench.match_id).unwrap();
+        let (stays, comes) = (Some(Playing::Human), Some(Playing::Human));
+        let not_in = |state| (Some(state), None, comes);
+
+        // In comes before given up: his leave is not sent yet.
+        game.given_up[0] = true;
+        assert_eq!(has(game, 0, clock), (Some(HumanPlace::In), stays, comes));
+        game.places.left(0, clock);
+        assert_eq!(has(game, 0, clock), not_in(HumanPlace::Open));
+        // One who left and has not given up: kept for the wait from his leave, away after it.
+        game.places.left(1, clock);
+        assert_eq!(has(game, 1, clock + 29_999), not_in(HumanPlace::Kept));
+        assert_eq!(has(game, 1, clock + 30_000), not_in(HumanPlace::Away));
+        // His game connected again, 20 s on: the wait once more from then.
+        game.places.connected(1, clock + 20_000, None);
+        assert_eq!(has(game, 1, clock + 49_999), not_in(HumanPlace::Kept));
+        assert_eq!(has(game, 1, clock + 50_000), not_in(HumanPlace::Away));
+
+        // A bot counts once its entry is sent.
+        let driver = || driven::PlaceDriver::Target;
+        game.places.set_bot(3, BotPlace::Coming(driver()));
+        assert_eq!(has(game, 3, clock), (None, None, None));
+        game.places.set_bot(3, script_in());
+        assert_eq!(has(game, 3, clock), (None, Some(Playing::Bot), Some(Playing::Bot)));
+        game.places.left(3, clock);
+        game.places.choose(3, clock).expect("out");
+        assert_eq!(has(game, 3, clock), (None, None, None));
     }
 
     /// A game where every player is alone resolves a newcomer against its
@@ -542,9 +754,9 @@ mod tests {
             Replacements::EnterBeside { leaving: vec![], over: 1 }
         );
         // A world too old to go by.
-        assert_eq!(retire(&[1, 5, 2, 0], clock - FRESH_SNAPSHOT_MS - 1), Replacements::Wait);
+        assert_eq!(retire(&[1, 5, 2, 0], clock - FRESH_SNAPSHOT_MS - 1), Replacements::Wait { waited_for: vec![] });
         // Below its fill it has a place to spare, whatever the world says.
-        game.places.left(1);
+        game.places.left(1, clock);
         assert_eq!(game.replacements(&[3], clock), Replacements::Enter { leaving: vec![] });
         // The order itself is read from a world: with none of its bodies
         // known, every bot stays.

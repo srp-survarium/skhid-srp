@@ -226,7 +226,7 @@ impl Game {
         if let Some(left_at) = chosen.iter().filter_map(|&index| self.last_leave(index)).max() {
             let behind = self.not_played(left_at);
             let waited = Duration::from_millis(u64::from(clock.saturating_sub(left_at)));
-            if !behind.is_empty() && !self.enter_past(&behind, waited, at, now) {
+            if !behind.is_empty() && !self.restart_behind(&behind, waited, at, "a place's last leave", now) {
                 return;
             }
         }

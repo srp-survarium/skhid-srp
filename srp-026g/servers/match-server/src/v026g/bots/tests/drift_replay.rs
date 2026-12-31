@@ -333,7 +333,7 @@ fn drift_on_a_real_match() {
         .collect();
     rows.sort_by_key(|w| (w.time, w.place));
     let mut tracks: HashMap<usize, BodyTrack> = HashMap::new();
-    // [A334] Each place's (kit, hands slot) whose speed factors the reckoning was last handed (`driven.rs`'s `speed_kits`).
+    // [A334] Each place's (kit, hands slot) whose speed factors the reckoning was last handed (`driven.rs`'s `PlaceTold::speed_kit`).
     let mut hands_sent: HashMap<usize, (u8, Option<u8>)> = HashMap::new();
     // `SRP_A304_LEVELS=<rec_levels.csv>` [A332]: each reckoned place's profile level, the primary in hands
     // ([`BodyTrack::set_prior_level`], as the server's `game/driven.rs` sets it), until a world shows the life's own. Without it the

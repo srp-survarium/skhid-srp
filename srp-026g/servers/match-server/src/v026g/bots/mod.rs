@@ -194,9 +194,11 @@ use std::sync::Arc;
 use mapdata::NodeId;
 use mapdata::Vec3;
 use mapdata::World;
+use survarium::v026g::arms_race::Gun as RungGun;
 use survarium::v026g::loadouts::BotRole;
 use survarium::v026g::maps::Sides;
 use survarium::v026g::match_msgs::PlayerInput;
+use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
@@ -220,6 +222,7 @@ use encode::Decision;
 use encode::Encoder;
 use features::BotFeatures;
 use features::MatchFeatures;
+use guns::ArmError;
 use know::DangerSpot;
 use know::LookSpot;
 use know::Loss;
@@ -562,6 +565,8 @@ pub(super) struct Bots {
     sides: SideStates,
     /// What the match knows of every bot it makes.
     maker: BotMaker,
+    /// The profiles the match armed its bots by, by place ([`Self::with_issued_kits`]); none: they hold their roles' kits.
+    issued: Option<Vec<MatchProfile>>,
     bots: Vec<Option<Bot>>,
     trace: Trace,
     /// The map's layers told before the map is built ([`layers`]).
@@ -622,11 +627,12 @@ impl Bots {
 
     /// The place entered (`time` its 0xE9) or left.
     ///
-    /// A bot that left gave its place up to a late joiner (`game/driven.rs`)
-    /// and never comes back (its place is not used again): it is forgotten,
-    /// so it makes no input, holds no play, is nobody's partner and is in
-    /// no commander's count. Whoever leaves, a bot's memory of it and its
-    /// team's callouts about it go: nobody is to be hunted where it stood.
+    /// A bot that left gave its place up to a human (`game/late_join`): it is
+    /// forgotten, so it makes no input, holds no play, is nobody's partner and
+    /// is in no commander's count; if it comes back it is made anew
+    /// ([`Self::come_back`]), before its entry is told here. Whoever leaves, a
+    /// bot's memory of it and its team's callouts about it go: nobody is to be
+    /// hunted where it stood.
     pub(super) fn entered(&mut self, place: Place, entered: bool, time: u32) {
         self.tracker.entered(place, entered);
         if entered {
@@ -651,6 +657,39 @@ impl Bots {
         for state in self.sides.iter_mut() {
             state.knowledge.forget(place);
         }
+    }
+
+    /// The bot of `place`, which left the match and enters it again at `time`, made again of `role` and armed as the match
+    /// armed it: in kit `kit`, the one it left in (the games give its place that kit back, patch 425), with the gun of rung
+    /// `rung` of Arms Race's ladder where it held one, and with its crew's present skill; no dial is made anew. What the match
+    /// tells the bots by place has stayed through its absence. Where every player is alone its side is its own, which plays
+    /// as from a round's start. Made before its entry is told ([`Self::entered`]).
+    pub(super) fn come_back(
+        &mut self,
+        place: Place,
+        role: Option<BotRole>,
+        kit: u8,
+        rung: Option<RungGun>,
+        time: u32,
+    ) -> Result<Vec<Note>, ArmError> {
+        let (Some(side), Some(profile)) = (self.tracker.side_of(place), self.issued.as_ref().and_then(|all| all.get(place))) else {
+            return Err(ArmError::NoProfile);
+        };
+        let slot = self.sides.slot_of(side);
+        let mut bot = self.maker.make_armed(place, slot, role, profile, &self.sides)?;
+        bot.features.crossing.armour = Arc::new(zone_cost::ZoneArmour::of_profile(profile, usize::from(kit)));
+        self.trace.line(serde_json::json!({
+            "t": time, "bot": place, "team": bot.side.byte(), "back": true,
+        }));
+        self.bots[place] = Some(bot);
+        let mut notes = self.worn_kit(place, kit, time);
+        if let Some(rung) = rung {
+            notes.extend(self.hold_rung(place, rung, None, time));
+        }
+        if self.sides.shape() == Sides::Own {
+            self.sides.side_mut(slot).round_began();
+        }
+        Ok(notes)
     }
 
     /// Whether a bot waits to see its body in a world (just entered, or

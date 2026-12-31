@@ -37,6 +37,7 @@ use login_server::offline_sync::Profile;
 use login_server::v026g::{self as login, Endpoint, RevisionGate};
 use match_server::v026g::{self as matches, MatchRegistry};
 use session::SessionStore;
+use session::matchmaking_policy::BotRefill;
 use session::v026g::range_desk::RangeDesk;
 use session::v026g::replays::{ReplaySettings, Replays};
 use session::v026g::rewards::{self, Results, Terms};
@@ -534,6 +535,9 @@ pub struct Options {
     /// The folders the match server reads its bots' maps from and writes its snapshots and recordings in
     /// (`SRP_MAPDATA_DIR`, `SRP_MAPDATA_BUILT`, `SRP_SNAPSHOT_DIR`, `SRP_RECORD_DIR`).
     pub match_folders: matches::Folders,
+    /// Whether a bot that left a match for a human comes back to its place
+    /// (`SRP_BOT_REFILL_S`, [`BotRefill::parse`]).
+    pub bot_refill: BotRefill,
     /// The login server's key of the sign-in cipher, or why there is none
     /// (`SRP_SIGN_IN_KEY`): without one the servers do not start.
     pub sign_in_key: Result<ServerKey, String>,
@@ -570,6 +574,7 @@ impl Options {
             match_bind: config.match_server.bind_addr(),
             match_public_host: config.match_server.public_host.clone(),
             match_folders: matches::Folders::from_env(),
+            bot_refill: bot_refill_from_env(),
             sign_in_key: login_server::sealed::key_from_env(),
             bots: session::v026g::bots::from_env(),
             replays: ReplaySettings::from_env(),
@@ -589,6 +594,7 @@ impl Options {
             match_bind: "127.0.0.1:0".to_owned(),
             match_public_host: "127.0.0.1".to_owned(),
             match_folders: matches::Folders::from_env(),
+            bot_refill: BotRefill::default(),
             sign_in_key: Ok(login_server::sealed::test_key()),
             bots: Vec::new(),
             replays: None,
@@ -597,6 +603,18 @@ impl Options {
             profile: Arc::new(Profile::Online),
         }
     }
+}
+
+/// `SRP_BOT_REFILL_S`; a text that is no number and not `off` is an ERROR line and the default.
+fn bot_refill_from_env() -> BotRefill {
+    let text = std::env::var("SRP_BOT_REFILL_S").ok();
+    BotRefill::parse(text.as_deref()).unwrap_or_else(|| {
+        log::error!(
+            "SRP_BOT_REFILL_S is `{}`; it must be a number of seconds or `off`",
+            text.as_deref().unwrap_or_default()
+        );
+        BotRefill::default()
+    })
 }
 
 /// The running 0.26g servers.
@@ -820,6 +838,7 @@ impl Stack {
                 bot_tuning.clone(),
             );
             let folders = options.match_folders.clone();
+            let bot_refill = options.bot_refill;
             let mut socket = Some(match_socket);
             let flag = stop.clone();
             threads.push(supervise("match", stop, move || {
@@ -844,6 +863,7 @@ impl Stack {
                     Some(replays.clone()),
                     bot_tuning.clone(),
                     folders.clone(),
+                    bot_refill,
                 )
             }));
         }

@@ -480,7 +480,7 @@ fn walking_map_file() -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'stat
 }
 
 /// [`walking_map_file`]'s store with its walk grid built.
-fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+pub(super) fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
     use crate::v026g::bots::maps::MapState;
 
     let (maps, project) = walking_map_file();

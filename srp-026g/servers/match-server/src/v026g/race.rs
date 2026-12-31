@@ -120,8 +120,8 @@ impl Race {
     /// The place they came in is among those in the match at its end and themselves: a roster place whose player left, for a
     /// late joiner or for good, is nobody's any more. Their kills a minute are of the time they were in the match.
     pub(super) fn human_lines(&self, players: &[PlayerResult]) -> Vec<String> {
-        // One of the server's bots has no game to be linked at the end, and once out it never comes back.
-        let in_at_the_end = |player: &PlayerResult| if player.driven { player.entered && !player.left } else { player.present_at_end };
+        // One of the server's bots has no game to be linked at the end: it was in if it was on the roster.
+        let in_at_the_end = |player: &PlayerResult| if player.driven { player.on_roster_at_end } else { player.present_at_end };
         let places = || self.runners.iter().zip(players);
         places()
             .filter(|(_, player)| !player.driven && player.time_in_match_ms > 0)
@@ -290,6 +290,7 @@ mod tests {
             entered: true,
             present_at_end: !driven,
             left: false,
+            on_roster_at_end: true,
             time_in_match_ms,
             statistics: None,
             pay_statistics: None,
@@ -334,8 +335,9 @@ mod tests {
         let never_in = PlayerResult { entered: false, present_at_end: false, ..player(3, false, (0, 0), 0) };
         let players = [
             player(0, false, (9, 4), 600_000),
-            PlayerResult { left: true, ..player(1, true, (12, 2), 300_000) },
-            player(2, true, (3, 8), 600_000),
+            PlayerResult { left: true, on_roster_at_end: false, ..player(1, true, (12, 2), 300_000) },
+            // One of the server's bots that went and came back.
+            PlayerResult { left: true, ..player(2, true, (3, 8), 600_000) },
             never_in,
             PlayerResult { left: true, present_at_end: false, ..player(4, false, (5, 6), 120_000) },
             // It went and came back.

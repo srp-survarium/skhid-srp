@@ -3,6 +3,7 @@
 //! Nothing here changes the match.
 
 use super::*;
+use crate::v026g::game::places::PlaceState;
 use crate::v026g::registry::{Live, LivePhase};
 
 impl Game {
@@ -27,9 +28,11 @@ impl Game {
         for (index, (place, peer)) in self.formed.places.iter().zip(&self.peers).enumerate() {
             let here = match peer {
                 Some(peer) => peer.stage != Stage::Gone,
-                // The server's bot: to come until it is in, then in until
-                // it gives its place up to a late joiner (`driven.rs`).
-                None if place.driven => !self.result_made && !self.has_left(index),
+                // The server's bot, by its place's state: to come, in or on
+                // its way back; not while it is out.
+                None if place.driven => {
+                    !self.result_made && self.places.bot(index).is_some_and(|bot| PlaceState::Bot(bot).is_expected())
+                }
                 // Not connected yet: still to come until the countdown,
                 // and one taken into the match being played until it is in.
                 None => phase == LivePhase::Gathering || self.coming(index),

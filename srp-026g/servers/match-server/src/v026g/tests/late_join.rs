@@ -2,6 +2,8 @@
 //! background resource completion independently of transport delivery; native
 //! resource loading still needs its separate executable integration test.
 
+mod bot_refill;
+
 use super::*;
 use crate::v026g::JoinError;
 use crate::v026g::reward_caps::Farming;

@@ -1728,6 +1728,8 @@ impl Game {
         if self.peers[index].is_some() {
             self.leave(index, now);
         }
+        let clock = self.clock(now);
+        self.places.connected(index, clock, self.rule.match_started_at());
         // A place it left before, from this address (it left by its own
         // word and came again as a new place): that link is done with, and
         // the address is this place's.
@@ -2698,11 +2700,18 @@ impl Game {
             }
         }
         self.events.push((at, index, entered));
-        // A server's place is in, and out, by its own roster changes.
-        if entered {
-            self.places.entered(index);
-        } else {
-            self.places.left(index);
+        // A place is in, and out, by its own roster changes; a stand-in's are not its player's.
+        if !stand_in {
+            if !entered {
+                self.places.left(index, at);
+            } else if self.places.entered(index, at).is_err() {
+                log::error!(
+                    "Match {:#x}: an entry of player {index} (the server's bot) was sent at {at} ms, but its place is \
+                     out and nothing was bringing it back: nothing drives it",
+                    self.id
+                );
+                debug_assert!(false, "an entry of a server's place that is out");
+            }
         }
         if entered && !stand_in {
             let counted = self.round_starts();
@@ -6085,6 +6094,7 @@ impl Game {
                         }
                     }
                 }
+                let on_roster_at_end = entered_at.is_some();
                 if let Some(since) = entered_at {
                     in_match += clock.saturating_sub(since);
                 }
@@ -6104,6 +6114,7 @@ impl Game {
                     entered: self.came_in(index),
                     present_at_end: present.get(index).copied().unwrap_or(false),
                     left,
+                    on_roster_at_end,
                     time_in_match_ms: in_match,
                     statistics: own.cloned(),
                     pay_statistics: payment
@@ -7960,6 +7971,7 @@ pub(crate) fn result_note(result: &MatchResult) -> serde_json::Value {
                 "team": player.team,
                 "entered": player.entered,
                 "present_at_end": player.present_at_end,
+                "on_roster_at_end": player.on_roster_at_end,
                 "left": player.left,
                 "time_in_match_ms": player.time_in_match_ms,
                 "score": player.score,

@@ -42,7 +42,8 @@ impl BotMaker {
         bot
     }
 
-    /// [`Self::make`], armed by the kits the match issued the place (`profile`, the one the games were given).
+    /// [`Self::make`], armed by the kits the match issued the place (`profile`, the one the games were given): in the first of
+    /// them, with its drugs and its armour against zones.
     pub(in super::super) fn make_armed(
         &self,
         place: Place,
@@ -73,12 +74,14 @@ impl BotMaker {
 mod tests {
     use std::sync::Arc;
 
+    use survarium::v026g::arms_race::{self, Gun as RungGun, Race, Tier};
     use survarium::v026g::loadouts::{BotEquipment, BotTier, RusherKits, bot_profile};
     use survarium::v026g::maps::RuleMode;
     use survarium::v026g::roulette::{Band, Hand};
 
     use super::*;
     use crate::v026g::bots::Bots;
+    use crate::v026g::bots::bot_state::LadderArms;
     use crate::v026g::bots::side::Side;
     use crate::v026g::bots::trace::Trace;
     use crate::v026g::registry::BotIdentity;
@@ -91,7 +94,33 @@ mod tests {
             (bot.skill, bot.tactics_skill),
             (gear.kits.map(|kit| kit.map(|kit| (kit.arms, kit.left, kit.stacks, kit.rates))), gear.kit, gear.kit_chosen),
             (gear.next_kit, gear.client_sway, gear.life_carried, bot.reflex.held_gun().item),
+            (gear.technical, gear.ladder.as_ref().map(LadderArms::held), bot.hits.fall_scale),
+            (bot.features.traps.habit.clone(), bot.features.stock.pantry.clone(), bot.features.crossing.armour.clone()),
         )
+    }
+
+    /// Arms Race's ladder is one of what the maker keeps: a bot made while the match runs holds each gun of it too.
+    #[test]
+    fn a_bot_made_alone_holds_the_ladders_guns() {
+        let role = BotRole::Support;
+        let who = BotIdentity { equipment: BotEquipment::of(BotTier::Mid, RusherKits::default()), role };
+        let race = Race::draw(Tier::Full, &mut |_| 0).expect("a race");
+        let mut profile = bot_profile(1, 0, role, who.equipment);
+        arms_race::arm(&mut profile, &race);
+        let side = Side::Lone(0);
+        let mut bots = Bots::new(
+            0x3A7E, RuleMode::Batteries, 1,
+            &[side], &[true], &[Some(role.name())], Arc::new(Tuning::default()), Trace::none(0),
+        )
+        .with_issued_kits(&[Some(who)], std::slice::from_ref(&profile), Some(race.ladder()))
+        .expect("a bot can hold every gun of the ladder");
+        let slot = bots.sides.slot_of(side);
+        let mut alone = bots.maker.make_armed(0, slot, Some(role), &profile, &bots.sides).expect("its kits");
+        let started = bots.bots[0].as_mut().unwrap();
+        assert_eq!(made(&alone), made(started));
+        let second = RungGun::new(1).expect("a second rung");
+        assert!(started.hold_rung(second, None) && alone.hold_rung(second, None));
+        assert_eq!(made(&alone), made(started));
     }
 
     /// A bot made alone, as one made while the match runs will be, is the bot the match's setup made; it takes its crew's

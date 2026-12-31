@@ -1521,6 +1521,10 @@ pub struct PlayerResult {
     pub present_at_end: bool,
     /// Whether it left (0xE0, a timeout or a disconnect) at least once.
     pub left: bool,
+    /// Whether its last change of the roster was an entry. It says whether one
+    /// of the server's bots, which has no game to be linked at the end, was in
+    /// then: one may leave and come back.
+    pub on_roster_at_end: bool,
     /// How long it was in the match, in match ms, over all its stays.
     pub time_in_match_ms: u32,
     /// Its counters in the last trusted snapshot, by event and kit

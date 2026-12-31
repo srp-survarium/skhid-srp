@@ -537,6 +537,11 @@ impl Tracker {
         self.places.push(PlaceState::new(side, false));
     }
 
+    /// The side of the place.
+    pub(super) fn side_of(&self, place: Place) -> Option<Side> {
+        self.places.get(place).map(|state| state.side)
+    }
+
     pub(super) fn entered(&mut self, place: Place, entered: bool) {
         if let Some(state) = self.places.get_mut(place) {
             state.present = entered;
