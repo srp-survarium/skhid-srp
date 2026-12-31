@@ -81,6 +81,8 @@ enum Fill {
     Marks = 6,
     /// The marks.
     Cells = 7,
+    /// The frame's hardware depth, and the mode's own texture with its projection.
+    Opaque = 8,
 }
 
 // Render targets by their index in the context's table (renderer-026g.md 1.1).
@@ -903,6 +905,9 @@ struct Kept {
     lit: Viewed,
     copy: Viewed,
     place: Viewed,
+    /// The mode of OPAQUE with the projection's two numbers in its second texel, and what they are.
+    opaque: ColourTarget,
+    planes: [f32; 2],
     /// What each part keeps, by `Part`: the world's draws, the first person's.
     rules: [[Viewed; 2]; 4],
 }
@@ -929,8 +934,26 @@ impl Kept {
             lit: fill_texture(frame.device, Fill::Lit)?,
             copy: fill_texture(frame.device, Fill::Copy)?,
             place: fill_texture(frame.device, Fill::Place)?,
+            opaque: ColourTarget::make(thread, Size { width: 2, height: 1 }, R32G32B32A32_FLOAT)?,
+            planes: [0.0; 2],
             rules: [rules(Part::ALL[0])?, rules(Part::ALL[1])?, rules(Part::ALL[2])?, rules(Part::ALL[3])?],
         })
+    }
+
+    /// The projection of the frame, for OPAQUE.
+    fn say_planes(&mut self, frame: &Frame) {
+        // SAFETY: the context's own projection, set for the frame before its stages run.
+        let projection = unsafe { floats::<16>(frame.context.projection()) };
+        let planes = [projection[14], projection[10]];
+        if planes != self.planes {
+            self.planes = planes;
+            let texels = [0.0, Fill::Opaque as u8 as f32 / 255.0, 0.0, 0.0, planes[0], planes[1], 0.0, 0.0];
+            // SAFETY: a target we hold, its two texels of four f32, copied in the call.
+            unsafe {
+                let texture = self.opaque.target().texture().and_then(|texture| texture.hw_resource());
+                raw::engine_context_update_subresource(Some(frame.d3d), texture, 0, null(), texels.as_ptr().cast(), 32, 32);
+            }
+        }
     }
 
     fn fits(&self, frame: &Frame, rain_reads_light: bool) -> bool {
@@ -1637,7 +1660,7 @@ impl Pass {
         let scene = unsafe { frame.context.scene() }.map(RenderSceneId::of);
         let rain_reads_light = crate::v011w_render::uses_alpha_lighting(ctx, scene);
         let old = KEPT.with(thread, |slot| slot.take()).and_then(|bound| bound.into_inner(thread).ok());
-        let kept = match old {
+        let mut kept = match old {
             Some(kept) if kept.fits(&frame, rain_reads_light) => kept,
             other => {
                 drop(other);
@@ -1650,6 +1673,7 @@ impl Pass {
                 kept
             }
         };
+        kept.say_planes(&frame);
         let texture = |index| frame.texture(index).expect("glass_layer: a frame target");
         let gbuffer = frame.stage(GBUFFER).expect("glass_layer: the G-buffer stage");
 
@@ -1706,9 +1730,13 @@ impl Pass {
 
     /// A fill of the layer's (`Replaced::Glass`, `Lay`) at the glass's pixels of `into`.
     fn fill(&self, into: raw::RenderTarget, reads: [*mut c_void; 3], fill: &Viewed) {
+        self.fill_by(into, reads, fill.view.ptr());
+    }
+
+    fn fill_by(&self, into: raw::RenderTarget, reads: [*mut c_void; 3], fill: *mut c_void) {
         let frame = &self.frame;
         self.confine();
-        frame.slots([reads[0], reads[1], reads[2], fill.view.ptr()]);
+        frame.slots([reads[0], reads[1], reads[2], fill]);
         frame.composite();
         frame.fill_with(into, Some(self.kept.depth.target()));
     }
@@ -1770,7 +1798,7 @@ impl Pass {
     /// The glass's light by its opacity (the albedo's alpha); then the first
     /// layer is back, its light and its view depth, where the glass was.
     pub fn give_back(&self, ctx: &Context<'_>) {
-        let Pass { frame, kept, gbuffer, .. } = self;
+        let Pass { frame, kept, .. } = self;
         let thread = ctx.thread();
         let glass = kept.shared.colour.target();
         frame.bind([Some(glass), None, None, None]);
@@ -1780,9 +1808,11 @@ impl Pass {
         self.fill(glass, [null_mut(); 3], &kept.lit);
         let generic0 = frame.target(GENERIC0).expect("glass_layer: generic0");
         self.fill(generic0, [null_mut(), null_mut(), shader_view(&kept.room)], &kept.copy);
+        // Not by the G-buffer stage's own pass (0x177CD7): that samples where the vertices of the stage's own fill
+        // say (0x176940), which takes no depth-stencil, and would draw all of the region.
+        let position = frame.target(POSITION).expect("glass_layer: target 9");
+        self.fill_by(position, [depth_view(opaque_depth(ctx, frame)), null_mut(), null_mut()], shader_view(&kept.opaque));
         frame.slots([null_mut(); 4]);
-        self.confine();
-        position(ctx, frame, *gbuffer);
         OWN_DEPTH.with(thread, |slot| *slot = None);
         if let Some(light) = &kept.light {
             frame.copy(frame.texture(ACCUM_DIFFUSE).expect("glass_layer: the light"), light.0.0);
@@ -2146,29 +2176,6 @@ pub fn tests_nothing(ctx: &Context<'_>) -> bool {
         }
         nothing
     })
-}
-
-/// Target 9 is a copy of the hardware depth (0x177CD7..0x177D27): made again
-/// from the frame's over the region, by the fill the stage makes it with. Its
-/// program samples where that fill's own vertices say (0x1769EB), not at its
-/// pixel: under another fill it reads another place's depth. No depth-stencil.
-fn position(ctx: &Context<'_>, frame: &Frame, gbuffer: raw::Stage) {
-    // SAFETY: the stage's effect_copy_depth_rt and the texture it reads,
-    // then its fill of target 9, which lets go of the reference added here.
-    unsafe {
-        let effect = gbuffer.copy_depth().expect("glass_layer: the depth copy's effect");
-        write(effect.technique(), 0);
-        raw::engine_apply_effect_pass(Some(effect));
-        let source = opaque_depth(ctx, frame);
-        let name = raw::image::depth_texture_name().text().cast_const();
-        if raw::engine_ps_texture_set(Some(frame.backend.ps_textures()), name, source) != 0 {
-            write(frame.backend.ps_textures_changed(), 1);
-        }
-        let position = frame.target(POSITION).expect("glass_layer: target 9");
-        write(position.references(), read(position.references()) + 1);
-        raw::engine_gbuffer_fill_surface(Some(position), Some(frame.context));
-    }
-    frame.release();
 }
 
 /// At `glass_layer.scissor` in the layer's run: the rectangle the engine is

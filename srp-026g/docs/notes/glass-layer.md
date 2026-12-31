@@ -106,33 +106,49 @@ London v0.32 has a one-layer surface's box in 30 views and a see-through pixel i
 see-through texel and one 159 m tall with panes behind its shell), the Chemical Plant v0.11 21 and 0, School v0.21
 24 and 4, Vector Laboratory 30 and 24, on 0 to 6 % of the screen but in one.
 
-So the GPU is asked where glass shows (**the look**, `Looks`, every other frame with a one-layer surface in the view):
+So the GPU is asked where glass shows (**the look**, `Looks`, `glass_layer/look.rs`):
 
 1. every sheet's see-through texels drawn for their view depth over the whole screen, hidden or not (`nearest`);
 2. fills of small targets (`glass_composite.ps`): the **grid**, a texel for 8x8 pixels, has the farthest and nearest
    opaque view depth, the largest jump of 1/depth between two pixels side by side, and the least view depth of the
-   glass, below 0 where a pixel shows it; two coarser grids; the **marks**; and the **cells**, for 16x16 marks (128
-   pixels a side) the marked ones' rectangle and the least depth of the glass in them;
+   glass, below 0 where a pixel shows it; two coarser grids; the **marks**, with the slices of view depth their glass is in
+   (48, each 2^(1/5) times as deep as the one before); and the **cells**, for 16x16 marks (128 pixels a side) the marked
+   ones' rectangle and slices;
 3. a copy the CPU reads when the GPU is done (`Map`, no wait), two or three frames later.
 
 An answer is about the look's eye and is used from another. A turn changes nothing of what hides what; a step does. So
-the marks are made for four steps (4 mm, 3 cm, 12 cm, 35 cm): a texel's glass is marked for a step when a pixel shows it,
+the marks are made for four steps (4 mm, 6 cm, 20 cm, 60 cm): a texel's glass is marked for a step when a pixel shows it,
 or when the step could uncover it. A step T moves what is at view depth zo by at most T sqrt(1 + s²) / (zo - T) of tangent
 (s the place's own), so glass stays covered when all of the opaque picture that near is before it, none of it off the
 screen, and no jump of depth there opens to a pixel: what is behind an edge is not in the picture, and is not guessed.
 The first person covers nothing for longer than its frame.
 
+**What moves** (`glass_layer/moving.rs`) hides glass in one frame and not in the next. The game tells the render thread of
+every change of a model of its scene: it moves it (`engine::world::update_model` 0x1184C0), poses its bones (0x15A590),
+takes it out (0x118540). So there are two rules, and both only add to where glass can show:
+
+- what has changed in the last frames (a person, always; a door that turns; a crate that rolls) hides nothing in a look: the
+  look is told each one's place on the screen and its depths, and glass behind one is marked;
+- what stood still in the look and moves or goes after it leaves its place: glass in the part of the screen its box was in
+  can show from that very frame on, until the next answer.
+
 The frame that uses it (`look::shown`, when its G-buffer is drawn) takes the marks of the shortest step its eye is
 within, joins the cells into at most eight rectangles (`Few`: panes far apart stay apart), and has each as the rays from
-the look's eye through it, from its glass's least depth on, seen from its own eye. What the look was not asked adds to
-them: a surface it did not draw, or that has moved since, its whole box; of one that was partly off the look's screen, the
-part of this screen that was. With no answer (the first frames, a step over 35 cm, an answer older than 8 frames) they are
-the boxes. So a pane that comes round a corner, in from the screen's edge or into the world is in the first frame that
-shows it. Where nothing is left there is no run. The run's scissor is the one rectangle around the parts; what is drawn on
-a volume, and the sheets themselves, go by the parts.
+the look's eye through it, between its glass's least depth and its greatest, seen from its own eye. What the look was not
+asked adds to them: a surface it did not draw, or that has moved since, its whole box; of one that was partly off the look's
+screen, the part of this screen that was. With no answer (the first frames, a step over 60 cm, an answer older than 16 frames)
+they are the boxes. So a pane that comes round a corner, in from the screen's edge or into the world, or from behind a thing
+that goes, is in the first frame that shows it. Where nothing is left there is no run. The run's scissor is the one rectangle
+around the parts; what is drawn on a volume, and the sheets themselves, go by the parts and by the boxes of the world the
+glass is in, slice by slice.
 
-What this does not hold for is what an opaque surface has no better (the hi-Z's answers, renderer-026g.md 5.7): glass
-wholly hidden by a thing that then moves away (a door, a person) shows when the next answer comes, up to five frames later.
+**Another look** is asked when a new answer could tell more than the one in use: something it was not asked is on the screen,
+the eye's step shows more than standing still would, the next frames would leave the longest step, or the answer is 8 frames
+old; at most every other frame.
+
+What is left late: glass wholly behind leaves or grass that the wind moves (no event tells of them) shows with the next
+answer, at most 11 frames later; and a surface the hi-Z left out of the G-buffer (renderer-026g.md 5.7) is not there before
+the hi-Z has it back, as every opaque surface.
 
 ## What it costs
 
