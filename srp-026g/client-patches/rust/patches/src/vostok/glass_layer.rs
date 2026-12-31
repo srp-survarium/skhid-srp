@@ -1219,8 +1219,8 @@ walked!(
 );
 impl Probes {
     /// Which probe is the last to cover each box of the glass. A probe is blended over those before it by its weight,
-    /// which is 1 all through a box probe's inner box (environment_probe_lighting.ps): there nothing of the ones
-    /// before it is left.
+    /// which is 1 all through a box probe's inner box and a ball's inner ball (renderer-026g.md 5.3): there nothing of
+    /// the ones before it is left.
     fn covered(self, seen: &Seen) -> look::Covered {
         seen.covered(self.count(), |place| {
             let probe = self.at(place)?;
@@ -1228,12 +1228,15 @@ impl Probes {
             let (geometry, smart, diffuse, radius) =
                 unsafe { (read(probe.geometry()), read(probe.smart_attenuation()), read(probe.affect_diffuse()), read(probe.radius())) };
             // A radius below 0 is a 0.69 probe's: its weight is another (patch 203).
-            if geometry != 1 || smart != 0 || diffuse == 0 || !(radius > 0.0) {
+            if smart != 0 || diffuse == 0 || !(radius > 0.0) {
                 return None;
             }
-            // SAFETY: the same probe's.
-            let inner = unsafe { floats::<16>(probe.inner_transform()) };
-            Some(([inner[12], inner[13], inner[14]], [0, 4, 8].map(|row| [inner[row], inner[row + 1], inner[row + 2]])))
+            // SAFETY: the same probe's. The shader's inner radius is 5 cm less than the probe's (0x18137B..0x181609).
+            let (radius, volume) = unsafe {
+                let radius = read(probe.inner_radius()) - 0.05;
+                (radius, ball_or_box(geometry == 0, floats(probe.position()), radius, floats(probe.inner_transform())))
+            };
+            (geometry != 0 || radius > 0.0).then_some(volume)
         })
     }
 }

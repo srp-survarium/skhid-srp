@@ -131,17 +131,25 @@ impl Glass {
         }
     }
 
-    /// Whether all of it is inside a box: its middle and its three half sides, at right angles.
-    fn is_inside(&self, centre: &[f32; 3], sides: &[[f32; 3]; 3]) -> bool {
+    /// Whether all of it is inside a ball, or a box whose sides are at right angles.
+    fn is_inside(&self, volume: &Volume) -> bool {
         // A centimetre for the arithmetic of the shader that asks the same.
         const MARGIN: f32 = 0.01;
         let (middle, half) = self.middle();
-        let apart = sub(middle, *centre);
-        sides.iter().all(|side| {
-            let reach = (side[0] * half[0]).abs() + (side[1] * half[1]).abs() + (side[2] * half[2]).abs();
-            let length = core::f32::math::sqrt(dot(*side, *side));
-            dot(*side, apart).abs() + reach <= length * (length - MARGIN)
-        })
+        match volume {
+            Volume::Ball(ball) => {
+                let farthest: [f32; 3] = core::array::from_fn(|k| (middle[k] - ball.centre[k]).abs() + half[k]);
+                ball.radius > MARGIN && dot(farthest, farthest) <= (ball.radius - MARGIN) * (ball.radius - MARGIN)
+            }
+            Volume::Box { centre, sides } => {
+                let apart = sub(middle, *centre);
+                sides.iter().all(|side| {
+                    let reach = (side[0] * half[0]).abs() + (side[1] * half[1]).abs() + (side[2] * half[2]).abs();
+                    let length = core::f32::math::sqrt(dot(*side, *side));
+                    dot(*side, apart).abs() + reach <= length * (length - MARGIN)
+                })
+            }
+        }
     }
 
     fn common(&self, other: &Box6) -> Option<Glass> {
@@ -633,8 +641,8 @@ impl Seen {
     }
 
     /// For each box of the glass, the place of the last of `count` things that covers it whole: `inside` says of a
-    /// thing where it covers all, as a box (its middle and its three half sides, at right angles), if it does anywhere.
-    pub fn covered(&self, count: usize, inside: impl Fn(usize) -> Option<([f32; 3], [[f32; 3]; 3])>) -> Covered {
+    /// thing where it covers all, if it does anywhere.
+    pub fn covered(&self, count: usize, inside: impl Fn(usize) -> Option<Volume>) -> Covered {
         let mut bare = self.glass.places();
         let mut froms = [(0, 0); BOXES];
         let mut runs = 0;
@@ -642,8 +650,8 @@ impl Seen {
             if bare == 0 {
                 break;
             }
-            let Some((centre, sides)) = inside(place) else { continue };
-            let over = (0..self.glass.count).filter(|at| bare >> at & 1 != 0 && self.glass.at(*at).is_inside(&centre, &sides)).fold(0, |over, at| over | 1 << at);
+            let Some(volume) = inside(place) else { continue };
+            let over = (0..self.glass.count).filter(|at| bare >> at & 1 != 0 && self.glass.at(*at).is_inside(&volume)).fold(0, |over, at| over | 1 << at);
             if over != 0 {
                 froms[runs] = (place, over);
                 runs += 1;
@@ -1208,13 +1216,17 @@ mod tests {
         let sheets = [sheet([0.0, 0.0, 10.0], 1.0, 1), sheet([8.0, 0.0, 12.0], 1.0, 2)];
         let seen = shows(&now, &sheets, None, &Moving::NONE).seen.expect("ahead");
         let (sin, cos) = 0.5f32.sin_cos();
-        let around = |centre: [f32; 3], by: f32| (centre, [[cos * by, 0.0, -sin * by], [0.0, by, 0.0], [sin * by, 0.0, cos * by]]);
+        let around = |centre: [f32; 3], by: f32| Volume::Box { centre, sides: [[cos * by, 0.0, -sin * by], [0.0, by, 0.0], [sin * by, 0.0, cos * by]] };
         // All; the first pane alone; as wide as it but turned, so that its corners stick out.
         let probes = [around([0.0, 0.0, 10.0], 40.0), around([0.0, 0.0, 10.0], 1.6), around([0.0, 0.0, 10.0], 1.2)];
         let covered = seen.covered(probes.len(), |place| probes.get(place).copied());
         let needed = |place: usize, at: [f32; 3]| seen.meets_open(&covered, place, &Volume::Ball(Ball { centre: at, radius: 0.5 }));
         assert!(!needed(0, [0.0, 0.0, 10.0]) && needed(1, [0.0, 0.0, 10.0]) && needed(2, [0.0, 0.0, 10.0]));
         assert!(needed(0, [8.0, 0.0, 12.0]) && needed(1, [8.0, 0.0, 12.0]));
+        // A ball holds the corners too: 1.73 and a bit.
+        let ball = |radius| seen.covered(2, move |place| (place == 1).then_some(Volume::Ball(Ball { centre: [0.0, 0.0, 10.0], radius })));
+        let first = |covered: &Covered| seen.meets_open(covered, 0, &Volume::Ball(Ball { centre: [0.0, 0.0, 10.0], radius: 0.5 }));
+        assert!(!first(&ball(2.0)) && first(&ball(1.7)));
         let none = seen.covered(3, |_| None);
         assert!(seen.meets_open(&none, 0, &Volume::Ball(Ball { centre: [0.0, 0.0, 10.0], radius: 0.5 })));
     }
