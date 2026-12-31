@@ -508,9 +508,18 @@ pub fn shown(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], sheets: 
 
 /// The places on a look's screen of what moves, each eight numbers for glass_composite.ps MARKS: its sides in the
 /// scene's pixels, its least and its greatest view depth, two of no use; and how many there are.
-pub fn covers<'a>(view_projection: &[f32; 16], size: [u32; 2], boxes: impl Iterator<Item = &'a Box6>) -> ([[f32; 8]; COVERS], usize) {
+pub fn covers<'a>(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], boxes: impl Iterator<Item = &'a Box6>) -> ([[f32; 8]; COVERS], usize) {
+    // A box that goes past the eye's plane is not at the eye for that: what the screen shows of it has at least
+    // the view depth of the farthest corner's ray at the box's distance.
+    let [across, down] = now.lens;
+    let corner = 1.0 / core::f32::math::sqrt(1.0 + 1.0 / (across * across) + 1.0 / (down * down));
     let mut few = Few::<Bounds, COVERS>::NONE;
-    boxes.filter_map(|of| Bounds::of_box(view_projection, of)).for_each(|bounds| few.add(bounds));
+    for of in boxes {
+        let away = [0, 1, 2].map(|k| (of[k] - now.eye[k]).max(now.eye[k] - of[3 + k]).max(0.0));
+        if let Some(bounds) = Bounds::of_box(view_projection, of) {
+            few.add(Bounds { nearest: bounds.nearest.max(core::f32::math::sqrt(dot(away, away)) * corner), ..bounds });
+        }
+    }
     let mut numbers = [[0.0; 8]; COVERS];
     let mut count = 0;
     for (numbers, bounds) in numbers.iter_mut().zip(few.iter()) {
@@ -726,9 +735,13 @@ mod tests {
         beside.changed(super::super::moving::ModelId(7), &[4.0, -1.0, 5.0, 4.5, 1.0, 5.1], None);
         assert_eq!(shows(&then, &sheets, Some(&hidden), &beside).seen, None);
         // What moves is told by its place on the screen and its depths.
-        let (numbers, count) = covers(&view_projection(&then), SIZE, moving.covers());
+        let (numbers, count) = covers(&then, &view_projection(&then), SIZE, moving.covers());
         assert_eq!(count, 1);
         assert!((numbers[0][0] - 672.0).abs() < 0.5 && (numbers[0][2] - 864.0).abs() < 2.0 && numbers[0][4] == 5.0 && numbers[0][5] == 5.1, "{:?}", numbers[0]);
+        // One above and beside the eye, across its plane, is not nearer than it is.
+        let beside = [-1.0, 1.0, -1.0, 1.0, 5.0, 3.0];
+        let (numbers, _) = covers(&then, &view_projection(&then), SIZE, core::iter::once(&beside));
+        assert!(numbers[0][4] > 0.6 && numbers[0][5] == 3.0, "{:?}", numbers[0]);
     }
 
     #[test]

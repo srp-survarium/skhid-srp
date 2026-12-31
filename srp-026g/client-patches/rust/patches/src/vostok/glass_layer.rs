@@ -35,6 +35,7 @@ const SUN_MASK: usize = 9;
 const COMPOSITION: usize = 11;
 const LATE_LIGHTS: usize = 16;
 const DISTORTION: usize = 19;
+const LATE_PARTICLES: usize = 20;
 /// The stages executed for what is behind the panes, in the frame's order:
 /// the forward surfaces, their lights and the lit particles, the rain, the
 /// particles under the distortion; then the distortion's apply, the particles
@@ -45,7 +46,7 @@ const DISTORTION: usize = 19;
 /// water, twice") but the lit particles, which are added to a target cleared
 /// once a frame: the second time they get one of their own.
 const ROOM_DRAWS: [usize; 4] = [15, LATE_LIGHTS, 17, 18];
-const ROOM_PICTURE: [usize; 3] = [DISTORTION, 20, 21];
+const ROOM_PICTURE: [usize; 3] = [DISTORTION, LATE_PARTICLES, 21];
 
 /// Pixel slots the engine never binds, read by the pack glass-layer's
 /// programs by number.
@@ -1355,7 +1356,7 @@ impl Look {
         fill(coarse, [shader_view(grid), null_mut(), null_mut()], coarser);
         fill(coarsest, [shader_view(coarse), null_mut(), null_mut()], coarser);
         looks.say_lens(frame, view, MOVING.with(thread, |moving| {
-            look::covers(&view.view_projection, [view.size.width, view.size.height], moving.covers())
+            look::covers(&view.camera, &view.view_projection, [view.size.width, view.size.height], moving.covers())
         }));
         fill(&looks.marks, [grid, coarse, coarsest].map(shader_view), shader_view(&looks.lens));
         fill(&looks.cells, [shader_view(&looks.marks), shader_view(&looks.shared.depth), null_mut()], looks.cell.view.ptr());
@@ -1679,17 +1680,20 @@ impl Pass {
         let in_sight = |volume: &Volume| sight.is_none_or(|sight| sight.holds(volume));
         let later = (Narrowed::of(Forward::of(frame), in_sight), Narrowed::of(Emitters::of(frame), in_sight));
         LATER.with(thread, |slot| *slot = Some(ThreadBound::new(thread, later)));
+        let particles = Emitters::of(frame).is_some_and(|emitters| emitters.count() > 0);
         tell(thread, Part::RoomPicture, Reads::Nearest);
         self.confine();
-        {
+        if particles {
             let _lent = Lent::new(frame, kept.particles.target());
             light_particles(frame);
         }
         tell(thread, Part::RoomPicture, Reads::Particles);
         let haze = Haze::of(thread);
-        for slot in ROOM_PICTURE.into_iter().filter(|&slot| slot != DISTORTION || haze == Haze::Glass) {
-            self.confine();
-            frame.execute(slot);
+        for slot in ROOM_PICTURE {
+            if match slot { DISTORTION => haze == Haze::Glass, LATE_PARTICLES => particles, _ => true } {
+                self.confine();
+                frame.execute(slot);
+            }
         }
     }
 
