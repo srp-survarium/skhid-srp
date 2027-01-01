@@ -42,15 +42,19 @@ the box around them:
 
 1. `fog_volume.ps` into two targets of half the size: the fog's light and what it lets through, and the
    depths its ray ends at. A half-size pixel takes the nearest of its four depths, the next one the
-   farthest. Sixteen neighbours begin their walk at sixteen places of a first step.
-2. `fog_volume_smooth.ps`, half size: the mean of those sixteen, of the ones that are right for the pixel:
-   the fog between their two ends would not show. A pixel with fewer than three of them (a wire's) is marked
-   and not used: one walk's fog differs from the next one's with the place it began at.
-3. `fog_volume_apply.ps` over `$user$generic0`: the four half-size pixels around, by the same rule. Where none
-   is right and the pixel's ray ends in fog that one of the four went on through (a wire before a wall), it takes
-   that one's fog up to its own end, the fog taken to thicken evenly from where the ray enters the boxes to where
-   the other's ends. Where there is none of those either (a gap between near things), and where a pane
-   (glass-layer.md) or a grenade's cloud splits the ray, the pixel walks its own.
+   farthest. The sixty-four pixels of an 8 x 8 begin their walk at sixty-four places of a first step, the four
+   of a 2 x 2 next to each other in it: pixels the GPU draws together walk alike (with those four far apart the
+   pass took a tenth to a third longer).
+2. `fog_volume_smooth.ps`, half size, drawn twice: the mean of eight in a row, then of eight such in a column,
+   of the ones that are right for the pixel: the fog between their two ends would not show. A pixel with fewer
+   than two of them in its row or its column (a wire's) is marked and not used: one walk's fog differs from the
+   next one's with the place it began at.
+3. `fog_volume_apply.ps` over `$user$generic0`: the four half-size pixels around, by the same rule: read as one
+   where all four are right, else those of them that are. Where none is right and the pixel's ray ends in fog
+   that one of the four went on through (a wire before a wall), it takes that one's fog up to its own end, the
+   fog taken to thicken evenly from where the ray enters the boxes to where the other's ends. Where there is none
+   of those either (a gap between near things), and where a pane (glass-layer.md) splits the ray, the pixel
+   walks its own.
 
 What a ray lets through is kept as nothing below 8 % (below), so "right" counts a ray that ended in thick fog
 as one that let 8 % through: a wire a metre into the fog is not given the fog of the wall behind it. (It was,
@@ -60,9 +64,9 @@ The ray (`fog_volume.h`) is clipped to the boxes and walked in steps from 0.7 m 
 where 8 % is let through. At a step: the swirls (`textures/engine/fog_volume_shape`, a 64 x 64 x 64 volume of
 two noise fields that repeats, one bilinear read for all eight corners), which take the fog apart where it thins
 out, the small ones going as less shows (a switch there drew blocks); the sun by one or two reads of the nearest
-cascade that has the step's middle, half a step apart, at sixteen places of their halves for the sixteen
+cascade that has the step's middle, half a step apart, at sixty-four places of their halves for the sixty-four
 neighbours (at the same two places of a step, a shaft of sun narrower than a later step fell between the reads
-of all sixteen or of none: bands); what of the light the fog has let come that far, by the depth in it and one
+of all of them or of none: bands); what of the light the fog has let come that far, by the depth in it and one
 more read toward the sun, or upward in the shade; the probe's light, the mean of its four sides
 (`t_probe_cubemap_diffuse`). It is brighter toward the sun, and thinner in the two metres before the eye.
 
@@ -71,6 +75,12 @@ The probe is the smallest that has the middle of all the volume can reach. The l
 in place of its inverse, so on a map with box probes a particle gets the first box of the list, wherever it is,
 and boxes of one radius are listed by a hash of their addresses. On this map those have multipliers from 1 to
 11.4: the cards' shade changed from one start of the game to the next.
+
+A walk reads the sun at a few places of its ray, so a shadow's edge near the eye is sharp in each walk and lies
+elsewhere in the next one: the mean of the neighbours has as many steps across that edge as there are neighbours.
+With sixteen of them in a 4 x 4 the edge of a shaft of sun was a stair of blocks 8 to 16 pixels of the screen; with
+sixty-four it is a slope. (Reading a disc of the sun's map in place of one point of it changed nothing: the
+stairs are not the map's texels.)
 
 No history and no noise of time: nothing ghosts.
 
@@ -91,10 +101,20 @@ have the fog over them, but for a grenade's smoke:
 **Smoke grenades.** Slot 21 comes after the particles (slot 20), so fog behind a grenade's smoke would be laid
 over the smoke. Seen in the game: dark holes in the cloud where the fog is behind it, and whoever stands between
 the two shows as a bright shape in them, through smoke that hides them. So `smoke_card.rs` keeps where each cloud
-lies until its last card is gone, and while there is one the third pass draws twice, each ray split at the middle
-of the nearest cloud on it (10 m around, 6 m high: `smoke_pattern.rs`): what is behind after slot 19
-(`glass_layer.stage_done`), so that the smoke is drawn over it, the rest at slot 21. The first two passes run once,
-with the first of them. Other particles are not split.
+lies until its last card is gone, and while one is in view the three passes draw twice, each ray split at the
+middle of the nearest cloud on it (10 m around, 6 m high: `smoke_pattern.rs`; `fog_side`): what is behind after
+slot 19 (`glass_layer.stage_done`), so that the smoke is drawn over it, the rest at slot 21. Other particles are
+not split. The side behind is drawn over the clouds' boxes alone: there is none of it on a ray that meets no
+cloud. (The third pass alone drew twice at first, every pixel of a split ray walking its own: one walk a pixel,
+not evened out, is a cut through the swirls, and the fog before the smoke ended in a hard curly shape.)
+
+**Whose fog a pixel takes.** "Right" is asked of each half-size pixel's own two depths (where its ray ends, and
+where its fog changes no more), never of two pixels' depths read as one. Seen in a match: twigs over fog with a
+grenade's smoke behind it had bright rims, the smoke unfogged around each twig. Two causes. A ray that ends
+before it enters the boxes (a twig over the fog) was kept as fog that changes no more from the eye on, which is
+right for every pixel; it is fog that is the same up to the twig. And a twig's depths read as one with the
+ground's behind thick fog are those of fog that ended before a surface, which again is right for every pixel,
+so the twig's none went into the mean of the pixels around it.
 
 `shaders/fog_volume_pack.py` builds the programs and the swirls.
 
@@ -119,8 +139,11 @@ standing eye at y 3.9, a crouching one at 3.3; the mean of four moments):
 From the walkway and from a hopper's roof the volume lets through as much as the cards or less. At the lowest
 settings it is the same: no setting reaches these passes.
 
-GPU at 2560x1440 on an RTX 3060 Ti: 0.49 to 0.62 ms in six views of the fog, 0.28 ms looking away from it from
-its edge; the cards took 4.4 to 12.2 ms.
+GPU at 2560x1440 on an RTX 3060 Ti: 0.58 to 0.71 ms in six views of the fog, 0.35 ms looking away from it from
+its edge (the mean of two runs); the cards took 4.4 to 12.2 ms. Of that, 0.08 to 0.12 ms is the evening out (two
+draws; one draw of a 4 x 4 took 0.04 to 0.06) and 0.16 to 0.22 ms the third pass. With a grenade's cloud in view
+(a match's replay, one run): 0.70 to 0.84 ms in five views, and 1.4 ms with the eye in the cloud and in the fog,
+where both sides cover the screen.
 
 ## Known
 
