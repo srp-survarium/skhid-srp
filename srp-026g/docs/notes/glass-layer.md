@@ -166,15 +166,15 @@ without any glass layer beside it:
 
 | Place | Glass before | Glass now | Frame before | Frame now | Frame without |
 | --- | --- | --- | --- | --- | --- |
-| London v0.32, floor | 2.60 | 0.70 | 9.12 | 7.18 | 6.25 |
-| London v0.32, room | 2.16 | 0.67 | 8.47 | 6.82 | 6.18 |
-| London v0.32, stairs, haze on both sides of the panes | 2.54 | 0.86 | 9.05 | 6.83 | 6.12 |
-| Vector Laboratory, open | 2.00 | 0.66 | 8.42 | 7.23 | 6.55 |
-| Vector Laboratory, inside | 2.00 | 0.82 | 8.63 | 7.05 | 6.48 |
-| Vector Laboratory, hall | 2.15 | 1.06 | 8.70 | 7.47 | 6.45 |
-| A few panes (London, by the lift) | | 0.36 | | 5.86 | 5.60 |
+| London v0.32, floor | 2.60 | 0.69 | 9.12 | 7.09 | 6.37 |
+| London v0.32, room | 2.16 | 0.55 | 8.47 | 6.98 | 6.50 |
+| London v0.32, stairs, haze on both sides of the panes | 2.54 | 0.88 | 9.05 | 7.09 | 6.29 |
+| Vector Laboratory, open | 2.00 | 0.66 | 8.42 | 7.24 | 6.55 |
+| Vector Laboratory, inside | 2.00 | 0.83 | 8.63 | 7.55 | 6.77 |
+| Vector Laboratory, hall | 2.15 | 1.10 | 8.70 | 7.72 | 6.56 |
+| A few panes (London, by the lift) | | 0.36 | | 5.86 | 5.59 |
 | Two panes (Vector, a corridor) | | 0.22 | | | |
-| One-layer surfaces in the view, no glass to see | 1.66 to 2.07 | 0.05 | | | |
+| One-layer surfaces in the view, no glass to see | 1.66 to 2.07 | 0.03 | | | |
 
 Two runs of one build differ by up to 0.3 ms of the frame in the G-buffer alone, which the layer does not touch: the glass
 columns are the ones to compare by.
@@ -184,24 +184,25 @@ other on a quiet machine:
 
 | Place | Glass before | Glass now | All before | All now | All without |
 | --- | --- | --- | --- | --- | --- |
-| London v0.32, floor | 3.22 | 0.58 | 11.46 | 6.56 | 6.44 |
-| London v0.32, room | 2.37 | 0.49 | 8.83 | 6.36 | 5.99 |
-| London v0.32, stairs, haze on both sides of the panes | 2.18 | 0.78 | 7.80 | 7.34 | 5.72 |
-| Vector Laboratory, open | 0.83 | 0.55 | 5.08 | 4.81 | 4.04 |
-| Vector Laboratory, inside | 0.80 | 0.46 | 4.99 | 4.67 | 4.01 |
-| Vector Laboratory, hall | 0.80 | 0.43 | 4.61 | 4.35 | 3.71 |
-| A few panes (London, by the lift) | 1.00 | 0.30 | 5.01 | 3.20 | 3.18 |
-| Two panes (Vector, a corridor) | 0.44 | 0.28 | 3.29 | 3.30 | 2.78 |
-| One-layer surfaces in the view, no glass to see | 0.19 | 0.09 | 2.29 | 2.24 | 1.94 |
+| London v0.32, floor | 3.68 | 0.51 | 12.90 | 6.72 | 6.96 |
+| London v0.32, room | 1.55 | 0.47 | 6.23 | 6.14 | 5.11 |
+| London v0.32, stairs, haze on both sides of the panes | 2.80 | 1.17 | 9.31 | 8.90 | 6.29 |
+| Vector Laboratory, open | 0.81 | 0.55 | 5.04 | 4.83 | 4.05 |
+| Vector Laboratory, inside | 0.77 | 0.37 | 4.93 | 4.44 | 3.97 |
+| Vector Laboratory, hall | 0.82 | 0.48 | 4.26 | 4.25 | 3.41 |
+| A few panes (London, by the lift) | 1.02 | 0.30 | 5.14 | 3.17 | 3.19 |
+| Two panes (Vector, a corridor) | 0.18 | 0.15 | 2.65 | 2.69 | 2.30 |
+| One-layer surfaces in the view, no glass to see | 0.20 | 0.04 | 1.90 | 1.81 | 1.51 |
 
-What is left on London's floor, in microseconds of the GPU: the draws after the water behind the panes 107, the sheets 70 and
-the nearest 67, reflections 59, copies 55, light masks 52, the AO 46, ambient lights 44, its fills 47, the sun 23, probes 22, the
-fog 16. In Vector's hall the copies are 123: twelve shadow maps out and back. Lighting from the kept map in place of copying it
+What is left on London's floor, in microseconds of the GPU: the draws after the water behind the panes 92, the sheets 82 and
+the nearest 74, ambient lights 63, light masks 57, reflections 55, copies 54, its fills 53, probes 28, the sun 21, the AO 20, the
+fog 14. In Vector's hall the copies are 123: twelve shadow maps out and back. Lighting from the kept map in place of copying it
 back would halve that; the lights' stage takes its maps from a table of its own (+2Ch), so it needs a texture of the engine's
 there. Haze on both sides of a pane costs about 0.3 ms of the render thread while it is in the view: its emitters are drawn for
 each side, and the particles at the panes' pixels once more.
 
-A recording that samples every second or fourth frame can meet a look in too many of its frames or in none: sample every third.
+The part of a recording that is read has to begin after its view does: these views rest 4.5 s, and the last 3 s are read. A
+recording that samples every second or fourth frame can meet a look in too many of its frames or in none: sample every third.
 
 ## The nearest sheet, the same at every distance
 
