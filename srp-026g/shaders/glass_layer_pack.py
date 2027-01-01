@@ -2,7 +2,10 @@
 """Split the one-layer glass's G-buffer programs by a mode in place of the screen row, lay the layer
 they draw over the frame, and split what is drawn after it at the pane into what is behind and before (#4569).
 
-    glass_layer_pack.py <stock resources.db> <base patches folder> <content packs folder> <new pack folder>
+    glass_layer_pack.py <stock resources.db> <base patches folder> <content packs folder> <new pack folder> [--fills]
+
+--fills: version 3 alone, over the released version 2: the layer's own fills and the
+reflection's mark, the three programs that differ from it (FILLS).
 
 Every installed program of gbuffer_pass.ps and of its specular-aa twin that
 reads t_transparency, as the packs of LAYERS leave it, ends its test
@@ -40,19 +43,16 @@ albedo.rgb, a move that becomes a choice with the same source: the alpha test's 
 before the test.
 
 Both programs of the one-layer resolve (olta_blend.ps, the game's) become
-sm_4_0/glass_composite.ps, which the mode at slot 125 gives three forms: the first fill
-writes the lit glass times the albedo's alpha, and that alpha, where the albedo as the
-sheets' draw left it (slot 122, before the decals) has a see-through texel's; the second
-is that (slot 124), which the exe blends over the frame; a fill before the sheets is 1, for the
-albedo's alpha alone; with nothing bound it is the frame as it is. Its reflection is the same source's
-with the engine's two textures alone, at the game's slots. It loads texels and reads no
-constant, so the game's sampler and constant buffer are not in it.
+sm_4_0/glass_composite.ps, the layer's own fills, which the green of the texel at slot 125
+chooses (the source says each); with nothing bound it is the frame as it is. Its reflection
+is the same source's with the engine's two textures alone, at the game's slots. It loads
+texels and reads no constant, so the game's sampler and constant buffer are not in it.
 
 The reflection's stencil mark (effect_ssr's technique 1, ssr_stencil_mask.ps, the
 game's own program on both the game's and patch 440's path) is the game's source with
-SRP_GLASS_LAYER: in the layer's run, where the exe binds the mode at slot 125 and that
-albedo at slot 124, it marks the see-through texels alone, so the trace runs on the
-glass and not again on every reflective pixel of the view. Its instructions follow
+SRP_GLASS_LAYER: in the layer's run, where the exe binds the mode at slot 125, the frame's
+view depth at 123 and the nearest sheet's at 124, it marks the pixels where the two are one,
+the glass, so the trace runs on it and not again on every reflective pixel of the view. Its instructions follow
 the new ones unchanged, and its reflection is the game's.
 
 The exe draws everything after the water twice when glass is in the frame: before the
@@ -84,14 +84,19 @@ distortion-behind's) with SRP_GLASS_LAYER. Needs Wine and fxc (fxc.sh).
 import argparse
 import functools
 import json
+import struct
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 
 from gbuffer_inputs import installed, sha
 from post_blend_pack import HERE, STOCK_DB, dxbc_at
 from recover import Db, Fxc
+from shader_models import chunks, pair
 
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
+from dxbc_checksum import checksum  # noqa: E402
 from shaders import (INPUT, OUTPUT, Program, dest, float_bits, ins, resources, scalar, store, string,  # noqa: E402
                      swizzled, uint, value)
 
@@ -141,9 +146,9 @@ COMPOSITE = HERE / 'sm_4_0/glass_composite.ps'
 INPUTS = '69a5bb62e03c5c61b8fc0c4f02ab43692927bb166d4499d40dbd0ae627a25a14'
 HAZE_INPUTS = '2b8f33d1e8171fc0463bdde81a9760e3abe2f3c2ec04cff73328f030fe83dd19'
 # What the exe binds for a layer's run: to the G-buffer programs the mode, the nearest sheet's view depth
-# and the opaque depth, to the stencil mark the mode and the albedo before the decals, to the composite the
-# mode, that albedo and the lit glass.
-MODE_SLOT, ALBEDO_SLOT, LIT_SLOT, NEAREST_SLOT, OPAQUE_SLOT, SHEET_SLOT = 125, 124, 124, 123, 122, 122
+# and the opaque depth.
+MODE_SLOT, NEAREST_SLOT, OPAQUE_SLOT = 125, 123, 122
+MARK_SLOTS = [123, 124, MODE_SLOT]  # the stencil mark's
 # And to what is drawn after the water: the pane's light and opacity, its view depth, what of a draw is kept.
 PANE_SLOT, RULE_SLOT = 124, 122
 LAYER_MODE = 0.75  # above it the layer's draw, from it down to 0 the depth draw
@@ -478,20 +483,33 @@ def from_source(family, dx, defines):
 
 
 def composite():
-    """glass_composite.ps, with the reflection of its build without the exe's three textures."""
-    built = []
-    for reflection in (0, 1):
-        program, error = Fxc(1).compile(COMPOSITE, 'ps_4_0', [('REFLECTION', str(reflection))])
-        if error:
-            raise ValueError(error)
-        built.append(Program(bytes(4) + program.data))
-    p, engine = built
-    if ([op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != [0, 1, SHEET_SLOT, LIT_SLOT, MODE_SLOT] or
-            [op[2] for op in engine.ops if op[0] & 2047 == RESOURCE] != [0, 1] or
-            any(p.chunks[tag] != engine.chunks[tag] for tag in (b'ISGN', b'OSGN'))):
-        raise ValueError('unexpected composite')
-    p.chunks[b'RDEF'] = engine.chunks[b'RDEF']
-    return p.finish()[4:]
+    """glass_composite.ps for both shader models, each with the reflection of its build without the
+    exe's own textures, one file (shader_models.pair)."""
+    models = []
+    for model, gather in (('ps_4_0', '0'), ('ps_5_0', '1')):
+        built = []
+        for reflection in '01':
+            program, error = Fxc(1).compile(COMPOSITE, model, [('REFLECTION', reflection), ('GATHER', gather)])
+            if error:
+                raise ValueError(error)
+            built.append(chunks(program.data))
+        ours, engine = built
+        if any(ours[tag] != engine[tag] for tag in (b'ISGN', b'OSGN')):
+            raise ValueError('unexpected composite')
+        models.append(container(ours | {b'RDEF': engine[b'RDEF']}))
+    return pair(*models)
+
+
+def container(parts):
+    """A DXBC of these chunks, in their order."""
+    head, body = 32 + 4 * len(parts), b''.join(struct.pack('<4sI', tag, len(data)) + data for tag, data in parts.items())
+    offsets, at = [], head
+    for data in parts.values():
+        offsets.append(at)
+        at += 8 + len(data)
+    dx = bytearray(b'DXBC' + bytes(16) + struct.pack('<3I', 1, head + len(body), len(parts)) + struct.pack(f'<{len(parts)}I', *offsets) + body)
+    dx[4:20] = checksum(bytes(dx))
+    return bytes(dx)
 
 
 def interface(dx):
@@ -528,7 +546,7 @@ def mask(dx, defines):
     code = [op for op in game.ops if op[0] & 2047 < RESOURCE]
     if (p.chunks[b'ISGN'] != signature or p.chunks[b'OSGN'] != game.chunks[b'OSGN'] or
             p.ops[-len(code):] != code or
-            [op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != [0, ALBEDO_SLOT, MODE_SLOT]):
+            [op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != [0, *MARK_SLOTS]):
         raise ValueError('unexpected stencil mark')
     p.chunks[b'RDEF'] = game.chunks[b'RDEF']
     return p.finish()[4:]
@@ -540,10 +558,14 @@ def main():
     parser.add_argument('bases', type=Path)
     parser.add_argument('packs', type=Path)
     parser.add_argument('out', type=Path)
+    parser.add_argument('--fills', action='store_true')
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
     db = Db(args.stock)
+    if args.fills:
+        fills(db, args.packs, args.out)
+        return
     files = (installed(db, args.packs, FAMILIES, LAYERS, INPUTS, args.bases)
              | installed(db, args.packs, HAZE_FAMILIES, HAZE_LAYERS, HAZE_INPUTS, args.bases))
     over = composite()
@@ -570,22 +592,45 @@ def main():
     counts = {family: sum(path.split('/')[2] == family for path in outputs) for family in CHANGED}
     if counts != CHANGED:
         parser.error(f'unexpected number of programs, {counts}')
+    write(args.out, '2', 'One-layer glass split by the mode texture at slot 125, not by row, the nearest '
+          'sheet of a pixel drawn by its view depth and laid over the frame, its reflections traced '
+          'on the glass alone, and what is drawn after it split at the pane into behind and before. ',
+          LAYERS + HAZE_LAYERS, outputs, operations)
+
+
+def write(out, version, what, requires, outputs, operations):
     pack = {
-        'format_version': 1, 'id': 'glass-layer', 'version': '2', 'target_build': '0.26g',
-        'description': 'One-layer glass split by the mode texture at slot 125, not by row, the nearest '
-                       'sheet of a pixel drawn by its view depth and laid over the frame, its reflections traced '
-                       'on the glass alone, and what is drawn after it split at the pane into behind and before. '
-                       'Built by srp-026g/shaders/glass_layer_pack.py. '
+        'format_version': 1, 'id': 'glass-layer', 'version': version, 'target_build': '0.26g',
+        'description': f'{what}Built by srp-026g/shaders/glass_layer_pack.py. '
                        f'SHA-256 of all {len(outputs)} resources in path order ' + sha(b''.join(outputs.values())),
-        'base_db_sha256': STOCK_DB, 'requires': LAYERS + HAZE_LAYERS, 'operations': operations,
+        'base_db_sha256': STOCK_DB, 'requires': requires, 'operations': operations,
     }
     for path, data in outputs.items():
-        target = args.out / 'files' / path
+        target = out / 'files' / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-    manifest = args.out / 'pack.json'
+    manifest = out / 'pack.json'
     manifest.write_text(json.dumps(pack, indent=2) + '\n')
     print(f'{manifest}: {sha(manifest.read_bytes())}')
+
+
+def fills(db, packs, out):
+    """Version 3: the fills and the mark, over version 2's."""
+    released, over = packs / 'glass-layer-2/files', composite()
+    outputs, operations = {}, []
+    for family in (RESOLVE, MASK):
+        with tempfile.TemporaryDirectory() as work:
+            subprocess.run([db.dbgrab, db.path, 'get', f'shaders/sm_4_0/{family}/', work], check=True, stdout=subprocess.DEVNULL)
+            game = {file.name.split('__', 3)[-1]: file.read_bytes() for file in Path(work).iterdir()}
+        for file in sorted((released / 'shaders/sm_4_0' / family).iterdir()):
+            path, last, base = str(file.relative_to(released)), file.read_bytes(), game[file.name]
+            at = dxbc_at(base)
+            outputs[path] = base[:at] + (resolve(base[at:], over) if family == RESOLVE
+                                         else mask(base[at:], []))  # its one permutation has no macro
+            operations.append({'op': 'replace_file', 'path': path, 'base_sha256': sha(last)})
+    write(out, '3', 'The glass layer\'s own fills (exe patch 447): what the run no longer copies is told by the '
+          'nearest sheet\'s view depth, and the look says which part of the screen can show glass. ',
+          ('glass-layer',), outputs, operations)
 
 
 if __name__ == '__main__':

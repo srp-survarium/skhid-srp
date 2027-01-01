@@ -11,16 +11,23 @@
 //!
 //! The second run is kept to the glass: the stages' own stencil tests keep
 //! their draws to glass pixels, the engine's scissor keeps what has no such
-//! test to the rectangle of the screen that can show glass, and a lamp whose
-//! volume touches no sheet is left out of the run. None of the three changes
-//! a pixel the run is for.
+//! test to the rectangle of the screen that can show glass, and a lamp, a probe,
+//! an ambient light or a decal that can be on none of it is left out of the run.
+//! None of these changes a pixel the run is for. Where the screen can show glass
+//! is asked of the GPU (`look`) when a new answer can tell more than the one in
+//! use, and a frame that can show none has no run.
 #![forbid(unsafe_code)]
+
+pub(crate) mod look;
+pub(crate) mod moving;
+
+use look::Seen;
 
 use crate::vostok::console::Fault;
 use crate::vostok::glass_layer::{self as stage, Replaced};
 use crate::vostok::glass_layer_gate_Run as RUN;
 use crate::vostok::{
-    Context, Flow, GateState, GlassLayerOnGodRaysExit, GlassLayerOnLightExit, GlassLayerOnRainAdvanceExit,
+    Context, Flow, GateState, GlassLayerOnGodRaysExit, GlassLayerOnLampFaceExit, GlassLayerOnLampMapExit, GlassLayerOnLightExit, GlassLayerOnNormalCopyExit, GlassLayerOnRainAdvanceExit,
     GlassLayerOnRainMapExit, GlassLayerOnResolveExit, NoExit, Thread,
 };
 
@@ -61,12 +68,6 @@ pub struct Rect {
 }
 
 impl Rect {
-    const EMPTY: Rect = Rect { left: 0, top: 0, right: 0, bottom: 0 };
-
-    fn is_empty(self) -> bool {
-        self.right <= self.left || self.bottom <= self.top
-    }
-
     /// The texels of a target `halvings` times smaller that hold any of it.
     fn halved(self, halvings: u32) -> Rect {
         let up = (1 << halvings) - 1;
@@ -94,55 +95,30 @@ pub struct Region {
 }
 
 impl Region {
-    pub const EMPTY: Region = Region { rect: Rect::EMPTY, width: 0, height: 0 };
-
-    pub fn is_empty(&self) -> bool {
-        self.rect.is_empty()
+    /// All of a scene.
+    pub fn whole([width, height]: [u32; 2]) -> Region {
+        Region { rect: Rect { left: 0, top: 0, right: width as i32, bottom: height as i32 }, width, height }
     }
 
-    /// What a view shows of a world box (min x, y, z, max x, y, z), with the
-    /// margin. `view_projection` takes a row vector to clip space; a box with
-    /// a corner not in front of the eye can be anywhere on the screen.
-    pub fn of_box(view_projection: &[f32; 16], bounds: &[f32; 6], width: u32, height: u32) -> Region {
-        let (w, h) = (width as f32, height as f32);
-        let m = view_projection;
-        let (mut left, mut top, mut right, mut bottom) = (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
-        for corner in 0..8 {
-            let x = bounds[if corner & 1 == 0 { 0 } else { 3 }];
-            let y = bounds[if corner & 2 == 0 { 1 } else { 4 }];
-            let z = bounds[if corner & 4 == 0 { 2 } else { 5 }];
-            let clip_w = x * m[3] + y * m[7] + z * m[11] + m[15];
-            let px = ((x * m[0] + y * m[4] + z * m[8] + m[12]) / clip_w * 0.5 + 0.5) * w;
-            let py = (0.5 - (x * m[1] + y * m[5] + z * m[9] + m[13]) / clip_w * 0.5) * h;
-            // Not `clip_w <= 0`: a NaN is the whole view too.
-            if !(clip_w > 0.0 && px.is_finite() && py.is_finite()) {
-                return Region { rect: Rect { left: 0, top: 0, right: width as i32, bottom: height as i32 }, width, height };
-            }
-            (left, top, right, bottom) = (left.min(px), top.min(py), right.max(px), bottom.max(py));
-        }
-        if right < 0.0 || left > w || bottom < 0.0 || top > h {
-            return Region { width, height, ..Region::EMPTY };
-        }
+    /// The pixels around these sides (left, top, right, bottom), with the
+    /// margin, inside a scene of `width` by `height`.
+    fn around(sides: [f32; 4], [width, height]: [u32; 2]) -> Region {
+        let [left, top, right, bottom] = sides;
         // Clamped into the scene first: the casts then round down.
-        let low = |v: f32, most: f32| ((v - PAD).clamp(0.0, most) as i32) / GRID * GRID;
+        let low = |v: f32, most: u32| ((v - PAD).clamp(0.0, most as f32) as i32) / GRID * GRID;
         let high = |v: f32, most: u32| ((((v + PAD).clamp(0.0, most as f32) as i32) / GRID + 1) * GRID).min(most as i32);
-        Region { rect: Rect { left: low(left, w), top: low(top, h), right: high(right, width), bottom: high(bottom, height) }, width, height }
+        Region { rect: Rect { left: low(left, width), top: low(top, height), right: high(right, width), bottom: high(bottom, height) }, width, height }
     }
 
-    /// Both, of one scene.
-    pub fn with(self, other: Region) -> Region {
-        match (self.is_empty(), other.is_empty()) {
-            (true, _) => other,
-            (_, true) => self,
-            _ => Region {
-                rect: Rect {
-                    left: self.rect.left.min(other.rect.left),
-                    top: self.rect.top.min(other.rect.top),
-                    right: self.rect.right.max(other.rect.right),
-                    bottom: self.rect.bottom.max(other.rect.bottom),
-                },
-                ..other
-            },
+    /// What a distortion at it can read: its offsets are taken for shorter than this.
+    pub fn reached(&self) -> Rect {
+        const OFFSET: i32 = 256;
+        let Rect { left, top, right, bottom } = self.rect;
+        Rect {
+            left: (left - OFFSET).max(0),
+            top: (top - OFFSET).max(0),
+            right: (right + OFFSET).min(self.width as i32),
+            bottom: (bottom + OFFSET).min(self.height as i32),
         }
     }
 
@@ -177,27 +153,36 @@ pub struct Ball {
     pub radius: f32,
 }
 
-impl Ball {
-    pub fn touches(&self, other: &Ball) -> bool {
-        let [x, y, z] = [0, 1, 2].map(|axis| self.centre[axis] - other.centre[axis]);
-        let reach = self.radius + other.radius;
-        x * x + y * y + z * z <= reach * reach
-    }
-}
-
 /// A light as the lights' stage reads it for its volume (light::xform_calc
 /// 0x1CAFB0): its kind (the low bits of light+35Ch) and what the kind uses.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Volume {
+pub struct Lamp {
     pub kind: u32,
     pub position: [f32; 3],
     pub range: f32,
-    /// A spot's full outer angle, radians.
+    /// The power its light falls off by.
+    pub attenuation: f32,
+    /// A spot's full outer angle, radians, and its axis.
     pub penumbra: f32,
+    pub direction: [f32; 3],
     pub extents: [f32; 3],
 }
 
-impl Volume {
+impl Lamp {
+    /// What a spot lights lies in, none for another kind or a spot as wide as a plane.
+    pub fn cone(&self) -> Option<look::Cone> {
+        let [x, y, z] = self.direction;
+        let length = core::f32::math::sqrt(x * x + y * y + z * z);
+        let half = self.penumbra * 0.5;
+        if self.kind != 1 || !(length > 0.5 && half > 0.0 && half < 1.5) {
+            return None;
+        }
+        // Their series: 3e-6 off at 1.5.
+        let square = half * half;
+        let sin = half * (1.0 - square / 6.0 * (1.0 - square / 20.0 * (1.0 - square / 42.0 * (1.0 - square / 72.0))));
+        Some(look::Cone { axis: self.direction.map(|along| along / length), sin, cos: core::f32::math::sqrt((1.0 - sin * sin).max(0.0)) })
+    }
+
     /// A ball that holds everything the lights' stage draws of the light, so
     /// that a sheet it does not touch gets nothing from it. None where the
     /// volume is not known that well (the capsule's and the plane spot's
@@ -214,6 +199,9 @@ impl Volume {
         const PI: f32 = core::f32::consts::PI;
         let cube = SQRT3 * self.range.max(0.1);
         let radius = match self.kind {
+            // A point's light is 0.001 to the power of its fall from the range on (point_light_accumulator.ps):
+            // of these a millionth at most, nothing a pixel shows. A spot's reaches past its range.
+            0 if self.attenuation >= 2.0 => self.range.max(0.1) * 1.05,
             0 => (self.range * 1.05).max(cube),
             5 => ((self.range + self.extents[0]) * 1.05).max(cube),
             // A box's corner is no farther than sqrt 3 times its longest half side.
@@ -344,14 +332,16 @@ impl Part {
 pub(crate) enum Run {
     /// The frame without see-through glass.
     Opaque,
-    /// The albedo's alpha made 1, what is not glass has.
-    Slate(Region),
+    /// The look's fills.
+    Look,
     /// The glass's sheets drawn for the view depth of the nearest.
     Nearest(Region),
     /// The nearest sheet's see-through texels drawn into the G-buffer.
     Sheets(Region),
     /// The decals again, over the glass.
     Decals(Region),
+    /// The run's own fills at the glass's pixels: the frame there kept and given back.
+    Fill(Region),
     /// The lighting stages again, over the glass.
     Light(Region),
     /// The lit glass blended over the room with all that is behind the glass.
@@ -364,11 +354,11 @@ impl Run {
     /// The part of the scene a step draws in, where that is not all of it.
     fn region(self) -> Option<Region> {
         match self {
-            Run::Opaque | Run::Later(Part::RoomDraws | Part::OverPicture, _) => None,
-            Run::Slate(region)
-            | Run::Nearest(region)
+            Run::Opaque | Run::Look | Run::Later(Part::RoomDraws | Part::OverPicture, _) => None,
+            Run::Nearest(region)
             | Run::Sheets(region)
             | Run::Decals(region)
+            | Run::Fill(region)
             | Run::Light(region)
             | Run::Lay(region)
             | Run::Later(Part::RoomPicture | Part::OverDraws, region) => Some(region),
@@ -395,9 +385,9 @@ enum Step {
     Nothing,
     /// A frame's stages begin: no surface is noted yet.
     Forget,
-    /// The layer run and what is behind it, then the frame goes on over the
-    /// laid glass.
-    Layer(Region),
+    /// The look when one is due; and where the frame can show glass, the layer
+    /// run and what is behind it, then the frame goes on over the laid glass.
+    Layer(Option<Seen>),
     /// The next stage is one of the draws before the glass.
     Before(Region, Next),
     /// The draws are done: the distortion before the glass.
@@ -418,11 +408,11 @@ enum Next {
     Particles,
 }
 
-/// `seen` is where the one-layer surfaces the frame's G-buffer pass drew can show.
-fn step(run: Run, slot: usize, seen: Option<Region>) -> Step {
+/// `seen` is where the frame can show see-through glass.
+fn step(run: Run, slot: usize, seen: Option<Seen>) -> Step {
     match (slot, run, seen) {
         (FIRST, ..) => Step::Forget,
-        (WATER, Run::Opaque, Some(region)) => Step::Layer(region),
+        (WATER, Run::Opaque, seen) => Step::Layer(seen),
         (FORWARD, Run::Later(Part::OverDraws, region), _) => Step::Before(region, Next::Lights),
         (LIGHTS, Run::Later(Part::OverDraws, region), _) => Step::Before(region, Next::AfterLights),
         (RAIN, Run::Later(Part::OverDraws, region), _) => Step::Before(region, Next::Particles),
@@ -440,35 +430,52 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Step::Forget => {
             RUN.transition(thread, |_| (Run::Opaque, ()));
             stage::lift(thread);
-            stage::open(thread);
+            stage::open(ctx);
         }
         Step::Lift => {
             RUN.transition(thread, |_| (Run::Opaque, ()));
             stage::lift(thread);
         }
-        Step::Layer(region) => {
+        Step::Layer(seen) => {
             // The draws and stages re-enter this patch's hooks, which ask
             // what is running: the state is set before each step, never held.
-            let Some(pass) = stage::Pass::begin(ctx, region) else {
-                // The frame goes on as one without panes.
+            let look = stage::Look::begin(ctx);
+            let looked = look.is_some();
+            if let Some(look) = look {
+                RUN.transition(thread, |_| (Run::Nearest(look.whole()), ()));
+                look.sheets(ctx);
+                RUN.transition(thread, |_| (Run::Look, ()));
+                look.ask(thread);
+                RUN.transition(thread, |_| (Run::Opaque, ()));
+            }
+            stage::frame_over(thread);
+            // Without a run the frame goes on as one without panes.
+            let Some((region, pass)) = seen.and_then(|shown| Some((shown.region, stage::Pass::begin(ctx, shown.region)?))) else {
                 stage::forget(thread);
                 return Flow::Continue;
             };
-            RUN.transition(thread, |_| (Run::Slate(region), ()));
-            pass.slate();
-            RUN.transition(thread, |_| (Run::Nearest(region), ()));
-            pass.nearest(ctx);
+            if !looked {
+                RUN.transition(thread, |_| (Run::Nearest(region), ()));
+                pass.nearest(ctx);
+            }
             RUN.transition(thread, |_| (Run::Sheets(region), ()));
             pass.sheets(ctx, || crate::baked_ao::record_panes(ctx));
+            RUN.transition(thread, |_| (Run::Fill(region), ()));
+            pass.keep();
             RUN.transition(thread, |_| (Run::Decals(region), ()));
             pass.decals(ctx);
             RUN.transition(thread, |_| (Run::Light(region), ()));
-            pass.light();
-            pass.glass();
+            pass.light(thread);
+            RUN.transition(thread, |_| (Run::Fill(region), ()));
+            pass.give_back(ctx);
             RUN.transition(thread, |_| (Run::Later(Part::RoomDraws, region), ()));
             pass.room_draws(ctx);
+            RUN.transition(thread, |_| (Run::Fill(region), ()));
+            pass.keep_room(thread);
             RUN.transition(thread, |_| (Run::Later(Part::RoomPicture, region), ()));
             pass.room_picture(ctx);
+            RUN.transition(thread, |_| (Run::Fill(region), ()));
+            pass.clear_haze(thread);
             RUN.transition(thread, |_| (Run::Lay(region), ()));
             pass.lay();
             RUN.transition(thread, |_| (Run::Later(Part::OverDraws, region), ()));
@@ -493,8 +500,35 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// `distortion.particles`: the frame draws a distortion, of an emitter's.
+pub fn on_haze_particles(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if RUN.read(ctx.thread()) == Run::Opaque {
+        stage::haze_of_emitter(ctx);
+    }
+    Flow::Continue
+}
+
+/// `distortion.model`: of a surface's.
+pub fn on_haze_model(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if RUN.read(ctx.thread()) == Run::Opaque {
+        stage::haze_of_surface(ctx);
+    }
+    Flow::Continue
+}
+
+/// `glass_layer.normal_copy`: the decals of the run read the normals at the glass alone.
+pub fn on_normal_copy(ctx: &mut Context<'_>) -> Flow<GlassLayerOnNormalCopyExit> {
+    match RUN.read(ctx.thread()).region() {
+        None => Flow::Continue,
+        Some(region) => {
+            stage::copy_normals(ctx, &region);
+            Flow::Exit(GlassLayerOnNormalCopyExit::Copied)
+        }
+    }
+}
+
 /// `gbuffer.executed`: what draws the G-buffer's surfaces after it draws no
-/// new sheet.
+/// new sheet, and where the frame can show their glass is known.
 pub fn on_gbuffer_executed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     stage::close_list(ctx.thread());
     Flow::Continue
@@ -539,12 +573,10 @@ pub fn on_scissor(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// The run's own draws go through the engine's passes with one state of each
-/// replaced: the albedo's alpha written alone, the least view depth kept,
-/// the last fragment kept, a decal's opacity over the glass's, the lit glass
+/// replaced: the least view depth kept, the glass's pixels alone, the last fragment kept, a decal's opacity over the glass's, the lit glass
 /// over the room.
 pub fn on_states(ctx: &mut Context<'_>) -> Flow<NoExit> {
     match RUN.read(ctx.thread()) {
-        Run::Slate(_) => stage::show(ctx, Replaced::Alpha),
         Run::Nearest(_) => stage::show(ctx, Replaced::Least),
         Run::Sheets(_) => stage::show(ctx, Replaced::Depth),
         Run::Decals(_) => {
@@ -555,8 +587,10 @@ pub fn on_states(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 stage::show(ctx, Replaced::Decal(decal));
             }
         }
+        Run::Fill(_) => stage::show(ctx, Replaced::Glass),
+        Run::Light(_) if stage::tests_nothing(ctx) => stage::show(ctx, Replaced::Glass),
         Run::Lay(_) => stage::show(ctx, Replaced::Lay),
-        Run::Opaque | Run::Light(_) | Run::Later(..) => {}
+        Run::Opaque | Run::Look | Run::Light(_) | Run::Later(..) => {}
     }
     Flow::Continue
 }
@@ -569,6 +603,38 @@ pub fn on_light(ctx: &mut Context<'_>) -> Flow<GlassLayerOnLightExit> {
         Run::Light(_) if !stage::lights(thread, &stage::light(ctx)) => Flow::Exit(GlassLayerOnLightExit::Skipped),
         _ => Flow::Continue,
     }
+}
+
+/// A point lamp's shadow face that looks past all of the glass lights none of it: the run
+/// draws neither its map nor its light.
+pub fn on_lamp_face(ctx: &mut Context<'_>) -> Flow<GlassLayerOnLampFaceExit> {
+    match RUN.read(ctx.thread()) {
+        Run::Light(_) if !stage::face_lights(ctx) => Flow::Exit(GlassLayerOnLampFaceExit::Skipped),
+        _ => Flow::Continue,
+    }
+}
+
+/// A lamp's shadow map is about to be drawn, a point's by its face: the frame's is kept for the
+/// run, where the same map lights the glass.
+pub fn on_lamp_map(ctx: &mut Context<'_>) -> Flow<GlassLayerOnLampMapExit> {
+    match RUN.read(ctx.thread()) {
+        Run::Opaque => stage::note_map(ctx),
+        Run::Light(_) if stage::give_map(ctx) => return Flow::Exit(GlassLayerOnLampMapExit::Kept),
+        _ => {}
+    }
+    Flow::Continue
+}
+
+/// It is drawn.
+pub fn on_lamp_map_drawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::keep_map(ctx.thread());
+    Flow::Continue
+}
+
+/// It had nothing to draw.
+pub fn on_lamp_map_empty(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::keep_map(ctx.thread());
+    Flow::Continue
 }
 
 /// A light waiting for its first draw stays so until the frame's last walk
@@ -612,8 +678,32 @@ pub fn on_god_rays(ctx: &mut Context<'_>) -> Flow<GlassLayerOnGodRaysExit> {
 
 /// No G-buffer row holds a stipple: the resolve has nothing to do.
 pub fn on_resolve(ctx: &mut Context<'_>) -> Flow<GlassLayerOnResolveExit> {
-    stage::frame_to_generic1(ctx);
+    stage::frame_to_generic1(ctx, RUN.read(ctx.thread()).region().as_ref());
     Flow::Exit(GlassLayerOnResolveExit::Copied)
+}
+
+/// `model.moved`: the game gives a model of the scene another place.
+pub fn on_model_moved(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::model_moved(ctx);
+    Flow::Continue
+}
+
+/// `model.placed`: it is there.
+pub fn on_model_placed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::model_placed(ctx);
+    Flow::Continue
+}
+
+/// `model.removed`: a model leaves the scene.
+pub fn on_model_removed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::model_removed(ctx);
+    Flow::Continue
+}
+
+/// `render.skeleton_update`: a model's bones are posed.
+pub fn on_skeleton_update(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::skeleton_posed(ctx);
+    Flow::Continue
 }
 
 pub fn on_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -625,22 +715,26 @@ pub fn on_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
 mod tests {
     use super::*;
 
-    /// A view down -z from the origin, 90 degrees, onto 1920 x 1080.
-    const VIEW: [f32; 16] = [0.5625, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0, -1.0, 0.0, 0.0, -0.1, 0.0];
+    const REGION: Region = Region { rect: Rect { left: 872, top: 452, right: 1048, bottom: 628 }, width: 1920, height: 1080 };
 
     #[test]
-    fn the_layer_runs_after_the_water_when_glass_is_in_view() {
-        let region = Region::of_box(&VIEW, &[-1.0, -1.0, -11.0, 1.0, 1.0, -10.0], 1920, 1080);
-        assert_eq!(step(Run::Opaque, WATER, Some(region)), Step::Layer(region));
-        assert_eq!(step(Run::Opaque, WATER, None), Step::Nothing);
-        assert_eq!(step(Run::Opaque, 13, Some(region)), Step::Nothing);
+    fn the_layer_runs_after_the_water_when_glass_can_show() {
+        let view = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+        let eye = look::Camera { eye: [0.0; 3], axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], lens: [1.0; 2] };
+        let pane = look::Sheet { bounds: [-1.0, -1.0, 9.0, 1.0, 1.0, 10.0], key: crate::vostok::occlusion::BoundKey::test(1) };
+        let seen = look::shown(&eye, &view, [1920, 1080], &[pane], None, &moving::Moving::NONE).seen;
+        assert!(seen.is_some());
+        assert_eq!(step(Run::Opaque, WATER, seen), Step::Layer(seen));
+        // The look can be due when none can.
+        assert_eq!(step(Run::Opaque, WATER, None), Step::Layer(None));
+        assert_eq!(step(Run::Opaque, 13, seen), Step::Nothing);
         assert_eq!(step(Run::Opaque, FOG, None), Step::Nothing);
         // A frame that did not come to its end leaves nothing to the next.
-        assert_eq!(step(Run::Later(Part::OverDraws, region), FIRST, Some(region)), Step::Forget);
-        let over = [FORWARD, LIGHTS, RAIN, PARTICLES].map(|slot| step(Run::Later(Part::OverDraws, region), slot, None));
-        assert_eq!(over, [Step::Before(region, Next::Lights), Step::Before(region, Next::AfterLights),
-                          Step::Before(region, Next::Particles), Step::Distort(region)]);
-        let rest = [DISTORTION, 20, FOG].map(|slot| step(Run::Later(Part::OverPicture, region), slot, None));
+        assert_eq!(step(Run::Later(Part::OverDraws, REGION), FIRST, seen), Step::Forget);
+        let over = [FORWARD, LIGHTS, RAIN, PARTICLES].map(|slot| step(Run::Later(Part::OverDraws, REGION), slot, None));
+        assert_eq!(over, [Step::Before(REGION, Next::Lights), Step::Before(REGION, Next::AfterLights),
+                          Step::Before(REGION, Next::Particles), Step::Distort(REGION)]);
+        let rest = [DISTORTION, 20, FOG].map(|slot| step(Run::Later(Part::OverPicture, REGION), slot, None));
         assert_eq!(rest, [Step::Rest, Step::Nothing, Step::Lift]);
     }
 
@@ -668,37 +762,25 @@ mod tests {
     }
 
     #[test]
-    fn a_box_ahead_is_its_corners_with_the_margin() {
-        // 10 m ahead, 2 m across: 0.1 of the half width each way, 54 pixels
-        // of 540 each way of the centre, the nearer face.
-        let region = Region::of_box(&VIEW, &[-1.0, -1.0, -11.0, 1.0, 1.0, -10.0], 1920, 1080);
-        assert_eq!(region.rect, Rect { left: 872, top: 452, right: 1048, bottom: 628 });
-        assert_eq!(region.halved(1), Rect { left: 436, top: 226, right: 524, bottom: 314 });
-        assert_eq!(region.in_halving(&[0.0, 0.0, 960.0, 540.0, 0.0, 1.0]), Some(region.halved(1)));
-        assert_eq!(region.in_halving(&[0.0, 0.0, 1024.0, 1024.0, 0.0, 1.0]), None);
+    fn a_region_is_in_whole_texels_of_a_smaller_target() {
+        // 54 pixels each way of the centre, the margin around them.
+        assert_eq!(Region::around([906.0, 486.0, 1014.0, 594.0], [1920, 1080]), REGION);
+        assert_eq!(REGION.halved(1), Rect { left: 436, top: 226, right: 524, bottom: 314 });
+        assert_eq!(REGION.in_halving(&[0.0, 0.0, 960.0, 540.0, 0.0, 1.0]), Some(REGION.halved(1)));
+        assert_eq!(REGION.in_halving(&[0.0, 0.0, 1024.0, 1024.0, 0.0, 1.0]), None);
     }
 
     #[test]
-    fn a_box_around_the_eye_is_the_whole_view() {
-        let region = Region::of_box(&VIEW, &[-1.0, -1.0, -1.0, 1.0, 1.0, 1.0], 1920, 1080);
-        assert_eq!(region.rect, Rect { left: 0, top: 0, right: 1920, bottom: 1080 });
-    }
-
-    #[test]
-    fn a_box_off_the_screen_shows_nothing() {
-        let region = Region::of_box(&VIEW, &[100.0, -1.0, -11.0, 102.0, 1.0, -10.0], 1920, 1080);
-        assert!(region.is_empty(), "{region:?}");
-    }
-
-    #[test]
-    fn a_lamp_is_left_out_only_past_all_it_draws() {
-        let sheet = Ball { centre: [0.0, 0.0, 0.0], radius: 1.0 };
-        let lamp = |x: f32, kind| Volume { kind, position: [x, 0.0, 0.0], range: 5.0, penumbra: 1.0, extents: [0.0; 3] };
+    fn a_lamps_ball_holds_all_it_draws() {
+        let lamp = |x: f32, kind| Lamp { kind, position: [x, 0.0, 0.0], range: 5.0, attenuation: 1.0, penumbra: 1.0, direction: [0.0, -2.0, 0.0], extents: [0.0; 3] };
         // A point light's faces reach the corners of its range's cube.
-        assert!(lamp(9.5, 0).reach().is_some_and(|reach| reach.touches(&sheet)));
-        assert!(lamp(11.0, 0).reach().is_some_and(|reach| !reach.touches(&sheet)));
+        assert!(lamp(9.5, 0).reach().is_some_and(|ball| ball.radius > 8.7 && ball.radius < 9.0));
+        // One that has fallen to nothing by its range ends there.
+        assert!(Lamp { attenuation: 2.1, ..lamp(0.0, 0) }.reach().is_some_and(|ball| ball.radius > 5.2 && ball.radius < 5.5));
+        let cone = lamp(1.0, 1).cone().expect("a spot's");
+        assert!(cone.axis == [0.0, -1.0, 0.0] && (cone.sin - 0.5f32.sin()).abs() < 1e-5 && (cone.cos - 0.5f32.cos()).abs() < 1e-5 && lamp(1.0, 0).cone().is_none());
         // A capsule's volume was not read: never left out.
         assert_eq!(lamp(1000.0, 3).reach(), None);
-        assert_eq!(Volume { penumbra: 3.2, ..lamp(1000.0, 1) }.reach(), None);
+        assert_eq!(Lamp { penumbra: 3.2, ..lamp(1000.0, 1) }.reach(), None);
     }
 }

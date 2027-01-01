@@ -9731,3 +9731,9 @@ va	name	location	role	basis
 0x001af330	survarium::match_time_vi_spawn_rule_core::on_victory_item_spawned	ECX	the rule, unread: the core does nothing (vtable 0xA15CAC slot +54h)	observed
 0x00011140	boost::function_base::clear	ESI	event: a boost function	observed
 0x001af330	an empty member function (a folded `ret`)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x0018e450	vostok::render: a list of pointers into a vector of 1024 of them (copy) [descriptive]	ECX	the list copied: +0 its begin, +4 its end	observed
+0x0018e450	vostok::render: a list of pointers into a vector of 1024 of them (copy) [descriptive]	EDX	room for 1024 pointers (1000h bytes, not checked): the vector's begin	observed
+0x0018e450	vostok::render: a list of pointers into a vector of 1024 of them (copy) [descriptive]	entry ESP+4	the vector made: begin, end, end of its room	observed
+0x00190980	vostok::render::stage_lights::render_to_hw_shadowmap	0x190CDB, 0x190F95	its two ends (add esp,2088h; ret 1Ch): nothing to draw into the map, or a kept one that holds still; the map drawn into the target of its size	observed
+0x001184c0	vostok::render::engine::world::update_model	model+0x118	the model's place in the scene's tree, its world box at +4 (0x14FEF3 moves it, remove_model 0x15006F erases it)	observed
+0x00190980	vostok::render::stage_lights::render_to_hw_shadowmap	stage+0x19C	left at both its ends (0x190CA9, 0x190F6B): the matrix from the world into the map, 16 f32, which render_shadowed_light gives the shader (0x193F68)	observed
