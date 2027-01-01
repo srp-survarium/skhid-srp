@@ -712,7 +712,7 @@ pub fn shown(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], sheets: 
             // The eye can have gone as far towards it, or back.
             let nearest = (nearest - STEPS[step]).max(NEAR);
             let farthest = farthest * FARTHER + STEPS[step];
-            if let Some(part) = (Bounds { nearest, farthest, ..carried(&mark.rect, [nearest, farthest], asked, now) }).common(Bounds::SCREEN) {
+            if let Some(part) = carried(&mark.rect, [nearest, farthest], asked, now).common(Bounds::SCREEN) {
                 parts.add(part);
             }
         }
@@ -784,7 +784,8 @@ pub fn covers<'a>(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], box
 }
 
 /// Where a mark's glass is in the frame of `now`: the points of its rectangle's
-/// rays between two depths.
+/// rays between two depths, at the depths they have there. A turn alone changes
+/// those: 10 m ahead is 7 m of view depth at the side of the screen.
 fn carried(rect: &Rect, depths: [f32; 2], asked: &Asked, now: &Camera) -> Bounds {
     let Camera { eye, axes: [right, up, ahead], lens } = asked.camera;
     let [width, height] = asked.size.map(|side| side as f32);
@@ -799,7 +800,7 @@ fn carried(rect: &Rect, depths: [f32; 2], asked: &Asked, now: &Camera) -> Bounds
     points
         .map(|from_eye: [f32; 3]| {
             let [x, y, z] = now.axes.map(|axis| dot(axis, from_eye));
-            (z > 1e-3).then(|| Bounds::point(x * now.lens[0] / z, y * now.lens[1] / z, NEAR))
+            (z > 1e-3).then(|| Bounds::point(x * now.lens[0] / z, y * now.lens[1] / z, z))
         })
         // A point that is not ahead can be anywhere.
         .reduce(|a, b| Some(a?.with(b?)))
@@ -1037,6 +1038,21 @@ mod tests {
         let beside = [-1.0, 1.0, -1.0, 1.0, 5.0, 3.0];
         let (numbers, _) = covers(&then, &view_projection(&then), SIZE, core::iter::once(&beside));
         assert!(numbers[0][4] > 0.6 && numbers[0][5] == 3.0, "{:?}", numbers[0]);
+    }
+
+    #[test]
+    fn a_turn_changes_the_depth_of_the_glass() {
+        let (straight, turned) = (camera([0.0; 3], 0.0), camera([0.0; 3], 0.7));
+        // In the middle of one view and near the side of the other, where its view depth is 7.65.
+        let pane = [0.0, 0.0, 10.0];
+        let sheets = [sheet(pane, 1.0, 1)];
+        let on_it = Volume::Ball(Ball { centre: pane, radius: 0.05 });
+        let side = Rect { left: 144, top: 530, right: 160, bottom: 550 };
+        let middle = Rect { left: 950, top: 530, right: 970, bottom: 550 };
+        for (then, now, rect, depth) in [(straight, turned, middle, 10.0), (turned, straight, side, 7.65)] {
+            let asked = answer(then, &sheets, [marked(&then, rect, depth - 0.05, depth + 0.05); STEPS.len()]);
+            assert!(shows(&now, &sheets, Some(&asked), &Moving::NONE).seen.expect("the pane").sight.holds(&on_it), "{depth}");
+        }
     }
 
     #[test]
