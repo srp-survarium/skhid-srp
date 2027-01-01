@@ -316,10 +316,14 @@ The run is kept to the glass in three ways. Each leaves every value a glass pixe
 
 The lights' stage draws each lamp's map (a point's six faces, one at a time) into one shared target a size, and lights with
 it before the next. So the run had to draw them all again: on London's floor 428 µs of the GPU a frame. Now a map
-that lights glass is copied out as the frame draws it (`glass_layer.lamp_map_drawn` 0x190F95, or `_empty` 0x190CDB where no
-caster was in it) and copied back in the run in place of the draw (`glass_layer.lamp_map` 0x190980), at most 48 a frame; one
-more is drawn. A point's faces that look past all of the glass are neither kept nor drawn (`glass_layer.lamp_face` 0x19383D).
-A lamp with static shadows has maps of its own, which are still right.
+that lights glass is copied out as the frame draws it (`glass_layer.lamp_map_drawn` 0x190F95, or `_empty` 0x190CDB where there
+was nothing to draw) and copied back in the run in place of the draw (`glass_layer.lamp_map` 0x190980), at most 48 a frame; one
+more is drawn. What the function leaves for the lighting is two things, and both are kept: the map in the shared target, and
+the matrix into it in the stage (+19Ch, which the lighting gives the shader at 0x193F68). With the map alone the glass is lit
+through the matrix of whichever lamp came last: the flasks of Vector Laboratory lost the light on them, and nothing else in the
+picture showed it. A lamp with static shadows goes the same way: it draws into maps of its own, but the lighting binds the
+shared one of their size (0x193FAA..0x193FE1). A point's faces that look past all of the glass are neither kept nor drawn
+(`glass_layer.lamp_face` 0x19383D).
 
 ## Against the temporal resolve
 
