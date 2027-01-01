@@ -142,8 +142,8 @@ they are the boxes. A part's view depths are worked out again for this frame's v
 the middle 7 m at the side of the screen. So a pane that comes round a corner, in from the screen's edge or into the world, or from behind a thing
 that goes, is in the first frame that shows it. Where nothing is left there is no run. The run's scissor is the one rectangle
 around the parts; what is drawn on a volume, and the sheets themselves, go by the parts and by the boxes of the world the
-glass is in: a cell's slice of depth, cut to the box of each sheet that shows. At 60 m a slice alone is 12 m deep, and the
-lights of a whole floor are in it with the pane.
+glass is in, a cell's slice of depth each. At 60 m a slice is 12 m deep, and the lights around a far pane are in it with it;
+cut to the boxes of the sheets that show they are hardly smaller (3 to 19 % on London, 2027-01-01), whose sheets are walls of panes.
 
 **Another look** is asked when a new answer could tell more than the one in use: something it was not asked is on the screen,
 the eye's step shows more than standing still would, the next frames would leave the longest step, or the answer is 8 frames
