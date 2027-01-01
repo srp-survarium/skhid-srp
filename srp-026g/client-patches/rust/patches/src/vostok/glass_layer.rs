@@ -740,7 +740,10 @@ impl Frame {
     /// The distortion's offsets and mask again, of what the part told keeps.
     /// The stage clears them itself, but only when the view has something for
     /// it (0x17B59E); nothing is no distortion here, not the last one drawn.
-    fn offsets(&self) {
+    /// It asks every emitter of the view for its material: here only those it drew are left to ask.
+    fn offsets(&self, thread: &Thread) {
+        let hazes = Emitters::of(self).zip(HAZE.with(thread, |hazes| *hazes));
+        let _drawn = hazes.and_then(|(emitters, hazes)| Narrowed::by_place(emitters, |place, _| emitters.at(place).is_some_and(|emitter| hazes.drew(emitter))));
         self.no_offsets();
         self.execute(OFFSETS);
     }
@@ -1079,8 +1082,28 @@ fn draw(ctx: &Context<'_>, gbuffer: raw::Stage, of: Of) {
     unsafe { raw::engine_gbuffer_render_models(range.as_ptr().cast(), Some(gbuffer), &mut draws, 0, 0) };
 }
 
-/// Where the frame draws a distortion, none when its stage had nothing in the view.
-static HAZE: Lock<Option<Beside>> = Lock::new(None);
+/// What the frame's distortion stage drew.
+#[derive(Clone, Copy)]
+struct Hazes {
+    /// Where all of it is to the glass.
+    side: Beside,
+    /// Its emitters by their addresses, and how many there were, those with no room here too.
+    emitters: [u32; HAZES],
+    count: usize,
+}
+
+const HAZES: usize = 64;
+/// None when the stage had nothing in the view.
+static HAZE: Lock<Option<Hazes>> = Lock::new(None);
+
+impl Hazes {
+    const NONE: Hazes = Hazes { side: Beside::All, emitters: [0; HAZES], count: 0 };
+
+    /// Whether the stage drew an emitter. With more than were noted it may have drawn any.
+    fn drew(&self, emitter: raw::RenderParticleEmitterInstance) -> bool {
+        self.emitters.get(..self.count).is_none_or(|drawn| drawn.contains(&emitter.address()))
+    }
+}
 
 /// The frame's distortion of what is behind the panes, and of what is before them or beside, by where it all is.
 /// Its offsets and their mask are drawn once in the frame, by its own stage, against the opaque depth.
@@ -1098,7 +1121,7 @@ enum Haze {
 
 impl Haze {
     fn of(thread: &Thread) -> Haze {
-        match HAZE.with(thread, |haze| *haze) {
+        match HAZE.with(thread, |hazes| hazes.map(|hazes| hazes.side)) {
             None => Haze::None,
             Some(Beside::All | Beside::Before) => Haze::Before,
             Some(Beside::Behind) => Haze::Behind,
@@ -1111,25 +1134,34 @@ impl Haze {
         matches!(self, Haze::Behind | Haze::Among)
     }
 
-    /// The frame's distortion stage draws something on `volume`.
-    fn drawn(thread: &Thread, volume: &Volume) {
+    /// The frame's distortion stage draws something on `volume`: an emitter, or a surface.
+    fn drawn(thread: &Thread, volume: &Volume, emitter: Option<raw::RenderParticleEmitterInstance>) {
         let side = seen(thread).map_or(Beside::All, |seen| seen.sight.beside(volume));
-        HAZE.with(thread, |haze| *haze = Some(haze.unwrap_or(Beside::All).and(side)));
+        HAZE.with(thread, |hazes| {
+            let hazes = hazes.get_or_insert(Hazes::NONE);
+            hazes.side = hazes.side.and(side);
+            if let Some(emitter) = emitter {
+                if let Some(place) = hazes.emitters.get_mut(hazes.count) {
+                    *place = emitter.address();
+                }
+                hazes.count += 1;
+            }
+        });
     }
 }
 
 /// At `distortion.particles`: an emitter's.
 pub fn haze_of_emitter(ctx: &Context<'_>) {
     // SAFETY: the site's EBP is the emitter being drawn, of the frame's list.
-    let volume = unsafe { raw::site::distortion_particles::emitter(ctx) }.map(<Emitters as Walked>::volume);
-    Haze::drawn(ctx.thread(), &volume.expect("the emitter being drawn"));
+    let emitter = unsafe { raw::site::distortion_particles::emitter(ctx) }.expect("the emitter being drawn");
+    Haze::drawn(ctx.thread(), &<Emitters as Walked>::volume(emitter), Some(emitter));
 }
 
 /// At `distortion.model`: a surface's.
 pub fn haze_of_surface(ctx: &Context<'_>) {
     // SAFETY: the site's EBP is the surface being drawn, of the frame's list.
-    let volume = unsafe { raw::site::distortion_model::surface(ctx) }.map(<Forward as Walked>::volume);
-    Haze::drawn(ctx.thread(), &volume.expect("the surface being drawn"));
+    let surface = unsafe { raw::site::distortion_model::surface(ctx) }.expect("the surface being drawn");
+    Haze::drawn(ctx.thread(), &<Forward as Walked>::volume(surface), None);
 }
 
 /// One of the scene view's lists of what the stages walk: pointers from a
@@ -1868,7 +1900,7 @@ impl Pass {
         }
         frame.keep_to(None);
         if Haze::of(thread) == Haze::Among {
-            frame.offsets();
+            frame.offsets(thread);
         }
     }
 
@@ -2021,7 +2053,7 @@ pub fn distort(ctx: &Context<'_>) {
     match Haze::of(thread) {
         Haze::Among => {
             tell(thread, Part::OverPicture, Reads::Nearest);
-            frame.offsets();
+            frame.offsets(thread);
             tell(thread, Part::OverPicture, Reads::Room);
         }
         Haze::Behind => tell(thread, Part::OverPicture, Reads::Room),

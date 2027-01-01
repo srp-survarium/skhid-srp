@@ -55,7 +55,7 @@ clear happens once a frame before slot 0 (`perform_surfaces_clearing` 0x13C660: 
 | 2 decals | material decals test stencil = 0x81, texture decals stencil != 0 (0x179888..0x1798D3); a whole copy of target 10 into 11; the blend adds a decal's alpha to the albedo's (0x1E365C, 0x1798F6) | with the stencil 0 off the glass they touch the glass alone; the opacity is covered, not added ("Decals on the glass") |
 | 4 pre-rain | advances the rain's phase (stage+34h, +38h) and redraws its shadow map every execute | phase kept, map not redrawn |
 | 5 AO | `prev_view` (static 0xA2B38F0) is rewritten at the end of every execute; history by copy (23, 25, 27, 30) on the temporal path; the half-size passes bind no depth-stencil; target 0 is declared by no later program | nothing kept: the filter never takes its history ("Open"), and target 0 has no later reader |
-| 6 ambient, 7 lights | targets 31, 34, 7, 32, 33 are cleared only at frame start; every shadow map that is not a kept face is rendered again (one shared map a size: nothing of the first walk is left); light+2A8h (first draw) is cleared after the first walk (0x19351F); `apply_ssao` multiplies target 31 over the whole view | the five cleared; the maps redrawn for the lamps that reach glass; the byte cleared in the last walk |
+| 6 ambient, 7 lights | targets 31, 34, 7, 32, 33 are cleared only at frame start; every shadow map that is not a kept face is rendered again (one shared map a size, `render_to_hw_shadowmap` 0x190980: nothing of the first walk is left); light+2A8h (first draw) is cleared after the first walk (0x19351F); `apply_ssao` multiplies target 31 over the whole view | the five cleared at the glass; the maps kept from the first walk ("A lamp's shadow maps"); the byte cleared in the last walk |
 | 9 sun mask | no state; its cuboids replaced the stencil by the cascade's 1, 2, 4, 8 wherever a surface is in front of their far faces, whatever it held (func ALWAYS, 0x1D1BE1) | func LESS, one byte (`SUN_MASK_DRAWN_ONLY`): a cuboid marks only where the stencil is above its number, so geometry (81h, 82h) and a farther cascade's mark as before, and nothing where it is 0 |
 | 11 composition | no clear, no state; writes where stencil != 0; its reflection arm clears targets 35 and 37 whole and marks its pixels with func ALWAYS (`ssr_stencil_mask`) | the mark's program keeps to glass in the run (the albedo's alpha at slot 124), so the trace runs on glass alone |
 | 12 fog, god rays | the fog blends where stencil != 0; the god rays' mask, rays and additive apply have no stencil | the fog on the glass; the frame's own rays applied (their mask and rays are not made again: a pane does not stop the sun) |
@@ -74,21 +74,22 @@ clear happens once a frame before slot 0 (`perform_surfaces_clearing` 0x13C660: 
    the hooks the draws and stages re-enter ask):
    - a depth-stencil of the run's own in the frame's place (the backend's base one, which every stage
      binds), cleared to the far plane and stencil 0, as the frame's is where the sky is: nothing of the frame's is
-     copied or changed. Clear the accumulators (31, 34, 7 and the AO's, the ambient's and the sun mask's own
-     clears); on a 0.11 weather's map keep the light (31) first;
+     copied or changed. Clear the accumulators (31, 34, 7); on a 0.11 weather's map keep the light (31) first;
    - the nearest sheet's see-through texels into the G-buffer, which still holds the first layer
      everywhere else, so the AO has real surroundings ("The nearest sheet"), and their stencil, 81h;
    - from here on every fill of the run's own is kept to the glass's pixels by that stencil: `generic0` kept there,
-     and the nearest sheet's view depth put into target 9 there;
+     the nearest sheet's view depth put into target 9, and what the ambient's and the sun mask's stages gather in (32,
+     33, 8) as their own clears leave it. Those clears, whole, were 44 µs of the GPU, more than the glass's G-buffer. The
+     AO's targets need none: its stage writes every pixel of the glass again;
    - the decals on the glass (`Run::Decals`), slot 2's and the materials drawn into the albedo (0x1771A0);
    - execute slots 4, 5, 6, 7, 9, 11, 12;
    - through the resolve's effect, whose program is now the layer's fills (`glass_composite.ps`): the
      glass's light times its opacity, and its opacity, into a target of the layer's own (RGBA16F);
-   - at the glass's pixels `generic0` as it was kept; target 9 from the frame's depth-stencil, which is the base one
-     again, over the run's rectangle; the kept light back. `copy_depth_rt.ps` samples where the vertices of the G-buffer
-     stage's own fill say (0x176940), not at its pixel: drawn with the system renderer's fill it put the depth of other
-     places there, and the next frame's hi-Z, which reads target 9, left out surfaces in full view (a pane of a door
-     among them) with nothing else in the picture to show it;
+   - at the glass's pixels `generic0` as it was kept; the kept light back; and target 9 the frame's again, worked out from
+     the frame's depth-stencil by a fill of the layer's own (`OPAQUE`), at the pixel it writes. The engine's
+     `copy_depth_rt.ps` samples where the vertices of the G-buffer stage's own fill say (0x176940): drawn with the system
+     renderer's fill it put the depth of other places there, and the next frame's hi-Z, which reads target 9, left out
+     surfaces in full view (a pane of a door among them) with nothing else in the picture to show it;
    - what is behind the panes of all the frame draws after the water, then the lit glass over it.
 3. **The frame's later draws** (slots 15 to 21) are then the frame's own, over the laid glass, of what
    is before the panes ("The draws after the layer"). Slot 19's own resolve is a plain copy of the
@@ -286,7 +287,7 @@ The run is kept to the glass in three ways. Each leaves every value a glass pixe
     stock upsample: 3x3 half-size texels; the temporal mask: 2 pixels): inside the
     32 pixels. Far reads (the reflection's march, the god rays) read the frame's own targets, which
     hold the first frame outside the rectangle in any case.
-  - The run clears target 8 and the AO's targets whole: nothing after it reads them.
+  - Nothing after the run reads target 8 or the AO's, which it leaves with the glass's.
 - **The test a pass lacks.** A pass of the run's lighting whose depth-stencil state tests nothing (the occlusion's
   apply, the reflection mask) is shown the glass's (`tests_nothing`, `Replaced::Glass`): nothing reads what it wrote
   beside the glass.
@@ -304,6 +305,19 @@ The run is kept to the glass in three ways. Each leaves every value a glass pixe
   max(1, tan) x range (an upper bound of the tangent), and the capsule and the plane spot are never
   left out. Skipping passes the first-draw byte's logic (continue at 0x193514), and all a light's
   per-frame state is touched inside `render_light`.
+- **What another covers.** The probes are drawn in order, each over the ones before by its weight, which is 1 all through
+  a box probe's inner box and a round one's inner ball (`environment_probe_lighting.ps`). Where one holds a box of the glass
+  whole, nothing of the probes before it is left there, so they are left out for that box (`Seen::covered`). Not with
+  `smart_attenuation`, whose weight goes by the normal too, and not a probe without a diffuse part.
+
+### A lamp's shadow maps
+
+The lights' stage draws each lamp's map (a point's six faces, one at a time) into one shared target a size, and lights with
+it before the next. So the run had to draw them all again: on London's floor 428 µs of the GPU a frame. Now a map
+that lights glass is copied out as the frame draws it (`glass_layer.lamp_map_drawn` 0x190F95, or `_empty` 0x190CDB where no
+caster was in it) and copied back in the run in place of the draw (`glass_layer.lamp_map` 0x190980), at most 48 a frame; one
+more is drawn. A point's faces that look past all of the glass are neither kept nor drawn (`glass_layer.lamp_face` 0x19383D).
+A lamp with static shadows has maps of its own, which are still right.
 
 ## Against the temporal resolve
 
@@ -387,6 +401,11 @@ before the pane is there, at the pane's pixels; the pane is laid; those before t
 with it, and pixels without a pane are bent then too, as ever. So nothing behind a pane moves its light,
 and nothing behind it is bent by what is before it but through the pane.
 
+The offsets are drawn again only where that needs it. The patch notes what the frame's own stage draws and where that is to
+the glass (`Haze`): all of it before the panes, or beside them, and the frame's offsets are right as they are; all behind,
+and they bend the room and are then cleared at the glass; some on each side, or one that is among the panes, and each part
+is drawn. With no haze in the view its passes are left out.
+
 An offset beside a pane's edge can end on the pane. The apply then asks that texel which side its own
 haze is on: before its pane, or no pane, the frame is read; behind it, the room without the pane, kept
 before it was bent (`apply_distortion.ps`, `SRP_GLASS_LAYER`). `s_accumulator` is a point sampler, so
@@ -441,7 +460,9 @@ the room (4), the run's own depth-stencil (4), the lit particles at full size (8
 panes (1): 17, or 60 MiB at 2560x1440. The nearest's view depth (4) and the glass's light (8) are the resolve's own
 scratch targets (`Scratch`, `render_size.rs`: one owner a frame at a time, freed with the last holder); without
 anti-aliasing the run makes them. A 0.11 weather's map keeps the light too (4). The look's targets are 2 MiB. Not kept:
-the half-size depth, the sun's mask and the AO's targets and histories, which nothing after the water reads.
+the half-size depth, the sun's mask and the AO's targets and histories, which nothing after the water reads. A lamp's kept
+shadow map is a texture of that map's size, made when a lamp first lights glass and kept: 4 MiB for the largest (1024 texels a side), 8 of them on London's floor, 192 MiB
+if 48 lamp faces of that size ever light glass at once.
 
 ## Open
 

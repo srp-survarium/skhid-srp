@@ -5229,8 +5229,4 @@ vostok::render::shadow_map_args	stage	0x4	ptr<vostok::render::stage_lights>	rend
 vostok::render::shadow_map_args	light	0x8	ptr<vostok::render::light>	the light, by ESP at its entry
 vostok::render::shadow_map_args	size	0x10	u32	the place of its map's target among the stage's by size (1024 >> it; 0x190A57), by ESP at its entry
 vostok::render::shadow_map_args	face	0x1C	u32	a point lamp's face, 0 for another (0x190A23), by ESP at its entry
-vostok::render::shadow_map_frame	stage	0x208C	ptr<vostok::render::stage_lights>	render_to_hw_shadowmap's stage, by ESP before its frame is let go (0x190CDB, 0x190F95)
-vostok::render::shadow_map_frame	light	0x2090	ptr<vostok::render::light>	the light, by ESP before its frame is let go (0x190CDB, 0x190F95)
-vostok::render::shadow_map_frame	size	0x2098	u32	the place of its map's target among the stage's by size (1024 >> it; 0x190A57), by ESP before its frame is let go (0x190CDB, 0x190F95)
-vostok::render::shadow_map_frame	face	0x20A4	u32	a point lamp's face, 0 for another (0x190A23), by ESP before its frame is let go (0x190CDB, 0x190F95)
 vostok::render::light	direction	0x224	f32	a spot's axis, 3 f32, world, unit (renderer-026g.md 4.2; 0x19049E adds it to the place for the view of its map)

@@ -14,8 +14,8 @@
 //! test to the rectangle of the screen that can show glass, and a lamp, a probe,
 //! an ambient light or a decal that can be on none of it is left out of the run.
 //! None of these changes a pixel the run is for. Where the screen can show glass
-//! is asked of the GPU every other frame (`look`), and a frame that can show none
-//! has no run.
+//! is asked of the GPU (`look`) when a new answer can tell more than the one in
+//! use, and a frame that can show none has no run.
 #![forbid(unsafe_code)]
 
 pub(crate) mod look;
