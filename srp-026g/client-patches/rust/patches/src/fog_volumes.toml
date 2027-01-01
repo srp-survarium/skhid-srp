@@ -38,6 +38,12 @@ handler = "on_textures"
 site = "volume_fog.compiled"
 handler = "on_compiled"
 
+# The particle stage's lists, after patch 429 put them in order: the unlit emitters before the fog are drawn after it.
+[[hook]]
+site = "particles.partitioned"
+handler = "on_partition"
+order = 3
+
 # What is behind the smoke of a grenade, before the particles; after the glass layer's own steps.
 [[hook]]
 site = "glass_layer.stage_done"

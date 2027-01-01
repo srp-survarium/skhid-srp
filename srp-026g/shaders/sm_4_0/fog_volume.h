@@ -50,6 +50,10 @@ uniform float4		srp_fog_shade[FOG_VOLUMES];
 // how far the swirls have drifted, in swirls
 uniform float4		srp_fog_drift[FOG_VOLUMES];
 
+#define CLOUDS 15
+// The smoke grenades' clouds: where they lie; w 0 past the last, 2 where what is behind them is drawn, else 1.
+uniform float4		srp_fog_clouds[CLOUDS];
+
 SamplerComparisonState	s_shmap;
 uniform sampler		s_rtlinear;
 
@@ -156,12 +160,13 @@ sun_ray fog_sun_ray( float3 view )
 	return ray;
 }
 
-// How much of a step the sun reaches: of the nearest cascade that has its middle, two reads, a quarter in from the
-// step's ends, or where it is not `near` one in the middle.
-float fog_sunlit( sun_ray ray, float from, float to, bool near )
+// How much of a step the sun reaches: of the nearest cascade that has its middle, two reads half a step apart, or
+// where it is not `near` one. `phase`: where in its half of the step a read lies, 0 to 1; the neighbours read
+// at their own places, so their mean has read all of the step.
+float fog_sunlit( sun_ray ray, float from, float to, bool near, float phase )
 {
 	float	middle	= ( from + to )*0.5f;
-	float	first	= near ? lerp( from, to, 0.25f ) : middle;
+	float	first	= lerp( from, to, near ? phase*0.5f : phase );
 	float	lit		= 1.f;
 #define CASCADE( n, bias ) \
 		float3	at		= ray.at##n + ray.by##n*first; \
@@ -208,6 +213,7 @@ struct fog
 	float3	light;	// what the fog sends to the eye
 	float	clear;	// what it lets through of what is behind it
 	float	end;	// the view depth past which nothing changes the two
+	bool	none;	// no part of the ray is in the volumes' boxes: there is no fog to ask it for
 };
 
 // Less than this of what is behind is nothing.
@@ -256,8 +262,54 @@ float3 fog_view( float2 uv )
 	return float3( ( 1.f - uv*2.f )*s_eye_ray_corner.xy/s_eye_ray_corner.z, 1.f );
 }
 
+// The view depth of the middle of the nearest cloud on a ray, 0 without one. A cloud's cards reach 10 m around it and
+// 6 m up (smoke_pattern.rs).
+float cloud_middle( float3 way )
+{
+	const float3	scale	= float3( 0.1f, 0.25f, 0.1f );
+	float3	along	= way*scale;
+	float	a		= dot( along, along );
+	float	nearest	= 0.f;
+	[loop] for ( int i = 0; i < CLOUDS && srp_fog_clouds[i].w > 0.f; ++i )
+	{
+		float3	from	= ( eye_position - srp_fog_clouds[i].xyz - float3( 0.f, 2.f, 0.f ) )*scale;
+		float	b		= dot( from, along );
+		float	inner	= b*b - a*( dot( from, from ) - 1.f );
+		if ( inner > 0.f )
+		{
+			float	root	= sqrt( inner );
+			float	middle	= ( max( -b - root, 0.f ) + root - b )*0.5f/a;
+			if ( root > b && ( nearest == 0.f || middle < nearest ) )
+				nearest		= middle;
+		}
+	}
+	return nearest;
+}
+
+// The smoke of a grenade is a particle, drawn over the scene before the fog. The fog behind it must not lie over it:
+// someone between the two would show as a hole in the smoke. So while there is a cloud the fog is drawn twice, each
+// ray's fog cut in two at the middle of the nearest cloud on it: what is behind before the particles, the rest
+// after them. The part of `span` that is this draw's; nothing where y <= x.
+float2 fog_side( float2 uv, float2 span )
+{
+	[branch] if ( srp_fog_clouds[0].w > 0.f )
+	{
+		bool	behind	= srp_fog_clouds[0].w > 1.f;
+		float3	way		= mul( (float3x3)m_V2W, fog_view( uv ) );
+		float	split	= cloud_middle( way );
+		float2	reach	= fog_reach( way, span );
+		if ( split > reach.x && split < reach.y )
+			span	= behind ? float2( split, span.y ) : float2( span.x, split );
+		else if ( behind != ( split > 0.f && split <= reach.x ) )
+			span	= 0.f;
+	}
+	return span;
+}
+
 // The walk goes in steps of `first` metres that grow by `more`, at most `steps`; what is left then is the last
-// one's. `start`: the part of a first step this pixel begins with, so that sixteen neighbours see sixteen places.
+// one's. `start`: the part of a first step this pixel begins with, so that the neighbours see their own places;
+// and where in each step it reads the sun's shadow (fog_sunlit): the later steps are longer than the first, and at
+// one place in each a shaft of sun narrower than a step was read by all of them or by none, which showed as bands.
 // Without `fine` the swirls are the large ones alone and have no light and dark side: for an edge's few pixels.
 fog fog_of( float2 uv, float2 span, float start, const float first, const float more, const int steps, bool fine )
 {
@@ -265,6 +317,7 @@ fog fog_of( float2 uv, float2 span, float start, const float first, const float 
 	result.light	= 0.f;
 	result.clear	= 1.f;
 	result.end		= 0.f;
+	result.none		= true;
 
 	float3	view	= fog_view( uv );
 	float3	way		= mul( (float3x3)m_V2W, view );
@@ -277,6 +330,7 @@ fog fog_of( float2 uv, float2 span, float start, const float first, const float 
 	[branch] if ( from < to )
 	{
 		result.end		= to;
+		result.none		= false;
 		float	at			= from;
 		float	stride		= first/metres;
 		// Fog sends light on more than back: it is brighter toward the sun.
@@ -301,7 +355,7 @@ fog fog_of( float2 uv, float2 span, float start, const float first, const float 
 				[branch] if ( there.x > 0.f )
 				{
 					[branch] if ( lit < 0.f )
-						lit			= fog_sunlit( sun, at, next, near > 0.f );
+						lit			= fog_sunlit( sun, at, next, near > 0.f, start );
 					// What of the light the fog itself has let come this far: the less, the thicker the swirl on its
 					// way, from the sun or in the shade from above.
 					float3	toward	= lerp( float3( 0.f, 1.2f, 0.f ), to_sun_direction*1.2f, saturate( lit*2.f ) );

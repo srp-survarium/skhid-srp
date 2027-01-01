@@ -13,11 +13,17 @@
 //! seconds. Nothing here keeps a time of its own: a game that joins late, a
 //! replay and a seek see what the zones say.
 //!
+//! The particles are drawn before the fog, which so lies over them all: over
+//! a muzzle flash before it too. An unlit emitter that is before the fog is
+//! therefore held back at the particle stage and drawn after the fog
+//! ([`on_partition`]).
+//!
 //! Presentation only: nothing a match computes reads any of it.
 
 #![forbid(unsafe_code)]
 
 use alloc::vec::Vec;
+use core::f32::math::sqrt;
 use core::ffi::CStr;
 
 use crate::vostok::collection::BoundedVec;
@@ -27,7 +33,7 @@ use crate::vostok::fog_volume::{self as stage, ZonesOn};
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::project::{ProjectId, ProjectView};
 use crate::vostok::render_stage::RenderSceneId;
-use crate::vostok::{self, Context, Flow, Lock, NoExit, smoke_card};
+use crate::vostok::{self, Context, Flow, Lock, NoExit, particle_draw, smoke_card};
 
 /// The key of a project config's root that holds its fog volumes.
 pub const MAP_KEY: &CStr = c"srp_fog_volumes";
@@ -52,6 +58,13 @@ impl Bounds {
 
     pub fn high(&self) -> [f32; 3] {
         self.high
+    }
+
+    /// The box of a smoke grenade's cloud at `at`: its cards reach 10 m around
+    /// it and 6 m up (smoke_pattern.rs; cloud_middle of fog_volume.h has the
+    /// ellipsoid in it).
+    pub fn of_cloud([x, y, z]: [f32; 3]) -> Bounds {
+        Bounds { low: [x - 10.0, y - 2.0, z - 10.0], high: [x + 10.0, y + 6.0, z + 10.0] }
     }
 
     /// `part` of the way from this box to the other.
@@ -187,13 +200,80 @@ pub struct Drawn {
     pub heart: [f32; 3],
 }
 
+/// The volumes of a frame.
+pub type Volumes = BoundedVec<Drawn, VOLUMES>;
+
+/// How much fog the mean of the swirls leaves at a place, of a volume's
+/// whole: fog_there of fog_volume.h with a shape of 0.5.
+fn body(volume: &Drawn, at: [f32; 3]) -> f32 {
+    let (low, high, look) = (volume.bounds.low, volume.bounds.high, &volume.look);
+    if at[1] <= low[1] {
+        return 0.0;
+    }
+    let side = (at[0] - low[0]).min(high[0] - at[0]).min(at[2] - low[2]).min(high[2] - at[2]);
+    let body = (side / look.edge).clamp(0.0, 1.0) * ((high[1] - at[1]) / (high[1] - look.whole_to)).clamp(0.0, 1.0);
+    ((body - 0.5) * 3.5).clamp(0.0, 1.0)
+}
+
+/// The part of the way from `eye` by `way` that is in a box, 0 to 1 of it;
+/// none for a way that misses it.
+fn way_through(eye: [f32; 3], way: [f32; 3], bounds: &Bounds) -> Option<(f32, f32)> {
+    let (mut enter, mut leave) = (0.0f32, 1.0f32);
+    for axis in 0..3 {
+        let (low, high) = (bounds.low[axis] - eye[axis], bounds.high[axis] - eye[axis]);
+        if way[axis] == 0.0 {
+            if low > 0.0 || high < 0.0 {
+                return None;
+            }
+        } else {
+            let (a, b) = (low / way[axis], high / way[axis]);
+            enter = enter.max(a.min(b));
+            leave = leave.min(a.max(b));
+        }
+    }
+    (enter < leave).then_some((enter, leave))
+}
+
+/// The fog between the eye and a place, as the exponent of what it lets
+/// through: the walk of fog_volume.h without its swirls and its light.
+fn fog_between(volumes: &Volumes, eye: [f32; 3], to: [f32; 3]) -> f32 {
+    const STEPS: usize = 16;
+    let way: [f32; 3] = core::array::from_fn(|axis| to[axis] - eye[axis]);
+    let length = sqrt(way.iter().map(|part| part * part).sum::<f32>());
+    volumes.iter().map(|volume| {
+        let Some((enter, leave)) = way_through(eye, way, &volume.bounds) else { return 0.0 };
+        (0..STEPS).map(|step| {
+            let part = enter + (leave - enter) * (step as f32 + 0.5) / STEPS as f32;
+            // Thinner right before the eye, as the walk has it.
+            let near = (part * length / 1.9).clamp(0.0, 1.0);
+            body(volume, core::array::from_fn(|axis| eye[axis] + way[axis] * part)) * near * near * (3.0 - 2.0 * near)
+        }).sum::<f32>() * volume.look.extinction * (leave - enter) * length / STEPS as f32
+    }).sum()
+}
+
+/// Whether a particle emitter is before the fog from the eye: the fog between
+/// the two lets more than half through. `low` and `high`: its box; one that
+/// is no box (an emitter that has drawn nothing) is not.
+fn before_the_fog(volumes: &Volumes, eye: [f32; 3], low: [f32; 3], high: [f32; 3]) -> bool {
+    let middle: [f32; 3] = core::array::from_fn(|axis| (low[axis] + high[axis]) * 0.5);
+    middle.iter().all(|part| part.is_finite()) && fog_between(volumes, eye, middle) < core::f32::consts::LN_2
+}
+
+/// The entries of a particle stage that are drawn after the fog: the unlit
+/// ones before the fog. One with a lit emitter before the fog nearer to the
+/// eye stays: lit particles (a grenade's smoke) are drawn in one piece with
+/// the stage, and what is behind them must be drawn before them.
+fn after_fog(nearest_lit_before: Option<f32>, entry: &particle_draw::Seen, before: impl Fn(&particle_draw::Seen) -> bool) -> bool {
+    !entry.lit && nearest_lit_before.is_none_or(|lit| entry.distance_squared < lit) && before(entry)
+}
+
 /// The smoke grenades' clouds the programs have room for.
 pub const CLOUDS: usize = 15;
 
 /// What a frame draws.
 #[derive(Clone, Copy)]
 pub struct Frame {
-    pub volumes: BoundedVec<Drawn, VOLUMES>,
+    pub volumes: Volumes,
     /// Where the clouds of smoke grenades lie. Their smoke is drawn before
     /// the volumes: what is behind it is drawn before it.
     pub clouds: BoundedVec<[f32; 3], CLOUDS>,
@@ -518,6 +598,25 @@ pub(crate) fn before_particles(ctx: &Context<'_>) {
     }
 }
 
+/// `particles.partitioned`, after patch 429's order: the stage after the
+/// distortion (slot 20) is about to draw its two unlit lists around the lit
+/// particles. The fog is drawn after it, over them all; the entries that are
+/// before the fog leave the lists here and are drawn after the fog
+/// ([`on_execute`]).
+pub fn on_partition(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let Shown::In { scene, frame } = TAKEN.with(ctx.thread(), |taken| *taken) else { return Flow::Continue };
+    let Some((eye, volumes)) = stage::at_particles(ctx, scene, &frame) else { return Flow::Continue };
+    let before = |entry: &particle_draw::Seen| before_the_fog(&volumes, eye, entry.low, entry.high);
+    let mut nearest_lit = None::<f32>;
+    particle_draw::for_each(ctx, |entry| {
+        if entry.lit && before(&entry) {
+            nearest_lit = Some(nearest_lit.map_or(entry.distance_squared, |nearest| nearest.min(entry.distance_squared)));
+        }
+    });
+    particle_draw::hold_back(ctx, |entry| after_fog(nearest_lit, entry, before));
+    Flow::Continue
+}
+
 /// `glass_layer.stage_done`.
 pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if vostok::glass_layer::slot_done(ctx) == DISTORTION {
@@ -528,11 +627,13 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// `volume_fog.execute`: the frame's volumes over its scene, whatever the
 /// console says of the engine's own fog stage: a player cannot see through.
+/// Then the particles before the fog, which the particle stage held back.
 pub fn on_execute(ctx: &mut Context<'_>) -> Flow<NoExit> {
     match TAKEN.with(ctx.thread(), |taken| *taken) {
         Shown::Nothing => stage::let_go(ctx.thread()),
         Shown::In { scene, frame } => stage::draw(ctx, scene, &frame, Side::Over),
     }
+    particle_draw::draw_held(ctx.thread());
     Flow::Continue
 }
 
@@ -581,6 +682,43 @@ mod tests {
         let probes = [at(40.0, [2.0; 3]), at(0.0, [30.0; 3]), world, at(1.0, [9.0, 4.0, 30.0])];
         let lit = |place| (0..4).min_by(|a, b| probes[*a].before(&probes[*b], place)).expect("four");
         assert_eq!((lit([0.0; 3]), lit([0.0, 20.0, 0.0]), lit([0.0, 100.0, 0.0]), lit([0.0, 900.0, 0.0])), (3, 1, 2, 2));
+    }
+
+    fn fog() -> Volumes {
+        let look = Look { extinction: 1.2, whole_to: 3.7, edge: 3.5, sun: [0.0; 3], shade: [0.0; 3], swirl: 11.0, drift: [0.0; 3] };
+        let mut volumes = Volumes::new();
+        volumes.push(Drawn { bounds: Bounds::new([0.0, 0.0, 0.0], [20.0, 7.4, 100.0]).unwrap(), look, drifted: [0.0; 3], heart: [0.0; 3] }).unwrap();
+        volumes
+    }
+
+    #[test]
+    fn the_fog_between_is_none_before_it_and_much_deep_in_it() {
+        let eye = [10.0, 3.0, -10.0];
+        assert_eq!(fog_between(&fog(), eye, [10.0, 3.0, -1.0]), 0.0);
+        assert_eq!(fog_between(&fog(), [10.0, 9.0, -10.0], [10.0, 8.0, 50.0]), 0.0, "over its top");
+        let (edge, deep) = (fog_between(&fog(), eye, [10.0, 3.0, 2.5]), fog_between(&fog(), eye, [10.0, 3.0, 10.0]));
+        assert!(edge > 0.0 && edge < core::f32::consts::LN_2, "{edge}");
+        assert!((deep - 1.2 * 7.75).abs() < 0.3, "{deep}: whole from 2.75 m in, half of it from 1.75 m");
+    }
+
+    #[test]
+    fn an_emitter_is_before_the_fog_while_the_fog_lets_half_through() {
+        let before = |eye: [f32; 3], x: f32, z: f32| before_the_fog(&fog(), eye, [x - 0.2, 2.8, z - 0.2], [x + 0.2, 3.2, z + 0.2]);
+        let eye = [10.0, 3.0, -10.0];
+        assert!(before(eye, 10.0, -5.0) && before(eye, 10.0, 2.5) && !before(eye, 10.0, 4.0) && !before(eye, 10.0, 30.0));
+        // A flash a metre before an eye in the fog: the fog is thin before the eye.
+        assert!(before([10.0, 3.0, 50.0], 10.0, 51.0) && !before([10.0, 3.0, 50.0], 10.0, 53.0));
+        assert!(!before_the_fog(&fog(), eye, [f32::NAN; 3], [0.0; 3]));
+    }
+
+    #[test]
+    fn an_unlit_emitter_before_the_fog_is_drawn_after_it_unless_smoke_before_the_fog_is_nearer() {
+        let entry = |distance_squared: f32, lit: bool| particle_draw::Seen { low: [0.0; 3], high: [0.0; 3], distance_squared, lit };
+        let (before, within) = (|_: &particle_draw::Seen| true, |_: &particle_draw::Seen| false);
+        assert!(after_fog(None, &entry(100.0, false), before));
+        assert!(!after_fog(None, &entry(100.0, false), within), "in the fog: under it");
+        assert!(!after_fog(None, &entry(100.0, true), before), "lit: with the stage's resolve");
+        assert!(after_fog(Some(400.0), &entry(100.0, false), before) && !after_fog(Some(400.0), &entry(900.0, false), before));
     }
 
     #[test]
