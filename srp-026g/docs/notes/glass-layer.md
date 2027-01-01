@@ -151,7 +151,11 @@ old; at most every other frame.
 
 What is left late: glass wholly behind leaves or grass that the wind moves (no event tells of them) shows with the next
 answer, at most 11 frames later; and a surface the hi-Z left out of the G-buffer (renderer-026g.md 5.7) is not there before
-the hi-Z has it back, as every opaque surface.
+the hi-Z has it back, as every opaque surface. Counted in a debug build that looks every second frame and compares the glass
+a pixel showed with what that frame's run was for (2027-01-01): a bot match on level_01 seen by one of its players, 7,680
+answers, none late; 90 walks, strafes and turns on London and Vector, straight through walls too, 13,056 answers, 12 late. Two
+were just after a cut of the camera, ten a few cells or a line of glass beside a window's frame that a step opens by less than
+a pixel; the picture there is off by at most 3 pixels from one that lights all of the glass.
 
 ## What it costs
 
