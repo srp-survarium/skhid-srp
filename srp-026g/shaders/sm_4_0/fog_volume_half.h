@@ -11,6 +11,8 @@ Texture2D	srp_fog_depth	: register( t120 );
 // fog_volume_smooth.ps adds to what a pixel lets through where it had fewer: far below any mix of it with others.
 #define FOG_EVEN	2.f
 #define FOG_UNEVEN	-1000.f
+// What some pixels read as one let through where none of them met any fog: 1, as the half-size targets keep it.
+#define FOG_ALL_CLEAR	0.9999f
 
 float2 half_size()
 {

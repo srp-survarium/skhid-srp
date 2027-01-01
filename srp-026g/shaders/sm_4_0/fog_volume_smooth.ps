@@ -22,16 +22,29 @@ float4 main( float4 hpos : SV_Position ) : SV_Target
 	float2	most	= half_size();
 	float2	across	= srp_fog_across.xy;
 	float2	middle	= srp_fog_depth.Load( int3( hpos.xy, 0 ) ).xy;
-	bool	flat	= true;
+	// A ray that is in no box has no fog, and takes none: the targets keep it as it is.
+	if ( middle.x <= 0.f )
+		discard;
+	// two of the eight, their light read as one
+	float4	pairs[4];
+	float	least	= 1.f;
 	[unroll] for ( int i = 0; i < 4; ++i )
 	{
-		// two of the eight: their light read as one, the depths of each by itself
-		float2	first	= hpos.xy + across*( i*2.f - 3.f );
-		float4	light	= srp_fog_light.SampleLevel( s_rtlinear, ( first + across*0.5f )/most, 0 );
-		seen			+= light*0.25f;
-		flat			= flat && light.a >= 0.f
-						&& right( srp_fog_depth.Load( int3( clamp( first, 0.f, most - 1.f ), 0 ) ).xy, light.a, middle.x )
-						&& right( srp_fog_depth.Load( int3( clamp( first + across, 0.f, most - 1.f ), 0 ) ).xy, light.a, middle.x );
+		pairs[i]		= srp_fog_light.SampleLevel( s_rtlinear, ( hpos.xy + across*( i*2.f - 2.5f ) )/most, 0 );
+		seen			+= pairs[i]*0.25f;
+		least			= min( least, pairs[i].a );
+	}
+	// Where none of the eight met any fog their mean is none, whichever of them are right.
+	[branch] if ( least > FOG_ALL_CLEAR )
+		return float4( 0.f, 0.f, 0.f, 1.f );
+	bool	flat	= true;
+	[unroll] for ( int k = 0; k < 4; ++k )
+	{
+		// the depths of each of a two by itself
+		float2	first	= hpos.xy + across*( k*2.f - 3.f );
+		flat			= flat && pairs[k].a >= 0.f
+						&& right( srp_fog_depth.Load( int3( clamp( first, 0.f, most - 1.f ), 0 ) ).xy, pairs[k].a, middle.x )
+						&& right( srp_fog_depth.Load( int3( clamp( first + across, 0.f, most - 1.f ), 0 ) ).xy, pairs[k].a, middle.x );
 	}
 	[branch] if ( !flat )
 	{

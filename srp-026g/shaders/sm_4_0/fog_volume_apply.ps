@@ -39,7 +39,11 @@ float4 main( float4 hpos : SV_Position ) : SV_Target
 		[branch] if ( !found )
 		{
 			// Where the pixel's ray enters the fog's boxes, or this draw's part of it begins.
-			float	enter	= fog_reach( mul( (float3x3)m_V2W, fog_view( uv ) ), float2( span.x, 60000.f ) ).x;
+			float2	boxes	= fog_reach( mul( (float3x3)m_V2W, fog_view( uv ) ), float2( span.x, 60000.f ) );
+			float	enter	= boxes.x;
+			// It ends before that: no fog, whatever the four have.
+			if ( enter >= min( boxes.y, span.y ) )
+				discard;
 			float	weight	= 0.f;
 			float4	partly	= 0.f;
 			float	some	= 0.f;

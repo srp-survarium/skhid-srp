@@ -213,6 +213,7 @@ struct fog
 	float3	light;	// what the fog sends to the eye
 	float	clear;	// what it lets through of what is behind it
 	float	end;	// the view depth past which nothing changes the two
+	bool	none;	// no part of the ray is in the volumes' boxes: there is no fog to ask it for
 };
 
 // Less than this of what is behind is nothing.
@@ -316,22 +317,20 @@ fog fog_of( float2 uv, float2 span, float start, const float first, const float 
 	result.light	= 0.f;
 	result.clear	= 1.f;
 	result.end		= 0.f;
+	result.none		= true;
 
 	float3	view	= fog_view( uv );
 	float3	way		= mul( (float3x3)m_V2W, view );
 	float	metres	= length( way );
 	int		volumes	= (int)srp_fog_frame.x;
-	// The boxes on the ray however far it goes: a ray that ends before them has seen none of their fog, and one that
-	// goes on would (so its end is where nothing has changed up to, not where nothing changes past).
-	float2	reach	= fog_reach( way, float2( span.x, 60000.f ) );
+	float2	reach	= fog_reach( way, span );
 	float	from	= reach.x;
-	float	to		= min( reach.y, span.y );
-	if ( reach.x < reach.y )
-		result.end		= span.y;
+	float	to		= reach.y;
 
 	[branch] if ( from < to )
 	{
 		result.end		= to;
+		result.none		= false;
 		float	at			= from;
 		float	stride		= first/metres;
 		// Fog sends light on more than back: it is brighter toward the sun.
