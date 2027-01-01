@@ -865,7 +865,7 @@ va	name	source	ret_cleanup	result
 0x001c24e0	vostok::render::texture_streaming_async_worker::start	manual	20	
 0x001c2e70	vostok::render::environment_probe::environment_probe	manual	12	EAX: constructed probe owner
 0x001c3080	vostok::render::environment_probe::remove_collision	manual	0	
-0x001c3150	vostok::render::environment_probe::calc_attenuation	manual	8	ST(0): attenuation scalar; source SSE versus target x87 result
+0x001c3150	vostok::render::environment_probe::calc_attenuation	manual	8	ST(0): attenuation scalar; source SSE versus target x87 result. A sphere's (+33Ch 0): 0 in its middle to 1 past its edge. A box's: 1 inside to 0 outside, of the point times the box's world matrix (+234h) itself, not its inverse (0x1C3298..0x1C3328): 0 nearly everywhere. accumulate_particle_lighting takes the first probe of the list below 1 (0x19657A), so on a map with box probes a particle gets the list's first box, wherever it is; boxes of one radius are listed by a hash of their addresses (+380h)
 0x001c36f0	vostok::render::environment_probe::set_properties	manual	8	
 0x001c4270	vostok::render::ambient_light::ambient_light	manual	12	EAX (32bits): ambient receiver
 0x001c4350	vostok::render::ambient_light::remove_collision	manual	0	

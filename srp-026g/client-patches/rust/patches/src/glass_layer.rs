@@ -468,7 +468,7 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
             RUN.transition(thread, |_| (Run::Later(Part::RoomDraws, region), ()));
             pass.room_draws(ctx);
             RUN.transition(thread, |_| (Run::Later(Part::RoomPicture, region), ()));
-            pass.room_picture(ctx);
+            pass.room_picture(ctx, || crate::fog_volumes::before_particles(ctx));
             RUN.transition(thread, |_| (Run::Lay(region), ()));
             pass.lay();
             RUN.transition(thread, |_| (Run::Later(Part::OverDraws, region), ()));

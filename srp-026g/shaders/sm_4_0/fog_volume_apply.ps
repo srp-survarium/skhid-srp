@@ -1,0 +1,21 @@
+// The fog volumes over the scene (exe patch 590, technique 3 of effect_exponential_volume_fog). Blended
+// SRC_ALPHA, INV_SRC_ALPHA.
+//
+// A pixel takes the fog from the eye to its own depth out of the summed slices (fog_volume.h). Where a pane
+// (glass-layer.md) or a grenade's cloud cuts its ray, the fog between the cut and its depth, or up to the cut: this
+// draws once for each side.
+#include "fog_volume.h"
+
+float4 main( float4 hpos : SV_Position ) : SV_Target
+{
+	float2	span	= fog_side( hpos.xy*screen_res.zw, fog_span( int2( hpos.xy ) ) );
+	if ( span.y <= span.x )
+		discard;
+	float4	seen	= fog_between( hpos.xy/FOG_CELL, span );
+	// What is left of it is let go evenly, so that thick fog hides all.
+	float	clear	= saturate( ( seen.a - FOG_NOTHING )/( 1.f - FOG_NOTHING ) );
+	float	fogged	= 1.f - clear;
+	if ( fogged <= 0.f )
+		discard;
+	return float4( seen.rgb/max( 1.f - seen.a, 0.0001f ), fogged );
+}
