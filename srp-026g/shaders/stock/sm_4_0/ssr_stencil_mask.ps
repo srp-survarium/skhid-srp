@@ -3,9 +3,10 @@
 
 Texture2D	t_ssr_mask;
 #ifdef SRP_GLASS_LAYER
-// The glass layer's run of the stages (#4569, glass_layer_pack.py): the exe binds both, and the
-// engine's reflection of the program names neither.
-Texture2D	srp_glass_albedo	: register( t124 );	// before the decals; .a a see-through texel's opacity, 1 elsewhere
+// The glass layer's run of the stages (#4569, glass_layer_pack.py): the exe binds all three, and the
+// engine's reflection of the program names none.
+Texture2D	srp_glass_place		: register( t123 );	// the frame's view depth: at glass, and there alone, the nearest sheet's
+Texture2D	srp_glass_nearest	: register( t124 );
 Texture2D	srp_glass_mode		: register( t125 );	// nonzero in the layer's run; unbound, 0
 #endif
 
@@ -21,8 +22,8 @@ float4 main( vertex_output_struct input ) : SV_TARGET
 	// The layer's run marks, and so traces, the glass alone.
 	[branch] if ( srp_glass_mode.Load( int3( 0, 0, 0 ) ).x != 0.f )
 	{
-		float opacity		= srp_glass_albedo.Load( int3( input.position.xy, 0 ) ).a;
-		if ( !( 0.025f < opacity && opacity < 0.975f ) )
+		int3 pixel			= int3( input.position.xy, 0 );
+		if ( srp_glass_place.Load( pixel ).x != srp_glass_nearest.Load( pixel ).x )
 			discard;
 	}
 #endif

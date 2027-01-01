@@ -118,7 +118,7 @@ pub fn store(ctx: &mut Context<'_>, answer: Answer) {
 /// Two equal keys are the same bound, bit for bit (a 64-bit hash of the address and the 16 floats'
 /// bits, two 32-bit lanes: 32-bit multiplies, cheap on this i686 code); anything that moved, turned
 /// or took another surface has another. Compared only.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct BoundKey(NonZeroU64);
 
 impl BoundKey {
@@ -127,7 +127,10 @@ impl BoundKey {
         BoundKey(NonZeroU64::new(key).expect("a test key is not 0"))
     }
 
-    fn of(words: impl Iterator<Item = u32>) -> BoundKey {
+    /// One of no bound, for a table's empty places.
+    pub(super) const NONE: BoundKey = BoundKey(NonZeroU64::MIN);
+
+    pub(super) fn of(words: impl Iterator<Item = u32>) -> BoundKey {
         let (a, b) = words.fold((0x811C_9DC5u32, 0x9E37_79B9u32), |(a, b), word| {
             let a = (a ^ word).wrapping_mul(0x85EB_CA6B);
             (a ^ a >> 13, (b.rotate_left(5) ^ word).wrapping_mul(0xC2B2_AE35))
