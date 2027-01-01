@@ -693,8 +693,7 @@ pub fn shown(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], sheets: 
     let mut parts = Few::<Bounds>::NONE;
     // The places the answer in use does not tell of, whose glass is in the sheets' own boxes.
     let mut told_by_none = Few::<Bounds>::NONE;
-    // The boxes of what the answer marked: as deep as its slices, metres where the glass in them is a pane.
-    let mut marked = Few::<Glass, BOXES>::NONE;
+    let mut glass = Few::<Glass, BOXES>::NONE;
     let mut look = true;
     let held = answer.filter(|(answer, _)| answer.asked.size == size).and_then(|(answer, age)| {
         let moved = sub(now.eye, answer.asked.camera.eye);
@@ -707,7 +706,7 @@ pub fn shown(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], sheets: 
         }
     });
     if let Some((Answer { asked, marks }, age, step, moved, places)) = held {
-        marked = marks[step].glass;
+        glass = marks[step].glass;
         for mark in marks[step].parts.iter() {
             let Some([nearest, farthest]) = mark.slices.ends() else { continue };
             // The eye can have gone as far towards it, or back.
@@ -752,11 +751,9 @@ pub fn shown(now: &Camera, view_projection: &[f32; 16], size: [u32; 2], sheets: 
     let sight = Sight(parts.0.map(|part| part.map(|part| part.room(view_projection))));
     let boxes = told_by_none.0.map(|part| part.map(|part| part.around(now)));
     let mut lit = Lit::NONE;
-    let mut glass = Few::<Glass, BOXES>::NONE;
     for (place, sheet) in sheets.iter().enumerate().filter(|(_, sheet)| sight.shows(sheet)) {
         lit.add(place);
-        // Its glass is in its own box, and in one of those.
-        boxes.iter().flatten().copied().chain(marked.iter()).filter_map(|part| part.common(&sheet.bounds)).for_each(|part| glass.add(part));
+        boxes.iter().flatten().filter_map(|part| part.common(&sheet.bounds)).for_each(|part| glass.add(part));
     }
     let shown = parts.iter().reduce(Bounds::with).filter(|_| lit != Lit::NONE).zip(Boxes::of(&glass));
     Shows { seen: shown.map(|(all, glass)| Seen { region: all.region(size), sight, glass }), lit, look }
