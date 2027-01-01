@@ -13,16 +13,48 @@ struct Instance(u32);
 
 static LAYOUTS: Lock<Layouts<Instance>> = Lock::new(Layouts::new());
 
+/// How long a card of the cloud's body lives, in seconds.
+const BODY_LIFE: f32 = 29.0;
+
+/// A cloud that was set off, for the fog volumes (patch 590). Its smoke outlives its grenade.
+#[derive(Clone, Copy)]
+struct Cloud {
+    key: Instance,
+    at: [f32; 3],
+    /// The seconds until its last card is gone, at most.
+    left: f32,
+}
+
+static CLOUDS: Lock<[Option<Cloud>; crate::fog_volumes::CLOUDS]> = Lock::new([None; crate::fog_volumes::CLOUDS]);
+
+/// A frame of `elapsed` seconds later: each cloud's place, the newest first.
+pub(crate) fn clouds(thread: &Thread, elapsed: f32) -> impl Iterator<Item = [f32; 3]> {
+    CLOUDS.with(thread, |clouds| {
+        for slot in clouds.iter_mut() {
+            *slot = slot.map(|cloud| Cloud { left: cloud.left - elapsed, ..cloud }).filter(|cloud| cloud.left > 0.0);
+        }
+        *clouds
+    }).into_iter().flatten().map(|cloud| cloud.at)
+}
+
 /// Only on the game's thread, inside grenade::explode, before the queued
 /// play. Use the level ray of Return to Sender. A grenade and the players
-/// cannot block a card. Never call physics from the particle append.
-pub(super) fn prepare(ctx: &Context<'_>, system: raw::ParticleSystemInstance, owner: Option<raw::Player>, origin: [f32; 3]) {
+/// cannot block a card. Never call physics from the particle append. `held`: the seconds the
+/// cloud is held still (Dense Smoke).
+pub(super) fn prepare(ctx: &Context<'_>, system: raw::ParticleSystemInstance, owner: Option<raw::Player>, origin: [f32; 3], held: f32) {
     let layout = Player::of(ctx, owner).and_then(|player| {
         let physics = player.physics_world()?;
         Layout::trace(origin, |start, dir, len| physics.ray_test(start, dir, len, 0x24, 2).map(|hit| hit.point))
     });
     let key = Instance(system.address());
     LAYOUTS.with(ctx.thread(), |all| all.replace(key, layout));
+    CLOUDS.with(ctx.thread(), |clouds| {
+        // The newest first; it takes its own old place, else the oldest's.
+        let last = clouds.iter().position(|cloud| cloud.is_some_and(|cloud| cloud.key == key)).unwrap_or(clouds.len() - 1);
+        clouds[..=last].rotate_right(1);
+        // A second for the bursts to begin.
+        clouds[0] = Some(Cloud { key, at: origin, left: 1.0 + BODY_LIFE + held });
+    });
 }
 
 pub(super) fn forget(thread: &Thread, system: raw::ParticleSystemInstance) {
@@ -43,7 +75,7 @@ pub(crate) fn arrange(ctx: &Context<'_>) {
     let profile = unsafe { (read(burst.count()), read(burst.variance()), read(particle.duration())) };
     let kind = match profile {
         (5, 0, 25.0) => Burst::Centre,
-        (50, 0, 29.0) => Burst::Body,
+        (50, 0, BODY_LIFE) => Burst::Body,
         _ => return,
     };
     // SAFETY: Material is a terminated inline array of 128 bytes. Read

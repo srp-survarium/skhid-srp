@@ -1,0 +1,72 @@
+// The half-size fog evened out (exe patch 590, technique 2 of effect_exponential_volume_fog): fog_volume.ps's
+// neighbours begin their walks at sixty-four places, one for each pixel of an 8 x 8. This is drawn twice: each pixel
+// the mean of eight in a row, from the third before it to the fourth after it, of those that are right for it, then of
+// eight such in a column. So it lies half a pixel on.
+//
+// Each walk reads the sun's shadow at a few places of its ray, and a shadow's edge near the eye is sharp in each:
+// sixteen walks in a 4 x 4 drew it as sixteen steps, blocks of 8 to 16 pixels of the screen.
+//
+// A pixel with fewer than FOG_EVEN of them in a row or a column (a wire's) is not evened out: one walk's fog differs
+// from the next one's with the place it began at, and a wire of such pixels is a row of dots. It is marked
+// (FOG_UNEVEN), and fog_volume_apply.ps takes nothing from it.
+#include "fog_volume.h"
+#include "fog_volume_half.h"
+
+// xy: a pixel along the row or along the column, this draw's.
+uniform float4	srp_fog_across;
+
+float4 main( float4 hpos : SV_Position ) : SV_Target
+{
+	float4	seen	= 0.f;
+#ifdef SRP_EXE_SLOTS
+	float2	most	= half_size();
+	float2	across	= srp_fog_across.xy;
+	float2	middle	= srp_fog_depth.Load( int3( hpos.xy, 0 ) ).xy;
+	// A ray that is in no box has no fog, and takes none: the targets keep it as it is.
+	if ( middle.x <= 0.f )
+		discard;
+	// two of the eight, their light read as one
+	float4	pairs[4];
+	float	least	= 1.f;
+	[unroll] for ( int i = 0; i < 4; ++i )
+	{
+		pairs[i]		= srp_fog_light.SampleLevel( s_rtlinear, ( hpos.xy + across*( i*2.f - 2.5f ) )/most, 0 );
+		seen			+= pairs[i]*0.25f;
+		least			= min( least, pairs[i].a );
+	}
+	// Where none of the eight met any fog their mean is none, whichever of them are right.
+	[branch] if ( least > FOG_ALL_CLEAR )
+		return float4( 0.f, 0.f, 0.f, 1.f );
+	bool	flat	= true;
+	[unroll] for ( int k = 0; k < 4; ++k )
+	{
+		// the depths of each of a two by itself
+		float2	first	= hpos.xy + across*( k*2.f - 3.f );
+		flat			= flat && pairs[k].a >= 0.f
+						&& right( srp_fog_depth.Load( int3( clamp( first, 0.f, most - 1.f ), 0 ) ).xy, pairs[k].a, middle.x )
+						&& right( srp_fog_depth.Load( int3( clamp( first + across, 0.f, most - 1.f ), 0 ) ).xy, pairs[k].a, middle.x );
+	}
+	[branch] if ( !flat )
+	{
+		float	count	= 0.f;
+		seen			= 0.f;
+		[loop] for ( int j = 0; j < 8; ++j )
+		{
+			int3	at		= int3( clamp( hpos.xy + across*( j - 3.f ), 0.f, most - 1.f ), 0 );
+			float4	light	= srp_fog_light.Load( at );
+			if ( light.a >= 0.f && right( srp_fog_depth.Load( at ).xy, light.a, middle.x ) )
+			{
+				seen		+= light;
+				count		+= 1.f;
+			}
+		}
+		seen			= count > 0.f ? seen/count : srp_fog_light.Load( int3( hpos.xy, 0 ) );
+		if ( count < FOG_EVEN && seen.a >= 0.f )
+			seen.a		+= FOG_UNEVEN;
+	}
+#else
+	// for the reflection, which the engine reads: the same sampler and constants
+	seen				= t_position.SampleLevel( s_rtlinear, hpos.xy*screen_res.zw, 0 )*srp_fog_frame.z*srp_fog_across.x;
+#endif
+	return seen;
+}

@@ -1,0 +1,1753 @@
+{
+ "_about": "Chemical Plant v0.11, all 12 versions: the fog that grows along the tracks is a fog volume (exe patch 590, docs/notes/fog-volumes.md) in place of its 100 smoke emitters. Its stages, their times and the damage stay.",
+ "remove_key": [
+  {
+   "files": "projects/v011e_level_04/day_2/client_project",
+   "keys": [
+    "client_objects[181]/idle_particle",
+    "client_objects[181]/effect_zones",
+    "client_objects[185]/idle_particle",
+    "client_objects[185]/effect_zones",
+    "client_objects[189]/idle_particle",
+    "client_objects[189]/effect_zones",
+    "client_objects[193]/idle_particle",
+    "client_objects[193]/effect_zones",
+    "client_objects[197]/idle_particle",
+    "client_objects[197]/effect_zones",
+    "client_objects[201]/idle_particle",
+    "client_objects[201]/effect_zones",
+    "client_objects[205]/idle_particle",
+    "client_objects[205]/effect_zones",
+    "client_objects[217]/idle_particle",
+    "client_objects[217]/effect_zones",
+    "client_objects[221]/idle_particle",
+    "client_objects[221]/effect_zones",
+    "client_objects[225]/idle_particle",
+    "client_objects[225]/effect_zones",
+    "client_objects[229]/idle_particle",
+    "client_objects[229]/effect_zones",
+    "client_objects[233]/idle_particle",
+    "client_objects[233]/effect_zones",
+    "client_objects[237]/idle_particle",
+    "client_objects[237]/effect_zones",
+    "client_objects[241]/idle_particle",
+    "client_objects[241]/effect_zones",
+    "client_objects[245]/idle_particle",
+    "client_objects[245]/effect_zones",
+    "client_objects[249]/idle_particle",
+    "client_objects[249]/effect_zones",
+    "client_objects[253]/idle_particle",
+    "client_objects[253]/effect_zones",
+    "client_objects[257]/idle_particle",
+    "client_objects[257]/effect_zones",
+    "client_objects[269]/idle_particle",
+    "client_objects[269]/effect_zones",
+    "client_objects[273]/idle_particle",
+    "client_objects[273]/effect_zones",
+    "client_objects[277]/idle_particle",
+    "client_objects[277]/effect_zones",
+    "client_objects[281]/idle_particle",
+    "client_objects[281]/effect_zones",
+    "client_objects[285]/idle_particle",
+    "client_objects[285]/effect_zones",
+    "client_objects[289]/idle_particle",
+    "client_objects[289]/effect_zones",
+    "client_objects[293]/idle_particle",
+    "client_objects[293]/effect_zones"
+   ]
+  },
+  {
+   "files": "projects/v011e_level_04/evening_2/client_project",
+   "keys": [
+    "client_objects[181]/idle_particle",
+    "client_objects[181]/effect_zones",
+    "client_objects[185]/idle_particle",
+    "client_objects[185]/effect_zones",
+    "client_objects[189]/idle_particle",
+    "client_objects[189]/effect_zones",
+    "client_objects[193]/idle_particle",
+    "client_objects[193]/effect_zones",
+    "client_objects[197]/idle_particle",
+    "client_objects[197]/effect_zones",
+    "client_objects[201]/idle_particle",
+    "client_objects[201]/effect_zones",
+    "client_objects[205]/idle_particle",
+    "client_objects[205]/effect_zones",
+    "client_objects[217]/idle_particle",
+    "client_objects[217]/effect_zones",
+    "client_objects[221]/idle_particle",
+    "client_objects[221]/effect_zones",
+    "client_objects[225]/idle_particle",
+    "client_objects[225]/effect_zones",
+    "client_objects[229]/idle_particle",
+    "client_objects[229]/effect_zones",
+    "client_objects[233]/idle_particle",
+    "client_objects[233]/effect_zones",
+    "client_objects[237]/idle_particle",
+    "client_objects[237]/effect_zones",
+    "client_objects[241]/idle_particle",
+    "client_objects[241]/effect_zones",
+    "client_objects[245]/idle_particle",
+    "client_objects[245]/effect_zones",
+    "client_objects[249]/idle_particle",
+    "client_objects[249]/effect_zones",
+    "client_objects[253]/idle_particle",
+    "client_objects[253]/effect_zones",
+    "client_objects[257]/idle_particle",
+    "client_objects[257]/effect_zones",
+    "client_objects[269]/idle_particle",
+    "client_objects[269]/effect_zones",
+    "client_objects[273]/idle_particle",
+    "client_objects[273]/effect_zones",
+    "client_objects[277]/idle_particle",
+    "client_objects[277]/effect_zones",
+    "client_objects[281]/idle_particle",
+    "client_objects[281]/effect_zones",
+    "client_objects[285]/idle_particle",
+    "client_objects[285]/effect_zones",
+    "client_objects[289]/idle_particle",
+    "client_objects[289]/effect_zones",
+    "client_objects[293]/idle_particle",
+    "client_objects[293]/effect_zones"
+   ]
+  },
+  {
+   "files": "projects/v011e_level_04/rain_2/client_project",
+   "keys": [
+    "client_objects[181]/idle_particle",
+    "client_objects[181]/effect_zones",
+    "client_objects[185]/idle_particle",
+    "client_objects[185]/effect_zones",
+    "client_objects[189]/idle_particle",
+    "client_objects[189]/effect_zones",
+    "client_objects[193]/idle_particle",
+    "client_objects[193]/effect_zones",
+    "client_objects[197]/idle_particle",
+    "client_objects[197]/effect_zones",
+    "client_objects[201]/idle_particle",
+    "client_objects[201]/effect_zones",
+    "client_objects[205]/idle_particle",
+    "client_objects[205]/effect_zones",
+    "client_objects[217]/idle_particle",
+    "client_objects[217]/effect_zones",
+    "client_objects[221]/idle_particle",
+    "client_objects[221]/effect_zones",
+    "client_objects[225]/idle_particle",
+    "client_objects[225]/effect_zones",
+    "client_objects[229]/idle_particle",
+    "client_objects[229]/effect_zones",
+    "client_objects[233]/idle_particle",
+    "client_objects[233]/effect_zones",
+    "client_objects[237]/idle_particle",
+    "client_objects[237]/effect_zones",
+    "client_objects[241]/idle_particle",
+    "client_objects[241]/effect_zones",
+    "client_objects[245]/idle_particle",
+    "client_objects[245]/effect_zones",
+    "client_objects[249]/idle_particle",
+    "client_objects[249]/effect_zones",
+    "client_objects[253]/idle_particle",
+    "client_objects[253]/effect_zones",
+    "client_objects[257]/idle_particle",
+    "client_objects[257]/effect_zones",
+    "client_objects[269]/idle_particle",
+    "client_objects[269]/effect_zones",
+    "client_objects[273]/idle_particle",
+    "client_objects[273]/effect_zones",
+    "client_objects[277]/idle_particle",
+    "client_objects[277]/effect_zones",
+    "client_objects[281]/idle_particle",
+    "client_objects[281]/effect_zones",
+    "client_objects[285]/idle_particle",
+    "client_objects[285]/effect_zones",
+    "client_objects[289]/idle_particle",
+    "client_objects[289]/effect_zones",
+    "client_objects[293]/idle_particle",
+    "client_objects[293]/effect_zones"
+   ]
+  },
+  {
+   "files": "projects/v011e_level_04/day_4/client_project",
+   "keys": [
+    "client_objects[179]/idle_particle",
+    "client_objects[179]/effect_zones",
+    "client_objects[183]/idle_particle",
+    "client_objects[183]/effect_zones",
+    "client_objects[187]/idle_particle",
+    "client_objects[187]/effect_zones",
+    "client_objects[191]/idle_particle",
+    "client_objects[191]/effect_zones",
+    "client_objects[195]/idle_particle",
+    "client_objects[195]/effect_zones",
+    "client_objects[199]/idle_particle",
+    "client_objects[199]/effect_zones",
+    "client_objects[203]/idle_particle",
+    "client_objects[203]/effect_zones",
+    "client_objects[215]/idle_particle",
+    "client_objects[215]/effect_zones",
+    "client_objects[219]/idle_particle",
+    "client_objects[219]/effect_zones",
+    "client_objects[223]/idle_particle",
+    "client_objects[223]/effect_zones",
+    "client_objects[227]/idle_particle",
+    "client_objects[227]/effect_zones",
+    "client_objects[231]/idle_particle",
+    "client_objects[231]/effect_zones",
+    "client_objects[235]/idle_particle",
+    "client_objects[235]/effect_zones",
+    "client_objects[239]/idle_particle",
+    "client_objects[239]/effect_zones",
+    "client_objects[243]/idle_particle",
+    "client_objects[243]/effect_zones",
+    "client_objects[247]/idle_particle",
+    "client_objects[247]/effect_zones",
+    "client_objects[251]/idle_particle",
+    "client_objects[251]/effect_zones",
+    "client_objects[255]/idle_particle",
+    "client_objects[255]/effect_zones",
+    "client_objects[267]/idle_particle",
+    "client_objects[267]/effect_zones",
+    "client_objects[271]/idle_particle",
+    "client_objects[271]/effect_zones",
+    "client_objects[275]/idle_particle",
+    "client_objects[275]/effect_zones",
+    "client_objects[279]/idle_particle",
+    "client_objects[279]/effect_zones",
+    "client_objects[283]/idle_particle",
+    "client_objects[283]/effect_zones",
+    "client_objects[287]/idle_particle",
+    "client_objects[287]/effect_zones",
+    "client_objects[291]/idle_particle",
+    "client_objects[291]/effect_zones"
+   ]
+  },
+  {
+   "files": "projects/v011e_level_04/day_ah/client_project",
+   "keys": [
+    "client_objects[179]/idle_particle",
+    "client_objects[179]/effect_zones",
+    "client_objects[183]/idle_particle",
+    "client_objects[183]/effect_zones",
+    "client_objects[187]/idle_particle",
+    "client_objects[187]/effect_zones",
+    "client_objects[191]/idle_particle",
+    "client_objects[191]/effect_zones",
+    "client_objects[195]/idle_particle",
+    "client_objects[195]/effect_zones",
+    "client_objects[199]/idle_particle",
+    "client_objects[199]/effect_zones",
+    "client_objects[203]/idle_particle",
+    "client_objects[203]/effect_zones",
+    "client_objects[215]/idle_particle",
+    "client_objects[215]/effect_zones",
+    "client_objects[219]/idle_particle",
+    "client_objects[219]/effect_zones",
+    "client_objects[223]/idle_particle",
+    "client_objects[223]/effect_zones",
+    "client_objects[227]/idle_particle",
+    "client_objects[227]/effect_zones",
+    "client_objects[231]/idle_particle",
+    "client_objects[231]/effect_zones",
+    "client_objects[235]/idle_particle",
+    "client_objects[235]/effect_zones",
+    "client_objects[239]/idle_particle",
+    "client_objects[239]/effect_zones",
+    "client_objects[243]/idle_particle",
+    "client_objects[243]/effect_zones",
+    "client_objects[247]/idle_particle",
+    "client_objects[247]/effect_zones",
+    "client_objects[251]/idle_particle",
+    "client_objects[251]/effect_zones",
+    "client_objects[255]/idle_particle",
+    "client_objects[255]/effect_zones",
+    "client_objects[267]/idle_particle",
+    "client_objects[267]/effect_zones",
+    "client_objects[271]/idle_particle",
+    "client_objects[271]/effect_zones",
+    "client_objects[275]/idle_particle",
+    "client_objects[275]/effect_zones",
+    "client_objects[279]/idle_particle",
+    "client_objects[279]/effect_zones",
+    "client_objects[283]/idle_particle",
+    "client_objects[283]/effect_zones",
+    "client_objects[287]/idle_particle",
+    "client_objects[287]/effect_zones",
+    "client_objects[291]/idle_particle",
+    "client_objects[291]/effect_zones"
+   ]
+  },
+  {
+   "files": "projects/v011e_level_04/evening_4/client_project",
+   "keys": [
+    "client_objects[179]/idle_particle",
+    "client_objects[179]/effect_zones",
+    "client_objects[183]/idle_particle",
+    "client_objects[183]/effect_zones",
+    "client_objects[187]/idle_particle",
+    "client_objects[187]/effect_zones",
+    "client_objects[191]/idle_particle",
+    "client_objects[191]/effect_zones",
+    "client_objects[195]/idle_particle",
+    "client_objects[195]/effect_zones",
+    "client_objects[199]/idle_particle",
+    "client_objects[199]/effect_zones",
+    "client_objects[203]/idle_particle",
+    "client_objects[203]/effect_zones",
+    "client_objects[215]/idle_particle",
+    "client_objects[215]/effect_zones",
+    "client_objects[219]/idle_particle",
+    "client_objects[219]/effect_zones",
+    "client_objects[223]/idle_particle",
+    "client_objects[223]/effect_zones",
+    "client_objects[227]/idle_particle",
+    "client_objects[227]/effect_zones",
+    "client_objects[231]/idle_particle",
+    "client_objects[231]/effect_zones",
+    "client_objects[235]/idle_particle",
+    "client_objects[235]/effect_zones",
+    "client_objects[239]/idle_particle",
+    "client_objects[239]/effect_zones",
+    "client_objects[243]/idle_particle",
+    "client_objects[243]/effect_zones",
+    "client_objects[247]/idle_particle",
+    "client_objects[247]/effect_zones",
+    "client_objects[251]/idle_particle",
+    "client_objects[251]/effect_zones",
+    "client_objects[255]/idle_particle",
+    "client_objects[255]/effect_zones",
+    "client_objects[267]/idle_particle",
+    "client_objects[267]/effect_zones",
+    "client_objects[271]/idle_particle",
+    "client_objects[271]/effect_zones",
+    "client_objects[275]/idle_particle",
+    "client_objects[275]/effect_zones",
+    "client_objects[279]/idle_particle",
+    "client_objects[279]/effect_zones",
+    "client_objects[283]/idle_particle",
+    "client_objects[283]/effect_zones",
+    "client_objects[287]/idle_particle",
+    "client_objects[287]/effect_zones",
+    "client_objects[291]/idle_particle",
+    "client_objects[291]/effect_zones"
+   ]
+  },
+  {
+   "files": "projects/v011e_level_04/evening_ah/client_project",
+   "keys": [
+    "client_objects[179]/idle_particle",
+    "client_objects[179]/effect_zones",
+    "client_objects[183]/idle_particle",
+    "client_objects[183]/effect_zones",
+    "client_objects[187]/idle_particle",
+    "client_objects[187]/effect_zones",
+    "client_objects[191]/idle_particle",
+    "client_objects[191]/effect_zones",
+    "client_objects[195]/idle_particle",
+    "client_objects[195]/effect_zones",
+    "client_objects[199]/idle_particle",
+    "client_objects[199]/effect_zones",
+    "client_objects[203]/idle_particle",
+    "client_objects[203]/effect_zones",
+    "client_objects[215]/idle_particle",
+    "client_objects[215]/effect_zones",
+    "client_objects[219]/idle_particle",
+    "client_objects[219]/effect_zones",
+    "client_objects[223]/idle_particle",
+    "client_objects[223]/effect_zones",
+    "client_objects[227]/idle_particle",
+    "client_objects[227]/effect_zones",
+    "client_objects[231]/idle_particle",
+    "client_objects[231]/effect_zones",
+    "client_objects[235]/idle_particle",
+    "client_objects[235]/effect_zones",
+    "client_objects[239]/idle_particle",
+    "client_objects[239]/effect_zones",
+    "client_objects[243]/idle_particle",
+    "client_objects[243]/effect_zones",
+    "client_objects[247]/idle_particle",
+    "client_objects[247]/effect_zones",
+    "client_objects[251]/idle_particle",
+    "client_objects[251]/effect_zones",
+    "client_objects[255]/idle_particle",
+    "client_objects[255]/effect_zones",
+    "client_objects[267]/idle_particle",
+    "client_objects[267]/effect_zones",
+    "client_objects[271]/idle_particle",
+    "client_objects[271]/effect_zones",
+    "client_objects[275]/idle_particle",
+    "client_objects[275]/effect_zones",
+    "client_objects[279]/idle_particle",
+    "client_objects[279]/effect_zones",
+    "client_objects[283]/idle_particle",
+    "client_objects[283]/effect_zones",
+    "client_objects[287]/idle_particle",
+    "client_objects[287]/effect_zones",
+    "client_objects[291]/idle_particle",
+    "client_objects[291]/effect_zones"
+   ]
+  },
+  {
+   "files": "projects/v011e_level_04/rain_4/client_project",
+   "keys": [
+    "client_objects[179]/idle_particle",
+    "client_objects[179]/effect_zones",
+    "client_objects[183]/idle_particle",
+    "client_objects[183]/effect_zones",
+    "client_objects[187]/idle_particle",
+    "client_objects[187]/effect_zones",
+    "client_objects[191]/idle_particle",
+    "client_objects[191]/effect_zones",
+    "client_objects[195]/idle_particle",
+    "client_objects[195]/effect_zones",
+    "client_objects[199]/idle_particle",
+    "client_objects[199]/effect_zones",
+    "client_objects[203]/idle_particle",
+    "client_objects[203]/effect_zones",
+    "client_objects[215]/idle_particle",
+    "client_objects[215]/effect_zones",
+    "client_objects[219]/idle_particle",
+    "client_objects[219]/effect_zones",
+    "client_objects[223]/idle_particle",
+    "client_objects[223]/effect_zones",
+    "client_objects[227]/idle_particle",
+    "client_objects[227]/effect_zones",
+    "client_objects[231]/idle_particle",
+    "client_objects[231]/effect_zones",
+    "client_objects[235]/idle_particle",
+    "client_objects[235]/effect_zones",
+    "client_objects[239]/idle_particle",
+    "client_objects[239]/effect_zones",
+    "client_objects[243]/idle_particle",
+    "client_objects[243]/effect_zones",
+    "client_objects[247]/idle_particle",
+    "client_objects[247]/effect_zones",
+    "client_objects[251]/idle_particle",
+    "client_objects[251]/effect_zones",
+    "client_objects[255]/idle_particle",
+    "client_objects[255]/effect_zones",
+    "client_objects[267]/idle_particle",
+    "client_objects[267]/effect_zones",
+    "client_objects[271]/idle_particle",
+    "client_objects[271]/effect_zones",
+    "client_objects[275]/idle_particle",
+    "client_objects[275]/effect_zones",
+    "client_objects[279]/idle_particle",
+    "client_objects[279]/effect_zones",
+    "client_objects[283]/idle_particle",
+    "client_objects[283]/effect_zones",
+    "client_objects[287]/idle_particle",
+    "client_objects[287]/effect_zones",
+    "client_objects[291]/idle_particle",
+    "client_objects[291]/effect_zones"
+   ]
+  },
+  {
+   "files": "projects/v011e_level_04/rain_ah/client_project",
+   "keys": [
+    "client_objects[179]/idle_particle",
+    "client_objects[179]/effect_zones",
+    "client_objects[183]/idle_particle",
+    "client_objects[183]/effect_zones",
+    "client_objects[187]/idle_particle",
+    "client_objects[187]/effect_zones",
+    "client_objects[191]/idle_particle",
+    "client_objects[191]/effect_zones",
+    "client_objects[195]/idle_particle",
+    "client_objects[195]/effect_zones",
+    "client_objects[199]/idle_particle",
+    "client_objects[199]/effect_zones",
+    "client_objects[203]/idle_particle",
+    "client_objects[203]/effect_zones",
+    "client_objects[215]/idle_particle",
+    "client_objects[215]/effect_zones",
+    "client_objects[219]/idle_particle",
+    "client_objects[219]/effect_zones",
+    "client_objects[223]/idle_particle",
+    "client_objects[223]/effect_zones",
+    "client_objects[227]/idle_particle",
+    "client_objects[227]/effect_zones",
+    "client_objects[231]/idle_particle",
+    "client_objects[231]/effect_zones",
+    "client_objects[235]/idle_particle",
+    "client_objects[235]/effect_zones",
+    "client_objects[239]/idle_particle",
+    "client_objects[239]/effect_zones",
+    "client_objects[243]/idle_particle",
+    "client_objects[243]/effect_zones",
+    "client_objects[247]/idle_particle",
+    "client_objects[247]/effect_zones",
+    "client_objects[251]/idle_particle",
+    "client_objects[251]/effect_zones",
+    "client_objects[255]/idle_particle",
+    "client_objects[255]/effect_zones",
+    "client_objects[267]/idle_particle",
+    "client_objects[267]/effect_zones",
+    "client_objects[271]/idle_particle",
+    "client_objects[271]/effect_zones",
+    "client_objects[275]/idle_particle",
+    "client_objects[275]/effect_zones",
+    "client_objects[279]/idle_particle",
+    "client_objects[279]/effect_zones",
+    "client_objects[283]/idle_particle",
+    "client_objects[283]/effect_zones",
+    "client_objects[287]/idle_particle",
+    "client_objects[287]/effect_zones",
+    "client_objects[291]/idle_particle",
+    "client_objects[291]/effect_zones"
+   ]
+  },
+  {
+   "files": "projects/v011e_level_04/day_8/client_project",
+   "keys": [
+    "client_objects[173]/idle_particle",
+    "client_objects[173]/effect_zones",
+    "client_objects[177]/idle_particle",
+    "client_objects[177]/effect_zones",
+    "client_objects[181]/idle_particle",
+    "client_objects[181]/effect_zones",
+    "client_objects[185]/idle_particle",
+    "client_objects[185]/effect_zones",
+    "client_objects[189]/idle_particle",
+    "client_objects[189]/effect_zones",
+    "client_objects[193]/idle_particle",
+    "client_objects[193]/effect_zones",
+    "client_objects[197]/idle_particle",
+    "client_objects[197]/effect_zones",
+    "client_objects[209]/idle_particle",
+    "client_objects[209]/effect_zones",
+    "client_objects[213]/idle_particle",
+    "client_objects[213]/effect_zones",
+    "client_objects[217]/idle_particle",
+    "client_objects[217]/effect_zones",
+    "client_objects[221]/idle_particle",
+    "client_objects[221]/effect_zones",
+    "client_objects[225]/idle_particle",
+    "client_objects[225]/effect_zones",
+    "client_objects[229]/idle_particle",
+    "client_objects[229]/effect_zones",
+    "client_objects[233]/idle_particle",
+    "client_objects[233]/effect_zones",
+    "client_objects[237]/idle_particle",
+    "client_objects[237]/effect_zones",
+    "client_objects[241]/idle_particle",
+    "client_objects[241]/effect_zones",
+    "client_objects[245]/idle_particle",
+    "client_objects[245]/effect_zones",
+    "client_objects[249]/idle_particle",
+    "client_objects[249]/effect_zones",
+    "client_objects[261]/idle_particle",
+    "client_objects[261]/effect_zones",
+    "client_objects[265]/idle_particle",
+    "client_objects[265]/effect_zones",
+    "client_objects[269]/idle_particle",
+    "client_objects[269]/effect_zones",
+    "client_objects[273]/idle_particle",
+    "client_objects[273]/effect_zones",
+    "client_objects[277]/idle_particle",
+    "client_objects[277]/effect_zones",
+    "client_objects[281]/idle_particle",
+    "client_objects[281]/effect_zones",
+    "client_objects[285]/idle_particle",
+    "client_objects[285]/effect_zones"
+   ]
+  },
+  {
+   "files": "projects/v011e_level_04/evening_8/client_project",
+   "keys": [
+    "client_objects[173]/idle_particle",
+    "client_objects[173]/effect_zones",
+    "client_objects[177]/idle_particle",
+    "client_objects[177]/effect_zones",
+    "client_objects[181]/idle_particle",
+    "client_objects[181]/effect_zones",
+    "client_objects[185]/idle_particle",
+    "client_objects[185]/effect_zones",
+    "client_objects[189]/idle_particle",
+    "client_objects[189]/effect_zones",
+    "client_objects[193]/idle_particle",
+    "client_objects[193]/effect_zones",
+    "client_objects[197]/idle_particle",
+    "client_objects[197]/effect_zones",
+    "client_objects[209]/idle_particle",
+    "client_objects[209]/effect_zones",
+    "client_objects[213]/idle_particle",
+    "client_objects[213]/effect_zones",
+    "client_objects[217]/idle_particle",
+    "client_objects[217]/effect_zones",
+    "client_objects[221]/idle_particle",
+    "client_objects[221]/effect_zones",
+    "client_objects[225]/idle_particle",
+    "client_objects[225]/effect_zones",
+    "client_objects[229]/idle_particle",
+    "client_objects[229]/effect_zones",
+    "client_objects[233]/idle_particle",
+    "client_objects[233]/effect_zones",
+    "client_objects[237]/idle_particle",
+    "client_objects[237]/effect_zones",
+    "client_objects[241]/idle_particle",
+    "client_objects[241]/effect_zones",
+    "client_objects[245]/idle_particle",
+    "client_objects[245]/effect_zones",
+    "client_objects[249]/idle_particle",
+    "client_objects[249]/effect_zones",
+    "client_objects[261]/idle_particle",
+    "client_objects[261]/effect_zones",
+    "client_objects[265]/idle_particle",
+    "client_objects[265]/effect_zones",
+    "client_objects[269]/idle_particle",
+    "client_objects[269]/effect_zones",
+    "client_objects[273]/idle_particle",
+    "client_objects[273]/effect_zones",
+    "client_objects[277]/idle_particle",
+    "client_objects[277]/effect_zones",
+    "client_objects[281]/idle_particle",
+    "client_objects[281]/effect_zones",
+    "client_objects[285]/idle_particle",
+    "client_objects[285]/effect_zones"
+   ]
+  },
+  {
+   "files": "projects/v011e_level_04/rain_8/client_project",
+   "keys": [
+    "client_objects[173]/idle_particle",
+    "client_objects[173]/effect_zones",
+    "client_objects[177]/idle_particle",
+    "client_objects[177]/effect_zones",
+    "client_objects[181]/idle_particle",
+    "client_objects[181]/effect_zones",
+    "client_objects[185]/idle_particle",
+    "client_objects[185]/effect_zones",
+    "client_objects[189]/idle_particle",
+    "client_objects[189]/effect_zones",
+    "client_objects[193]/idle_particle",
+    "client_objects[193]/effect_zones",
+    "client_objects[197]/idle_particle",
+    "client_objects[197]/effect_zones",
+    "client_objects[209]/idle_particle",
+    "client_objects[209]/effect_zones",
+    "client_objects[213]/idle_particle",
+    "client_objects[213]/effect_zones",
+    "client_objects[217]/idle_particle",
+    "client_objects[217]/effect_zones",
+    "client_objects[221]/idle_particle",
+    "client_objects[221]/effect_zones",
+    "client_objects[225]/idle_particle",
+    "client_objects[225]/effect_zones",
+    "client_objects[229]/idle_particle",
+    "client_objects[229]/effect_zones",
+    "client_objects[233]/idle_particle",
+    "client_objects[233]/effect_zones",
+    "client_objects[237]/idle_particle",
+    "client_objects[237]/effect_zones",
+    "client_objects[241]/idle_particle",
+    "client_objects[241]/effect_zones",
+    "client_objects[245]/idle_particle",
+    "client_objects[245]/effect_zones",
+    "client_objects[249]/idle_particle",
+    "client_objects[249]/effect_zones",
+    "client_objects[261]/idle_particle",
+    "client_objects[261]/effect_zones",
+    "client_objects[265]/idle_particle",
+    "client_objects[265]/effect_zones",
+    "client_objects[269]/idle_particle",
+    "client_objects[269]/effect_zones",
+    "client_objects[273]/idle_particle",
+    "client_objects[273]/effect_zones",
+    "client_objects[277]/idle_particle",
+    "client_objects[277]/effect_zones",
+    "client_objects[281]/idle_particle",
+    "client_objects[281]/effect_zones",
+    "client_objects[285]/idle_particle",
+    "client_objects[285]/effect_zones"
+   ]
+  }
+ ],
+ "add_value": [
+  {
+   "files": [
+    "projects/v011e_level_04/day_2/client_project",
+    "projects/v011e_level_04/day_4/client_project",
+    "projects/v011e_level_04/day_8/client_project",
+    "projects/v011e_level_04/day_ah/client_project"
+   ],
+   "table": "",
+   "key": "srp_fog_volumes",
+   "vectors": true,
+   "value": {
+    "track": {
+     "extinction": 1.2,
+     "whole_to": 3.7,
+     "edge": 3.5,
+     "swirl": 11.0,
+     "drift": [
+      0.12,
+      0.05,
+      0.3
+     ],
+     "seconds": 15.0,
+     "sun": [
+      0.11,
+      0.167,
+      0.202
+     ],
+     "shade": [
+      0.162,
+      0.25,
+      0.335
+     ],
+     "stages": [
+      {
+       "zone": "logic/fill/track_anomaly/stage_01/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        15.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_02/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        20.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_03/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        25.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_04/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        30.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_05/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        35.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_06/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        40.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_07/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        45.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_08/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        50.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_09/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        55.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_10/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        60.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_11/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        65.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_12/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        70.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_13/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        75.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_14/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        80.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_15/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        85.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_16/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        90.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_17/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        95.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_18/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        100.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_19/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        105.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_20/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        110.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_21/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        115.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_22/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        120.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_23/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        125.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_24/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        130.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_25/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        135.0
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "files": [
+    "projects/v011e_level_04/evening_2/client_project",
+    "projects/v011e_level_04/evening_4/client_project",
+    "projects/v011e_level_04/evening_8/client_project",
+    "projects/v011e_level_04/evening_ah/client_project"
+   ],
+   "table": "",
+   "key": "srp_fog_volumes",
+   "vectors": true,
+   "value": {
+    "track": {
+     "extinction": 1.2,
+     "whole_to": 3.7,
+     "edge": 3.5,
+     "swirl": 11.0,
+     "drift": [
+      0.12,
+      0.05,
+      0.3
+     ],
+     "seconds": 15.0,
+     "sun": [
+      0.11,
+      0.167,
+      0.202
+     ],
+     "shade": [
+      0.027,
+      0.0355,
+      0.034
+     ],
+     "stages": [
+      {
+       "zone": "logic/fill/track_anomaly/stage_01/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        15.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_02/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        20.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_03/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        25.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_04/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        30.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_05/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        35.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_06/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        40.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_07/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        45.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_08/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        50.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_09/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        55.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_10/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        60.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_11/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        65.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_12/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        70.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_13/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        75.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_14/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        80.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_15/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        85.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_16/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        90.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_17/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        95.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_18/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        100.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_19/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        105.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_20/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        110.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_21/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        115.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_22/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        120.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_23/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        125.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_24/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        130.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_25/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        135.0
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "files": [
+    "projects/v011e_level_04/rain_2/client_project",
+    "projects/v011e_level_04/rain_4/client_project",
+    "projects/v011e_level_04/rain_8/client_project",
+    "projects/v011e_level_04/rain_ah/client_project"
+   ],
+   "table": "",
+   "key": "srp_fog_volumes",
+   "vectors": true,
+   "value": {
+    "track": {
+     "extinction": 1.2,
+     "whole_to": 3.7,
+     "edge": 3.5,
+     "swirl": 11.0,
+     "drift": [
+      0.12,
+      0.05,
+      0.3
+     ],
+     "seconds": 15.0,
+     "sun": [
+      0.11,
+      0.167,
+      0.202
+     ],
+     "shade": [
+      0.073,
+      0.105,
+      0.13
+     ],
+     "stages": [
+      {
+       "zone": "logic/fill/track_anomaly/stage_01/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        15.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_02/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        20.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_03/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        25.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_04/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        30.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_05/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        35.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_06/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        40.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_07/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        45.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_08/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        50.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_09/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        55.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_10/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        60.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_11/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        65.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_12/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        70.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_13/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        75.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_14/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        80.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_15/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        85.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_16/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        90.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_17/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        95.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_18/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        100.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_19/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        105.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_20/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        110.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_21/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        115.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_22/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        120.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_23/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        125.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_24/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        130.0
+       ]
+      },
+      {
+       "zone": "logic/fill/track_anomaly/stage_25/fog_zone",
+       "low": [
+        3.75,
+        0.0,
+        3.5
+       ],
+       "high": [
+        27.0,
+        7.4,
+        135.0
+       ]
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

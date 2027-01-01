@@ -1,0 +1,60 @@
+# Patch 590: fog volumes: heavy fog and smoke drawn once a pixel, in the engine's volume-fog stage, where a project's
+# table says (docs/notes/fog-volumes.md). The logic is fog_volumes.rs, the engine side vostok/fog_volume.rs.
+name = "fog_volumes"
+patch = 590
+
+# The map: its table, and its scene.
+[[hook]]
+site = "project.insert"
+handler = "on_project_insert"
+order = 7
+
+[[hook]]
+site = "project.removed"
+handler = "on_project_removed"
+order = 7
+
+[[hook]]
+site = "project.destroy"
+handler = "on_project_destroy"
+order = 7
+
+# The game's thread, once a frame: which zones are on, how far each volume reaches.
+[[hook]]
+site = "game.frame_end"
+handler = "on_frame_end"
+order = 3
+
+# effect_exponential_volume_fog compiled again: technique 1 the fog at half size, 2 that evened out, 3 that over the scene.
+[[hook]]
+site = "volume_fog.begin_pass"
+handler = "on_begin_pass"
+
+[[hook]]
+site = "volume_fog.textures"
+handler = "on_textures"
+
+[[hook]]
+site = "volume_fog.compiled"
+handler = "on_compiled"
+
+# The particle stage's lists, after patch 429 put them in order: the unlit emitters before the fog are drawn after it.
+[[hook]]
+site = "particles.partitioned"
+handler = "on_partition"
+order = 3
+
+# What is behind the smoke of a grenade, before the particles; after the glass layer's own steps.
+[[hook]]
+site = "glass_layer.stage_done"
+handler = "on_stage_done"
+order = 6
+
+# The stage: its constants' hosts, and the draw, before the engine's own fog boxes.
+[[hook]]
+site = "volume_fog.constructed"
+handler = "on_constructed"
+
+[[hook]]
+site = "volume_fog.execute"
+handler = "on_execute"

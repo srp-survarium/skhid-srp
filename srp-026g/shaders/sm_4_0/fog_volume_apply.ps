@@ -1,0 +1,90 @@
+// The fog volumes over the scene (exe patch 590, technique 3 of effect_exponential_volume_fog). Blended
+// SRC_ALPHA, INV_SRC_ALPHA.
+//
+// A pixel takes the four half-size pixels around, read as one where each of them is right for it; at an edge those
+// of them that are; where none is, a part of the fog of those whose rays went on through the fog its own ends in
+// (a wire or a branch the half size missed); where there is none of those either, and where a pane splits the ray,
+// it walks its own.
+//
+// While there is a grenade's cloud this draws twice, a side of the clouds each (fog_side): the first passes have
+// drawn the same side.
+#include "fog_volume.h"
+#include "fog_volume_half.h"
+
+float4 main( float4 hpos : SV_Position ) : SV_Target
+{
+	int2	pixel	= int2( hpos.xy );
+	float2	uv		= hpos.xy*screen_res.zw;
+	float2	span	= fog_span( pixel );
+	// No pane cuts the ray: the half size has drawn it.
+	bool	whole	= span.x == 0.f && span.y == t_position.Load( int3( pixel, 0 ) ).x;
+	span			= fog_side( uv, span );
+	if ( span.y <= span.x )
+		discard;
+
+	float4	seen	= 0.f;
+	bool	found	= false;
+#ifdef SRP_EXE_SLOTS
+	[branch] if ( whole )
+	{
+		float2	most	= half_size();
+		float2	place	= hpos.xy*0.5f - 0.5f;	// the half pixel fog_volume_smooth.ps moved them
+		float2	corner	= floor( place - 0.5f );
+		float2	part	= place - 0.5f - corner;
+		// The four's light read as one, where the depths of each are right.
+		seen			= srp_fog_light.SampleLevel( s_rtlinear, place/most, 0 );
+		found			= seen.a >= 0.f;
+		[unroll] for ( int k = 0; k < 4; ++k )
+			found		= found && right( srp_fog_depth.Load( int3( clamp( corner + float2( k & 1, k >> 1 ), 0.f, most - 1.f ), 0 ) ).xy, seen.a, span.y );
+		[branch] if ( !found )
+		{
+			// Where the pixel's ray enters the fog's boxes, or this draw's part of it begins.
+			float2	boxes	= fog_reach( mul( (float3x3)m_V2W, fog_view( uv ) ), float2( span.x, 60000.f ) );
+			float	enter	= boxes.x;
+			// It ends before that: no fog, whatever the four have.
+			if ( enter >= min( boxes.y, span.y ) )
+				discard;
+			float	weight	= 0.f;
+			float4	partly	= 0.f;
+			float	some	= 0.f;
+			seen			= 0.f;
+			[unroll] for ( int i = 0; i < 4; ++i )
+			{
+				float2	step	= float2( i & 1, i >> 1 );
+				int3	at		= int3( clamp( corner + step, 0.f, most - 1.f ), 0 );
+				float2	near	= abs( 1.f - step - part );
+				float	much	= near.x*near.y + 0.01f;
+				float4	light	= srp_fog_light.Load( at );
+				float2	ends	= srp_fog_depth.Load( at ).xy;
+				[flatten] if ( light.a >= 0.f )
+				{
+					if ( right( ends, light.a, span.y ) )
+					{
+						seen		+= light*much;
+						weight		+= much;
+					}
+					else if ( span.y < ends.y )
+					{
+						// A ray that went on through fog the pixel's ray ends in (a wire before a wall): its part up to
+						// there, the fog taken to thicken evenly from where the ray enters it to where that one's ends.
+						float	along	= saturate( ( span.y - enter )/max( ends.y - enter, 0.01f ) );
+						float	clear	= pow( lerp( FOG_NOTHING, 1.f, light.a ), along*along );
+						clear			= saturate( ( clear - FOG_NOTHING )/( 1.f - FOG_NOTHING ) );
+						partly			+= float4( light.rgb*( ( 1.f - clear )/max( 1.f - light.a, 0.0001f ) ), clear )*much;
+						some			+= much;
+					}
+				}
+			}
+			found			= weight > 0.1f || some > 0.1f;
+			seen			= weight > 0.1f ? seen/weight : partly/max( some, 0.0001f );
+		}
+	}
+#endif
+	[branch] if ( !found )
+	{
+		fog		f	= fog_of( uv, span, 0.5f, 0.9f, 1.75f, 7, !whole );	// 59 m
+		seen		= float4( f.light, f.clear );
+	}
+	float	fogged	= 1.f - seen.a;
+	return float4( seen.rgb/max( fogged, 0.0001f ), fogged );
+}

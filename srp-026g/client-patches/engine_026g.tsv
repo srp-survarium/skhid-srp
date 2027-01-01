@@ -772,3 +772,7 @@ engine_tree_bones	0x39f750	ECX:tree EAX:scales ESP+4:object ESP+8:skeleton ESP+1
 engine_tree_local_bones	0x39f7a0	ECX:tree EAX:resolver ESP+4:object ESP+8:skeleton ESP+12:matrices ESP+16:reads ESP+20:scales	void engine_tree_local_bones(struct n_ary_tree *tree, struct event_functor *resolver, unsigned int object, struct skeleton *skeleton, float *matrices, unsigned int readers, unsigned int scaled)	thunk	
 engine_tree_join_bones	0x39f7f0	ECX:tree EAX:reads ESP+4:object ESP+8:skeleton ESP+12:matrices	void engine_tree_join_bones(struct n_ary_tree *tree, unsigned int readers, unsigned int object, struct skeleton *skeleton, float *matrices)	thunk	
 engine_listeners_end	0x391db0	EAX:channel	void engine_listeners_end(unsigned int channel)	thunk	
+engine_set_world	0x149d10	EAX:world ESP+4:context	void engine_set_world(const float *world, struct renderer_context *context)	thunk	
+engine_geometry_apply	0x3d1740	ESP+4:geometry	void engine_geometry_apply(struct res_geometry *geometry)	stdcall	
+engine_render_indexed	0x3c92f0	EAX:count ESI:backend ESP+4:topology ESP+8:start ESP+12:base	void engine_render_indexed(unsigned int count, struct backend *backend, unsigned int topology, unsigned int start, unsigned int base)	thunk	
+engine_render_particle_entries	0x14bfd0	EAX:header ESP+4:owner ESP+8:selector	void engine_render_particle_entries(struct particle_draw_list *header, struct particle_draw_stage *owner, unsigned int selector)	thunk	

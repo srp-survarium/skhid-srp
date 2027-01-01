@@ -2488,6 +2488,8 @@ vostok::render::environment_probe	inner_radius	0x324	f32	the radius less probe_s
 vostok::render::environment_probe	tie_breaker	0x380	f32	the constructor's tie-breaker (0x1C2F2E..0x1C2FA6): 0.1 x (((this x 8088405h + 1) >> 12) / 2^20), a hash of the probe's address from 0 to 0.1, which set_properties adds to +320h and +324h (0x1C370F)
 vostok::render::environment_probe	smart_attenuation	0x33A	u8	smart_attenuation (render_environment_probes reads it into the effect's index, 0x180D59)
 vostok::render::environment_probe	geometry	0x33C	u32	0 sphere, 1 box (any other value drawn as a box: 0x180BC4)
+vostok::render::environment_probe	world	0x234	f32	its world matrix, 16 f32: a box probe is its cube from -1 to 1 (calc_attenuation 0x1C3150 takes the translation at +264h, 0x1C316C, and the axes' lengths as half sides, 0x1C3283)
+vostok::render::environment_probe	cube	0x36C	ptr<vostok::render::res_texture>	its diffuse light, a cube of RGBM (t_probe_cubemap_diffuse: accumulate_particle_lighting 0x1975A6, render_forward_lighting 0x192E6B); +374h the one it changes to while the weather does (scene+126154h, probes_blend_factor)
 vostok::render::stage_ambient_lighting	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (render_environment_probes 0x1809AE; clear_surfaces 0x180824)
 vostok::render::renderer_context	targets	0x119C	ptr<vostok::render::render_target_table>	the render targets' table (renderer_context::get_rt 0x11C1D0: index x A0h + 98h)
 vostok::render::renderer_context	screen_res	0x5464	f32	the shaders' screen_res, 4 f32: the frame's targets' width and height, then their inverses (set_target_context 0x149BD0 makes it from the target table's size +2F80h/+2F84h, 0x149C8D and 0x149CB3; the constructor names it at 0x149654); the 2D programs (stub_notransform_t.vs: the vostok ui, the console, the renderer's statistics text) map pixels to the viewport with it
@@ -3381,6 +3383,13 @@ vostok::render::particle_draw_frame	all	0x2040	obj<vostok::render::particle_draw
 vostok::render::particle_draw_frame	near	0x5050	obj<vostok::render::particle_draw_list>	Unlit entries drawn after the lit resolve (push at 0x14C57B, draw 0x14C808)
 vostok::render::particle_draw_frame	far	0x8060	obj<vostok::render::particle_draw_list>	Unlit entries drawn before the lit resolve (push at 0x14C561, draw 0x14C639)
 vostok::render::particle_draw_stage	pass	0x30	u32	0 before distortion or 1 for the ordinary pass, which resolves lit particles (0x14C64E)
+vostok::render::particle_draw_stage	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (stage_particles::execute takes an emitter's distance from its eye, +54A4h, 0x14C36A..0x14C491)
+vostok::render::particle_draw_entry	emitter	0x0	ptr<vostok::render::render_particle_emitter_instance>	an entry of the stage's lists, three words: the emitter (0x14C491)
+vostok::render::particle_draw_entry	distance_squared	0x4	f32	the square of the distance from the eye to its box, at the box's side toward the eye along the view (0x14C495)
+vostok::render::particle_draw_entry	lit	0x8	u8	1 for an emitter whose material is lit, drawn into the lit particles' target and resolved between the two unlit lists (its effects' +68h, 0x14C4B8..0x14C4BF; the split 0x14C550)
+vostok::render::particle_draw_entry	size	0xC	size	three words (the copy 0x14CA25..0x14CA33)
+vostok::render::render_particle_emitter_instance	box_low	0x9C	f32	its box's low corner, 3 f32, world: stage_particles::execute takes the middle of +9Ch and +A8h and half their difference for an emitter's distance from the eye (0x14C36D..0x14C495)
+vostok::render::render_particle_emitter_instance	box_high	0xA8	f32	its box's high corner, 3 f32
 vostok::render::particle_draw_list	begin	0x0	ptr<u8>	First entry, the inline storage at header +0Ch (0x14C4F7..0x14C538)
 vostok::render::particle_draw_list	end	0x4	ptr<u8>	One past the last entry, advanced by 0Ch at 0x14CA33
 vostok::render::particle_draw_list	limit	0x8	ptr<u8>	One past the room for 1024 entries (0x14C31A, 0x14C50C, 0x14C52F)
@@ -3425,7 +3434,10 @@ vostok::render::scene_view	wind_strength	0x304	f32	wind_info_parameters.z, the w
 vostok::render::scene	grass_world	0x9B768C	ptr<vostok::render::grass_world>	the scene's grass (stage_gbuffer::render_grass 0x177F69 draws it when not 0)
 vostok::render::scene	models	0x9B358C	ptr<vostok::render::scene_model_ref>	its model instances, a vector's begin (add_model 0x14FE67 pushes one, a reference held; remove_model 0x14FF7D finds and erases it), whether or not a view sees them; on the render thread
 vostok::render::scene	models_end	0x9B3590	u32	their end (remove_model 0x14FF77)
+vostok::render::scene	probes	0x9B2568	ptr<vostok::render::probe_slot>	its environment probes, a vector's begin (accumulate_particle_lighting takes the first whose volume holds a batch, 0x1964F6)
+vostok::render::scene	probes_end	0x9B256C	ptr<vostok::render::probe_slot>	their end (0x1965A1)
 vostok::render::grass_world	wind_host	0x1C8	ptr<vostok::render::constant_host>	its wind_info_parameters host (set_wind_parameters 0x15FE3E)
+vostok::render::render_stages	volume_fog	0x54	ptr<vostok::render::stage_volume_fog>	slot 21, the fog volumes' stage (renderer's constructor 0x13A9FE)
 vostok::render::render_stages	postprocess	0x5C	ptr<vostok::render::stage_postprocess>	slot 23, the post-process stage (renderer's constructor 0x13AA7E)
 vostok::render::stage_gbuffer	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (execute 0x177C24 on)
 vostok::render::stage_gbuffer	owner	0x8	ptr<vostok::render::stage_owner>	the renderer, as every stage's +8
@@ -3447,6 +3459,10 @@ vostok::render::stage	vtable	0x0	u32	a render stage: +4 of its vtable execute, +
 vostok::render::stage	context	0x4	ptr<vostok::render::renderer_context>	the renderer context every stage's constructor stores
 vostok::render::stage	copy_depth	0x5C	ptr<vostok::render::res_effect>	stage_gbuffer only: its effect_copy_depth_rt, which copies the hardware depth into target 9 (0x177CD7)
 vostok::render::stage	resolve	0x14	ptr<vostok::render::res_effect>	stage_apply_distortion only: effect_olta, one technique (olta_blend: t_frame_color generic0, t_diffuse albedo)
+vostok::render::stage_volume_fog	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (stage_volume_fog::execute 0x1AEB50 draws with it, 0x1AEBD1)
+vostok::render::stage_volume_fog	cuboid	0x10	ptr<vostok::render::res_geometry>	its box, from -0.5 to 0.5 a side, 36 indices (made at 0x1AE77B, applied at 0x1AF192)
+vostok::render::stage_volume_fog	effect	0x30	ptr<vostok::render::res_effect>	effect_exponential_volume_fog, 0 until it is compiled (is_effects_ready 0x1AEB40)
+vostok::render::stage_volume_fog	eye_ray	0x34	ptr<vostok::render::constant_host>	s_eye_ray_corner (registered at 0x1AE7C7, set at 0x1AEF65)
 vostok::render::stage_apply_distortion	context	0x4	ptr<vostok::render::renderer_context>	its renderer context
 vostok::render::gbuffer_models_frame	surface	0xC	ptr<vostok::render::render_surface_instance>	stage_gbuffer::render_models' ESP frame in its loop: [esp+0Ch] the surface being drawn (0x1773ED)
 vostok::render::gbuffer_models_args	stage	0x8	ptr<vostok::render::stage>	render_models' EBP frame: its first stack argument, the G-buffer stage (push ebx at 0x177CCE)

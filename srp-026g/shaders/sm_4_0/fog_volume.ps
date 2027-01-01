@@ -1,0 +1,48 @@
+// The fog volumes at half the screen's size (exe patch 590, technique 1 of effect_exponential_volume_fog):
+// a pixel is the fog of one of its four of the screen, by turns the nearest and the farthest of them, so
+// that both sides of an edge are there for fog_volume_apply.ps. While there is a grenade's cloud it is drawn for each
+// side of the clouds (fog_side).
+#include "fog_volume.h"
+
+struct half_fog
+{
+	float4	light	: SV_Target0;	// rgb the fog's light, a what it lets through
+	float2	depth	: SV_Target1;	// x the view depth the ray ends at, y the depth past which nothing changes it
+};
+
+half_fog main( float4 hpos : SV_Position )
+{
+	int2	corner	= int2( hpos.xy )*2;
+	int2	most	= int2( screen_res.xy ) - 1;
+	bool	near	= ( ( (int)hpos.x + (int)hpos.y ) & 1 ) != 0;
+	int2	pixel	= min( corner, most );
+	float	depth	= t_position.Load( int3( pixel, 0 ) ).x;
+	[unroll] for ( int i = 1; i < 4; ++i )
+	{
+		int2	other	= min( corner + int2( i & 1, i >> 1 ), most );
+		float	its		= t_position.Load( int3( other, 0 ) ).x;
+		if ( near ? its < depth : its > depth )
+		{
+			depth	= its;
+			pixel	= other;
+		}
+	}
+	// Sixty-four places in the first step, one for each pixel of an 8 x 8: fog_volume_smooth.ps's eight by eight
+	// have each once. The four pixels of a 2 x 2 are next to each other in the step, the four 4 x 4 far apart: four
+	// pixels drawn together walk alike (far apart the pass took up to a third longer).
+	static const float	order[4]	= { 0.f, 2.f, 3.f, 1.f };
+	int2	place	= int2( hpos.xy );
+#define RUNG( bit ) order[( place.y >> bit & 1 )*2 + ( place.x >> bit & 1 )]
+	float	start	= ( RUNG( 2 )*16.f + RUNG( 1 )*4.f + RUNG( 0 ) + 0.5f )/64.f;
+#undef RUNG
+	float2	uv		= ( pixel + 0.5f )*screen_res.zw;
+	float2	all		= fog_span( pixel );
+	float2	span	= fog_side( uv, all );
+	fog		f		= fog_of( uv, span, start, 0.7f, 1.47f, 10, true );	// 69 m
+	half_fog	result;
+	result.light	= float4( f.light, f.clear );
+	// A ray a cloud cuts ends at the cut, for this draw. One that is in no box ends at 0: it is right for no
+	// pixel (fog_volume_half.h), and the passes after this one leave it out.
+	result.depth	= f.none ? 0.f : min( float2( span.y < all.y ? span.y : depth, f.end ), 60000.f );
+	return result;
+}
