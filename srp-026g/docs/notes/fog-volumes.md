@@ -44,17 +44,19 @@ the box around them:
    depths its ray ends at. A half-size pixel takes the nearest of its four depths, the next one the
    farthest. The sixty-four pixels of an 8 x 8 begin their walk at sixty-four places of a first step, the four
    of a 2 x 2 next to each other in it: pixels the GPU draws together walk alike (with those four far apart the
-   pass took a tenth to a third longer).
+   pass took a tenth to a third longer). A ray that is in no box (it ends before them, or passes them by) is kept
+   as one that ends at the eye: it is right for no pixel, and the next two passes leave it out.
 2. `fog_volume_smooth.ps`, half size, drawn twice: the mean of eight in a row, then of eight such in a column,
    of the ones that are right for the pixel: the fog between their two ends would not show. A pixel with fewer
    than two of them in its row or its column (a wire's) is marked and not used: one walk's fog differs from the
-   next one's with the place it began at.
+   next one's with the place it began at. Where none of the eight met any fog the mean is none, and their depths
+   are not read.
 3. `fog_volume_apply.ps` over `$user$generic0`: the four half-size pixels around, by the same rule: read as one
    where all four are right, else those of them that are. Where none is right and the pixel's ray ends in fog
    that one of the four went on through (a wire before a wall), it takes that one's fog up to its own end, the
    fog taken to thicken evenly from where the ray enters the boxes to where the other's ends. Where there is none
    of those either (a gap between near things), and where a pane (glass-layer.md) splits the ray, the pixel
-   walks its own.
+   walks its own. One whose ray ends before the boxes has no fog and is left as it is.
 
 What a ray lets through is kept as nothing below 8 % (below), so "right" counts a ray that ended in thick fog
 as one that let 8 % through: a wire a metre into the fog is not given the fog of the wall behind it. (It was,
@@ -112,7 +114,7 @@ not evened out, is a cut through the swirls, and the fog before the smoke ended 
 where its fog changes no more), never of two pixels' depths read as one. Seen in a match: twigs over fog with a
 grenade's smoke behind it had bright rims, the smoke unfogged around each twig. Two causes. A ray that ends
 before it enters the boxes (a twig over the fog) was kept as fog that changes no more from the eye on, which is
-right for every pixel; it is fog that is the same up to the twig. And a twig's depths read as one with the
+right for every pixel; it is right for none (step 1). And a twig's depths read as one with the
 ground's behind thick fog are those of fog that ended before a surface, which again is right for every pixel,
 so the twig's none went into the mean of the pixels around it.
 
@@ -139,11 +141,30 @@ standing eye at y 3.9, a crouching one at 3.3; the mean of four moments):
 From the walkway and from a hopper's roof the volume lets through as much as the cards or less. At the lowest
 settings it is the same: no setting reaches these passes.
 
-GPU at 2560x1440 on an RTX 3060 Ti: 0.58 to 0.71 ms in six views of the fog, 0.35 ms looking away from it from
-its edge (the mean of two runs); the cards took 4.4 to 12.2 ms. Of that, 0.08 to 0.12 ms is the evening out (two
-draws; one draw of a 4 x 4 took 0.04 to 0.06) and 0.16 to 0.22 ms the third pass. With a grenade's cloud in view
-(a match's replay, one run): 0.70 to 0.84 ms in five views, and 1.4 ms with the eye in the cloud and in the fog,
-where both sides cover the screen.
+GPU at 2560x1440 on an RTX 3060 Ti: 0.56 to 0.73 ms in six views of the fog (the mean of two runs); the cards
+took 4.4 to 12.2 ms. Of that, 0.08 to 0.12 ms is the evening out (two draws; one draw of a 4 x 4 took 0.04 to
+0.06) and 0.15 to 0.22 ms the third pass. With a grenade's cloud in view (a match's replay, one run): 0.64 to
+0.97 ms in five views, and 1.4 ms with the eye in the cloud and in the fog, where both sides cover the screen.
+
+What is drawn follows the boxes, not the fog in them. A map without the table draws nothing and keeps no
+target; so does a map whose volumes have no stage on yet, and a view that has no box in it (all of a box's
+corners beyond one side of the view). Otherwise each pass is drawn over the box's far sides, so over all the
+screen while the eye is in the box. Measured as above, the mean of two runs:
+
+| | ms |
+| --- | ---: |
+| the eye 2.5 m before the box, looking away | 0 (no draw) |
+| the fog in a corner of the screen, from outside | 0.06 |
+| the box 7 m before the eye, all of it behind a wall | 0.20 |
+| the eye in the box, 0.5 m from its side, looking out of it | 0.30 |
+
+The last two are what the passes cost over a screen of pixels that have no fog: every half-size pixel reads
+its four depths and finds its ray ends before the box (0.05 ms), the evening out finds none (0.02 to 0.04),
+and the last pass reads its four half-size pixels (0.12). In the last one every ray crosses the half metre of
+the box's rim, where the fog is nothing or a wisp, and is walked (0.14). Before the rays in no box were left
+out these took 0.27 and 0.34 ms. To have them cost nothing the draws would have to know the scene's depth
+before they run (a depth test for the last pass needs the effect's states; the half size has no depth), or, for
+the rim, fog too thin to see would have to be no fog: a change of its look.
 
 ## Known
 
