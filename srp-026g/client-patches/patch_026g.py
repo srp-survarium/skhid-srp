@@ -3664,6 +3664,13 @@ INSTALLS[0xF6C20] = (JUMP, "binary_config_value::value_exists: the key's CRC see
 # Patch 298 (the Rust patch particle_bounds's code hook, particle_bounds_026g.asm)
 INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: particle_bounds, the same min and max in "
                             "SSE lanes, then the tick at 0x3606C5", None, None)
+# Patch 632 (the Rust patch particle_cards): an emitter's cards counted, put in order and built four at a time
+INSTALLS[0x1647E0] = (ENTRY, "how many of an emitter's cards are not clear: particle_cards (Rust `splice` hook)", None, None)
+INSTALLS[0x16A530] = (ENTRY, "render_particle_emitter_instance::sort_particles: particle_cards (Rust `splice` hook)", None, None)
+INSTALLS[0x166A50] = (JUMP, "render_sprites between its locks and its unlocks: particle_cards builds the vertices and the "
+                            "indices, then 0x16740D", None, None)
+INSTALLS[0x16752F] = (JUMP, "render_subuv_sprites between its locks and its unlocks: particle_cards builds the vertices "
+                            "and the indices, then 0x168415", None, None)
 # Patch 406 (the Rust patch particle_actions's code hooks, particle_actions_026g.asm)
 INSTALLS[0x35EEB6] = (JUMP, "particle_emitter_instance::tick's frame: room for two action batches", None, None)
 INSTALLS[0x35F15B] = (JUMP, "particle_emitter_instance::tick before its particle loop: particle_actions_scan, "

@@ -10014,6 +10014,71 @@ walk-only timings in `private/perf-particle-actions-20261217` predate batching. 
 
 These are render particles. The match simulation reads none of their fields.
 
+## A particle emitter's cards, four at a time (patch 632, unreleased)
+
+render_particle_emitter_instance::render 0x1684C0 makes the vertices of an emitter's cards anew at every draw, on the
+render thread: render_sprites 0x1669D0 for one image, render_subuv_sprites 0x1674B0 for a texture cut into images. Of the
+lit stages accumulate_particle_lighting 0x1961B0 first sorts the cards (0x16A530), then asks how many are not clear
+(0x1647E0), as every other stage that draws an emitter does. The opaque ones are sorted by stage_gbuffer::render_particles
+(0x178093); the unlit ones (render_particle_entries 0x14BFD0) and the distortion pass sort no cards, only emitters.
+
+What a card is made of (0x1649F0, `card_basis`), E the way from the card to the eye, W the way the card moved in the tick:
+
+| ScreenAlignment | right, up, normal | the card's turn |
+|---|---|---|
+| Square, Rectangle | across E and the camera's up (its right, where a card is level with the eye to 1e-5), across E and that, E | yes |
+| ToPath | across E and W, or an axis of the emitter and W (RotateX..Z); W; across both | no |
+| ToAxis, RotateX..Z | across E and the axis; the axis; across both | yes |
+| ToAxis, X..-Z | two fixed axes of the emitter, and across both | yes |
+| External | what the emitter's action put in the card (+F4h..+106h); as Rectangle where it put nothing | no; yes |
+
+A corner is the card's place, plus the emitter's offset (its priority times 0.1 towards the eye), plus and minus half the
+width along its right and half the height along its up; Square takes the width for the height. A vertex is 27 floats, 33 with
+images: place, colour, texture place, size, turn, the place a tick before, the centre, the three axes. The positions the tick
+leaves (+14h, +20h) are in the world for both kinds of emitter; the emitter's matrix only turns the locked axes.
+
+For each card the game worked all of that out alone, with `fsin`, `fcos`, up to six out-of-line normalizes and each vertex
+passed by value over the stack. The camera's axes, the locked axes in the world and the tint are the emitter's, and were
+worked out again for each card.
+
+Patch 632 replaces the loop between the buffers' locks and their unlocks in both functions, the count, and the sort
+(`particle_cards.rs`, its raw reads in `vostok/particle_cards.rs`). What is the emitter's is read once. The cards go four at
+a time through SSE lanes: E, the axes, the sine and cosine of the turn (`trig::sine_cosine_four`), the corners. They are
+written front to back into the mapped buffer, which is never read. The locks and the draw stay the game's. A path locked to
+an axis and External, 12 emitters of the 2070 with a ScreenAlignment in the content, take their axes from the game's own
+0x1649F0, card by card.
+
+The sort read every card, ran STLport's introsort on up to 1024 pairs on the stack, and linked the list anew with a mutex
+taken and left for each card, in every frame. The list stays in the order of the frame before, so patch 632 puts it right by
+insertion and links it only when something moved. It hands the list to the game's sort when two cards are exactly as far as
+each other (introsort leaves their places to chance) or the order is far from right (over 16 steps a card), so the order is
+the game's always. The mutex is not taken otherwise: only the render thread has the lists.
+
+Exactness: `tools/check particle-cards` runs the game's render, count and sort in both exes on made-up emitters of every
+alignment and locked axis. The count, the indices, the colours, texture places, sizes, turns, centres and what is drawn are
+the same to the bit, and so is the order. A corner is within one unit in the last place of the largest number in it, an axis
+within 2.4e-7: the two axes across E are of length 1 without a normalize of their own, and the normal of a card that faces
+the camera is E.
+
+| | the game's | patch 632 |
+|---|---|---|
+| instructions a card, count and vertices: Square | 1721 | 421 |
+| ToPath | 1850 | 356 |
+| Rectangle with images | 2254 | 587 |
+| the sort, 100 cards already in order | 125 | 69 |
+| the sort, 1000 cards, a few moved | 324 | 63 |
+| ns a card, sort, count and vertices, Ryzen 9 5900X: Square | 362 | 54 |
+| ToPath | 388 | 49 |
+| Rectangle with images | 545 | 71 |
+
+In the game (the same machine, a headless replay on Chemical Plant v0.11, the camera along a strip of about 100 smoke
+emitters of 100 cards, two runs each): 41 frames a second before, 66 after, where the graphics card is the limit. The render
+thread's own time a frame went from 24.4 to 11.4 ms, the count, the sort and the vertices of all cards from 16.3 to 4.1 ms.
+What is left of those is mostly memory: a card reads three or four cache lines of its 380-byte particle and writes 432 bytes to
+the graphics card.
+
+Rendering only: nothing a match computes reads a card.
+
 ## A bone's layers from the animations that reach it (patch 296, gone with patch 560)
 
 Patch 560 makes the whole pose in Rust, a bone's layers in one walk too, and patch 562 cooks a clip: both parts of this patch

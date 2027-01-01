@@ -217,6 +217,8 @@ pub mod lexeme_target;
 pub mod dispatch_pace;
 pub mod particle_room;
 pub mod particle_order;
+// patch 632: an emitter's cards built in SSE lanes, and their order kept from frame to frame
+pub mod particle_cards;
 pub mod smoke_pattern;
 
 pub mod message_check;

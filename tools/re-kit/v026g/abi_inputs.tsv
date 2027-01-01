@@ -9731,3 +9731,34 @@ va	name	location	role	basis
 0x001af330	survarium::match_time_vi_spawn_rule_core::on_victory_item_spawned	ECX	the rule, unread: the core does nothing (vtable 0xA15CAC slot +54h)	observed
 0x00011140	boost::function_base::clear	ESI	event: a boost function	observed
 0x001af330	an empty member function (a folded `ret`)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00164140	vostok::render::render_particle_emitter_instance::forget_shown_count [descriptive]	ECX	particle instance receiver, +18Ch set to -1; slot +14h of the vtable 0x9E0F8C	observed
+0x001647e0	vostok::render::render_particle_emitter_instance::shown_count [descriptive]	entry ESP+4	particle instance receiver; the count kept at +18Ch until 0x164140	observed
+0x001647e0	vostok::render::render_particle_emitter_instance::shown_count [descriptive]	entry ESP+8	the eye, a float3 pointer	observed
+0x001648c0	vostok::render::card_color_faded [descriptive]	EAX	the eye, a float3 pointer	observed
+0x001648c0	vostok::render::card_color_faded [descriptive]	ESI	the particle: its place +14h, its fade distances +108h..+114h	observed
+0x001648c0	vostok::render::card_color_faded [descriptive]	EDI	the tinted colour, a float4; its alpha times the fade	observed
+0x001648c0	vostok::render::card_color_faded [descriptive]	entry ESP+4	the float4 written, returned	observed
+0x001649f0	vostok::render::card_basis [descriptive]	EAX	the eye, a float3 pointer	observed
+0x001649f0	vostok::render::card_basis [descriptive]	entry ESP+4	the emitter: its alignment +16Ch, locked axis +168h, transform +B4h	observed
+0x001649f0	vostok::render::card_basis [descriptive]	entry ESP+8	the float4x4 matrix written, returned: the card's right, up and normal	observed
+0x001649f0	vostok::render::card_basis [descriptive]	entry ESP+12	the card, a base_particle: its place +14h, the one before +20h, its turn +12Ch	observed
+0x001649f0	vostok::render::card_basis [descriptive]	entry ESP+16	the camera's up.x	observed
+0x001649f0	vostok::render::card_basis [descriptive]	entry ESP+20	the camera's up.y	observed
+0x001649f0	vostok::render::card_basis [descriptive]	entry ESP+24	the camera's up.z	observed
+0x001649f0	vostok::render::card_basis [descriptive]	entry ESP+28	the camera's right.x	observed
+0x001649f0	vostok::render::card_basis [descriptive]	entry ESP+32	the camera's right.y	observed
+0x001649f0	vostok::render::card_basis [descriptive]	entry ESP+36	the camera's right.z	observed
+0x0016a700	vostok::buffer_vector<sorted_particle>::push_back [descriptive]	ESI	the vector {begin, end, limit}	observed
+0x0016a700	vostok::buffer_vector<sorted_particle>::push_back [descriptive]	EDI	the {particle, squared distance} pair	observed
+0x0016a780	stlp_std::sort<sorted_particle> [descriptive]	ESI	the first pair	observed
+0x0016a780	stlp_std::sort<sorted_particle> [descriptive]	EAX	past the last pair	observed
+0x0016a780	stlp_std::sort<sorted_particle> [descriptive]	entry ESP+4	low byte 1 the farthest first, 0 the nearest first	observed
+0x0016a7d0	stlp_priv::__introsort_loop<sorted_particle> [descriptive]	entry ESP+4	the first pair	observed
+0x0016a7d0	stlp_priv::__introsort_loop<sorted_particle> [descriptive]	entry ESP+8	past the last pair	observed
+0x0016a7d0	stlp_priv::__introsort_loop<sorted_particle> [descriptive]	entry ESP+16	the depth left	observed
+0x0016a7d0	stlp_priv::__introsort_loop<sorted_particle> [descriptive]	entry ESP+20	the order, as 0x16A780	observed
+0x0016a8d0	stlp_priv::__final_insertion_sort<sorted_particle> [descriptive]	EAX	the first pair	observed
+0x0016a8d0	stlp_priv::__final_insertion_sort<sorted_particle> [descriptive]	EDI	past the last pair	observed
+0x0016a8d0	stlp_priv::__final_insertion_sort<sorted_particle> [descriptive]	entry ESP+4	the order, as 0x16A780	observed
+0x00039040	vostok::math::is_relatively_zero	entry ESP+4	the size it is measured against	observed
+0x00039040	vostok::math::is_relatively_zero	entry ESP+8	the length: 1 under 1e-7 of the size, or for a size of 0	observed
