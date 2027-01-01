@@ -99,7 +99,7 @@ static void check_detail(ID3D11Resource *src, ID3D11Resource *out, ID3D11Resourc
 }
 
 /* The program's constants, as frame_resolve.rs names them. */
-typedef struct { float view[3][4], lens[4], held[4], frame[4], draw[4]; } Constants;
+typedef struct { float view[3][4], lens[4], held[4], frame[4], draw[4], water[2][4], world[3][4]; } Constants;
 
 /* Two flat layers: a slanted half plane at 2 m (red) over a wall at 20 m
  * (grey), or a wire under a pixel wide in its place. */
@@ -254,25 +254,22 @@ static void check_resolve(ID3D11PixelShader *ps) {
                 .view = {{1, 0, s->turn ? -s->front * 2 / W : 0, -s->back * 2 / W * BACK}, {0, 1, 0, 0}, {0, 0, 1, 0}}, .lens = {1, 1, 1, 1},
                 .held = {.12f, .0024f, .1f, 1.0001f},
                 .frame = {s->pair ? 0 : jx, s->pair ? 0 : jy, (s->pair ? 2 : 1) * (t ? 1 : -1), 980},
-                .draw = {s->percent ? (t ? 2 : 1) : 0},
+                .draw = {t ? 2 : 1},
+                /* the light is read at every pixel */
+                .water = {{0, 0, 0, -1}},
             };
             ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)cb, 0, NULL, &c, 0, 0);
             if (s->cut && t == s->cut) {
                 for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) other[y][x] = 7;
                 ID3D11DeviceContext_UpdateSubresource(ctx, src[KEPT], 0, NULL, other, sizeof(other[0]), 0);
             }
-            /* Below 100% one draw makes the light's history too. */
-            ID3D11RenderTargetView *both[3] = {rt[0], wideTarget, s->percent ? rt[1] : NULL};
+            /* One draw makes the picture and the light's history. */
+            ID3D11RenderTargetView *both[3] = {rt[0], wideTarget, rt[1]};
             ID3D11DeviceContext_OMSetRenderTargets(ctx, 3, both, NULL);
             ID3D11DeviceContext_Draw(ctx, 3, 0);
-            /* The light and the gloss by the same histories, then handed back. */
+            /* The light and the gloss handed back. */
             ID3D11RenderTargetView *lights[2] = {rt[1], NULL};
             ID3D11DeviceContext_OMSetRenderTargets(ctx, 2, lights, NULL);
-            if (!s->percent) {
-                c.draw[0] = t ? 2 : 1;
-                ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)cb, 0, NULL, &c, 0, 0);
-                ID3D11DeviceContext_Draw(ctx, 3, 0);
-            }
             ID3D11DeviceContext_CopyResource(ctx, src[LIGHT_HISTORY], out[1]);
             c.draw[0] = 3;
             ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)cb, 0, NULL, &c, 0, 0);

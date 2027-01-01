@@ -15,7 +15,8 @@
 // What is drawn after it reads more of the opaque frame than its picture: the water's foam and the
 // rain of the 0.11 weathers take the light of the surface at their pixel, the water's gloss that
 // surface's. Both were drawn with the jitter, so in a frame that draws either they are resolved
-// here too, by the same rule, and handed back in the frame's own targets.
+// here too, by the same rule and in the picture's own draw, at the pixels where water can be drawn
+// (reads_light), and handed back in the frame's own targets.
 //
 // What changes in place (light, shadow, a scrolling texture) has no vector: the history's colour
 // is held within the colours around the pixel, but where the jitter alone changes them.
@@ -38,9 +39,17 @@ float4 srp_resolve_held;
 // frames, 2 this one and the last), negative without a history; w the view depth from which on
 // there is only sky.
 float4 srp_resolve_frame;
-// x what this draw makes: 0 the picture, 1 the light and gloss without a history, 2 with one,
-// 3 those of 1 or 2 into the frame's own targets. Below the window's size 1 and 2 make the picture too.
+// x what this draw makes: 0 the picture, 1 the picture and the light and gloss without a history of
+// theirs, 2 with one, 3 those of 1 or 2 into the frame's own targets.
 float4 srp_resolve_draw;
+// Where the light and the gloss are read after the resolve: the box around the frame's water in the
+// world, its low and its high corner. low.w below 0: at every pixel (the 0.11 weathers' rain).
+float4 srp_resolve_water_low;
+float4 srp_resolve_water_high;
+// This view space to the world: the rows a position (x, y, z, 1) is multiplied with.
+float4 srp_resolve_world_x;
+float4 srp_resolve_world_y;
+float4 srp_resolve_world_z;
 
 Texture2D t_position : register(t0);
 Texture2D t_object_motion_vectors : register(t1);
@@ -58,7 +67,7 @@ Texture2D t_object_motion_vectors : register(t1);
 #else
 Texture2D t_light : register(t113);          // $user$accumulator_diffuse: the light on the opaque frame
 Texture2D t_gloss : register(t114);          // $user$parameters: y the gloss
-Texture2D t_light_history : register(t115);  // lit() of the frame before; draw 3, of this one
+Texture2D t_light_history : register(t115);  // lit() of the frame before, x below 0 where it was not made; draw 3, of this one
 Texture2D t_sampled_depth : register(t116);   // t_position with the jitter: what t_current shows
 Texture2D t_sampled_motion : register(t117);  // t_object_motion_vectors with it
 Texture2D t_current : register(t118);     // the lit opaque frame
@@ -130,7 +139,7 @@ struct Output
 {
     float4 kept : SV_Target0;     // the history's next; draw 3, the light
     float4 picture : SV_Target1;  // the frame's; draw 3, the gloss
-    float4 light : SV_Target2;    // below the window's size: the light's and gloss's history's next
+    float4 light : SV_Target2;    // draws 1 and 2: the light's and gloss's history's next
 };
 
 float luma(float3 c)
@@ -213,6 +222,26 @@ Past past(float2 centre, float2 size, float depth, float4 object)
         p.depth = then.z;
     }
     return p;
+}
+
+// What a pixel holds where nothing reads the light and the gloss after the resolve.
+static const float4 NOT_READ = float4(-1, 0, 0, 0);
+
+// Whether what is drawn after the resolve can read the light and the gloss at this pixel: water is
+// drawn in front of the opaque surface only where the eye's ray meets the water's box before it.
+bool reads_light(float2 centre, float2 size, float depth)
+{
+    float2 ndc = float2(2, -2) * centre / size + float2(-1, 1);
+    float4 seen = float4(float3(ndc / srp_resolve_lens.xy, 1) * (is_sky(depth) ? srp_resolve_frame.w / 0.98 : depth), 1);
+    float3 eye = float3(srp_resolve_world_x.w, srp_resolve_world_y.w, srp_resolve_world_z.w);
+    float3 way = float3(dot(srp_resolve_world_x, seen), dot(srp_resolve_world_y, seen), dot(srp_resolve_world_z, seen)) - eye;
+    // The part of the way from the eye to the surface that is inside the box, by its three slabs.
+    float3 step_ = 1 / (abs(way) > 1e-6 ? way : 1e-6);
+    float3 a = (srp_resolve_water_low.xyz - eye) * step_;
+    float3 b = (srp_resolve_water_high.xyz - eye) * step_;
+    float3 enters = min(a, b), leaves = max(a, b);
+    return srp_resolve_water_low.w < 0
+        || max(max(enters.x, enters.y), max(enters.z, 0)) <= min(min(leaves.x, leaves.y), min(leaves.z, 1));
 }
 
 // Whether a surface beside this pixel's has moved apart from it.
@@ -454,20 +483,19 @@ float4 lit(int3 at)
 float4 lit_tap(int2 at, int2 last, Past here, float slope, float share, inout float found)
 {
     int3 texel = int3(clamp(at, 0, last), 0);
-    float counts = same_surface(texel, here, slope) ? share : 0;
+    float4 kept = t_light_history.Load(texel);
+    float counts = kept.x >= 0 && same_surface(texel, here, slope) ? share : 0;
     found += counts;
-    return t_light_history.Load(texel) * counts;
+    return kept * counts;
 }
 
 // The light and the gloss of the surface at the pixel's centre, as the picture's: of two samples a
 // pixel (srp_resolve_frame.z 2) as of many, because nothing but the mean of them is asked for.
-float4 light_and_gloss(int2 pixel, int2 last, float2 size)
+// `here` and `around` are the picture's own: the surface and what is beside it are looked for once.
+float4 light_and_gloss(int2 pixel, int2 last, float2 size, Past here, Around around)
 {
     float2 centre = pixel + 0.5;
     float2 jitter = srp_resolve_frame.xy;
-    float depth = t_position.Load(int3(pixel, 0)).x;
-    Past here = past(centre, size, depth, t_object_motion_vectors.Load(int3(pixel, 0)));
-    Around around = around_of(pixel, last, centre, size, here, depth);
     float4 own = lit(int3(pixel, 0));
     float4 low = own, high = own, sum = own, squares = own * own;
     float nearest = exp(-RECONSTRUCT * dot(jitter, jitter));
@@ -516,20 +544,15 @@ float4 light_and_gloss(int2 pixel, int2 last, float2 size)
     return current;
 }
 
-Output light_draw(int2 pixel, int2 last, float2 size)
+// Draw 3: what draw 1 or 2 made of the light and the gloss, into the frame's own targets.
+Output light_back(int2 pixel)
 {
     Output o;
-    [branch] if (srp_resolve_draw.x == 3)
-    {
-        float4 made = t_light_history.Load(int3(pixel, 0));
-        o.kept = float4(made.rgb / max(1 - max(made.r, max(made.g, made.b)), 1.0 / 65504), 0);
-        o.picture = made.a;
-    }
-    else
-    {
-        o.kept = light_and_gloss(pixel, last, size);
-        o.picture = 0;
-    }
+    float4 made = t_light_history.Load(int3(pixel, 0));
+    // Where nothing reads them the frame's own stay.
+    clip(made.x);
+    o.kept = float4(made.rgb / max(1 - max(made.r, max(made.g, made.b)), 1.0 / 65504), 0);
+    o.picture = made.a;
     o.light = 0;
     return o;
 }
@@ -766,6 +789,12 @@ Output sampled(int2 pixel, int2 last, float2 size, float2 points)
     return o;
 }
 
+Output with_light(Output o, float4 light)
+{
+    o.light = light;
+    return o;
+}
+
 Output main(float4 position : SV_Position, float2 uv : TEXCOORD0)
 {
     uint width, height;
@@ -773,12 +802,12 @@ Output main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float2 size = float2(width, height);
     int2 last = int2(width, height) - 1;
     int2 pixel = int2(position.xy);
+    [branch] if (srp_resolve_draw.x == 3)
+        return light_back(pixel);
     uint across, down;
     t_current.GetDimensions(across, down);
-    [branch] if (across < width && srp_resolve_draw.x != 3)
+    [branch] if (across < width)
         return sampled(pixel, last, size, float2(across, down));
-    [branch] if (srp_resolve_draw.x > 0)
-        return light_draw(pixel, last, size);
     float2 centre = pixel + 0.5;
     float2 jitter = srp_resolve_frame.xy;
     float gain = exposure();
@@ -789,6 +818,10 @@ Output main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float4 object = t_object_motion_vectors.Load(int3(pixel, 0));
     Past here = past(centre, size, depth, object);
     Around around = around_of(pixel, last, centre, size, here, depth);
+    // What reads the light and the gloss after the resolve has them of the same surface, found once.
+    float4 light = NOT_READ;
+    [branch] if (srp_resolve_draw.x > 0 && reads_light(centre, size, depth))
+        light = light_and_gloss(pixel, last, size, here, around);
 
     // The colours around the pixel: their mean and spread bound the history; their sum weighted by
     // the distance to the pixel's centre is this frame's sample.
@@ -826,9 +859,9 @@ Output main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         history = history_of(here, last, around.slope, !around.parted, around.beside, gain);
     // Two samples a pixel, half a pixel apart on each axis: their mean, as it is shown.
     [branch] if (abs(srp_resolve_frame.z) == 2)
-        return mean_of_two(history.found > 0 ? 0.5 * (middle + history.colour) : middle, own, gain);
+        return with_light(mean_of_two(history.found > 0 ? 0.5 * (middle + history.colour) : middle, own, gain), light);
     [branch] if (history.found == 0 || around.uncovered)
-        return result(current, (1 + THIN * around.thin) * ((around.edge || around.thin > 0) && !around.parted ? -1 : 1), own.a, gain);
+        return with_light(result(current, (1 + THIN * around.thin) * ((around.edge || around.thin > 0) && !around.parted ? -1 : 1), own.a, gain), light);
 
     float3 mean = sum / 9;
     float3 deviation = sqrt(max(squares / 9 - mean * mean, 0));
@@ -850,5 +883,5 @@ Output main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float share = saturate(max(edge ? lerp(CURRENT, MOVING_EDGE, moving) : share_of(speed, nearest / MEAN_NEAREST), 1 / (history.frames + 1)));
     float sharpen = edge ? 0 : (STILL_SHARPEN + MOVING_SHARPEN * moving) * (1 - share);
     current = clamp(current + sharpen * (current - tent), aroundLow, aroundHigh);
-    return result(lerp(previous, current, share), (min(history.frames + 1, THIN - 1) + THIN * thin) * (edge ? -1 : 1), own.a, gain);
+    return with_light(result(lerp(previous, current, share), (min(history.frames + 1, THIN - 1) + THIN * thin) * (edge ? -1 : 1), own.a, gain), light);
 }
