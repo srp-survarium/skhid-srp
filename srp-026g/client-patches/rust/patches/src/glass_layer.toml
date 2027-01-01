@@ -40,6 +40,23 @@ handler = "on_light"
 gate = "Run"
 
 [[hook]]
+site = "glass_layer.lamp_face"
+handler = "on_lamp_face"
+gate = "Run"
+
+[[hook]]
+site = "glass_layer.lamp_map"
+handler = "on_lamp_map"
+
+[[hook]]
+site = "glass_layer.lamp_map_drawn"
+handler = "on_lamp_map_drawn"
+
+[[hook]]
+site = "glass_layer.lamp_map_empty"
+handler = "on_lamp_map_empty"
+
+[[hook]]
 site = "glass_layer.states"
 handler = "on_states"
 gate = "Run"
@@ -70,3 +87,35 @@ handler = "on_resolve"
 site = "render_output.closing"
 handler = "on_close"
 order = 2
+
+[[hook]]
+site = "distortion.particles"
+handler = "on_haze_particles"
+
+[[hook]]
+site = "distortion.model"
+handler = "on_haze_model"
+
+[[hook]]
+site = "glass_layer.normal_copy"
+handler = "on_normal_copy"
+gate = "Run"
+
+# What moves may uncover glass (glass_layer/moving.rs).
+[[hook]]
+site = "model.moved"
+handler = "on_model_moved"
+order = 10
+
+[[hook]]
+site = "model.placed"
+handler = "on_model_placed"
+
+[[hook]]
+site = "model.removed"
+handler = "on_model_removed"
+
+[[hook]]
+site = "render.skeleton_update"
+handler = "on_skeleton_update"
+order = 10
