@@ -155,31 +155,49 @@ the hi-Z has it back, as every opaque surface.
 
 ## What it costs
 
-An RTX 3060 Ti at 2560x1440, High, a match without players, 2026-12-31. The GPU's milliseconds of the glass stage (the
-run, the look and the draws behind the panes), a frame, before (revision 118) and with the look (`glass-layer@3`):
+An RTX 3060 Ti at 2560x1440, the owner's settings of that day (Baked DO, no anti-aliasing, culling Accurate), a match without
+players, 2027-01-01. The GPU's milliseconds of the glass stage (the run, the look spread over its frames and the draws behind
+the panes), a frame, before (revision 118) and with the look (`glass-layer@3`); and of the whole frame, with the same frame
+without any glass layer beside it:
 
-| Place | Before | Now | The look's part |
-| --- | --- | --- | --- |
-| London v0.32, floor | 2.64 | 1.28 | 0.23 |
-| London v0.32, room | 2.15 | 0.95 | 0.14 |
-| London v0.32, stairs | 2.76 | 1.26 | 0.25 |
-| Vector Laboratory, open | 1.92 | 0.66 | 0.11 |
-| Vector Laboratory, inside | 1.97 | 1.05 | 0.11 |
-| Vector Laboratory, hall | 2.10 | 1.24 | 0.10 |
+| Place | Glass before | Glass now | Frame before | Frame now | Frame without |
+| --- | --- | --- | --- | --- | --- |
+| London v0.32, floor | 2.60 | 0.70 | 9.12 | 7.18 | 6.25 |
+| London v0.32, room | 2.16 | 0.67 | 8.47 | 6.82 | 6.18 |
+| London v0.32, stairs, haze on both sides of the panes | 2.54 | 0.86 | 9.05 | 6.83 | 6.12 |
+| Vector Laboratory, open | 2.00 | 0.66 | 8.42 | 7.23 | 6.55 |
+| Vector Laboratory, inside | 2.00 | 0.82 | 8.63 | 7.05 | 6.48 |
+| Vector Laboratory, hall | 2.15 | 1.06 | 8.70 | 7.47 | 6.45 |
+| A few panes (London, by the lift) | | 0.36 | | 5.86 | 5.60 |
+| Two panes (Vector, a corridor) | | 0.22 | | | |
+| One-layer surfaces in the view, no glass to see | 1.66 to 2.07 | 0.05 | | | |
 
-The render thread between the stages, where the run is: London 3.6, 1.9, 3.6 ms before and 1.9, 1.2, 1.9 now; Vector 0.87,
-0.83, 1.19 and 0.51, 0.68, 0.75.
+Two runs of one build differ by up to 0.3 ms of the frame in the G-buffer alone, which the layer does not touch: the glass
+columns are the ones to compare by.
 
-The run on London's floor by what it does, in microseconds, before and now (frames without a look): copies 569 and 137, the
-lamps' shadow maps 428 and 192, light masks 337 and 79, ambient lights 211 and 53, its own fills 179 and 70, probes 178 and
-31, the AO's apply 168 and 8, reflections 142 and 57, lamps 138 and 7, sheets 235 and 184, the depth given back 109 and 16.
+The render thread's milliseconds between the stages, where the run is, and all it does in a frame; the three one after the
+other on a quiet machine:
 
-What is left. On London the tower's glass, 1 or 2 of the look's texels of it, is truly on the screen, so there is a run for a
-rectangle of 76x104 pixels; most of it does not depend on how many pixels that is: 407 draws of shadow maps for the lamps
-whose ball meets the ray to it (a part has a nearest depth and no farthest, so the lamps behind the glass count too), the
-decals' whole copy of the normals and the distortion's of the picture. The look is drawn for all sheets of the view over the
-whole screen every other frame, seen or not. A recording that samples every second or fourth frame meets only one of the
-two kinds of frame: sample every third.
+| Place | Glass before | Glass now | All before | All now | All without |
+| --- | --- | --- | --- | --- | --- |
+| London v0.32, floor | 3.22 | 0.58 | 11.46 | 6.56 | 6.44 |
+| London v0.32, room | 2.37 | 0.49 | 8.83 | 6.36 | 5.99 |
+| London v0.32, stairs, haze on both sides of the panes | 2.18 | 0.78 | 7.80 | 7.34 | 5.72 |
+| Vector Laboratory, open | 0.83 | 0.55 | 5.08 | 4.81 | 4.04 |
+| Vector Laboratory, inside | 0.80 | 0.46 | 4.99 | 4.67 | 4.01 |
+| Vector Laboratory, hall | 0.80 | 0.43 | 4.61 | 4.35 | 3.71 |
+| A few panes (London, by the lift) | 1.00 | 0.30 | 5.01 | 3.20 | 3.18 |
+| Two panes (Vector, a corridor) | 0.44 | 0.28 | 3.29 | 3.30 | 2.78 |
+| One-layer surfaces in the view, no glass to see | 0.19 | 0.09 | 2.29 | 2.24 | 1.94 |
+
+What is left on London's floor, in microseconds of the GPU: the draws after the water behind the panes 107, the sheets 70 and
+the nearest 67, reflections 59, copies 55, light masks 52, the AO 46, ambient lights 44, its fills 47, the sun 23, probes 22, the
+fog 16. In Vector's hall the copies are 123: twelve shadow maps out and back. Lighting from the kept map in place of copying it
+back would halve that; the lights' stage takes its maps from a table of its own (+2Ch), so it needs a texture of the engine's
+there. Haze on both sides of a pane costs about 0.3 ms of the render thread while it is in the view: its emitters are drawn for
+each side, and the particles at the panes' pixels once more.
+
+A recording that samples every second or fourth frame can meet a look in too many of its frames or in none: sample every third.
 
 ## The nearest sheet, the same at every distance
 
