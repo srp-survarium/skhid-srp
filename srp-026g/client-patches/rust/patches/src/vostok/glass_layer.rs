@@ -413,45 +413,45 @@ struct MapId {
     frame: u32,
 }
 
-/// One kept: the lights' stage draws every lamp's into one target a size.
+/// One kept: the lights' stage draws every lamp's into one target a size, and lights with it under one matrix.
 struct LampMap {
     of: MapId,
     /// The place of that target among the stage's.
     size: u32,
     texture: Twin,
+    /// From the world into the map (stage+19Ch), which the function that draws it leaves for the lighting.
+    matrix: [f32; 16],
+}
+
+/// Where the lights' stage draws a map, and what it leaves with it.
+#[derive(Clone, Copy)]
+struct MapPlace {
+    stage: raw::StageLights,
+    /// The place of its target among the stage's.
+    size: u32,
+    target: raw::HwResource,
 }
 
 struct LampMaps {
     device: *mut c_void,
     maps: [Option<LampMap>; LAMP_MAPS],
-    /// The map being drawn that is to be kept, its size and the target it is drawn into.
-    drawing: Option<(MapId, u32, raw::HwResource)>,
+    /// The map being drawn that is to be kept.
+    drawing: Option<(MapId, MapPlace)>,
 }
 
 static LAMP_MAPS_KEPT: Lock<Option<ThreadBound<LampMaps>>> = Lock::new(None);
 
-/// Where a map at `glass_layer.lamp_map` is drawn.
-enum MapTarget {
-    /// The lamp's own, which it keeps from frame to frame.
-    Own,
-    /// The one of its size that all lamps share: its place among the stage's, and the texture.
-    Shared(u32, raw::HwResource),
-}
-
-fn map_at(ctx: &Context<'_>) -> Option<(MapId, Lamp, MapTarget)> {
+/// The map at `glass_layer.lamp_map`, and its lamp.
+fn map_at(ctx: &Context<'_>) -> Option<(MapId, Lamp, MapPlace)> {
     // SAFETY: render_to_hw_shadowmap's arguments by ESP at its entry: the lights' stage, a live light and a place of
     // the stage's shared maps, made with it.
     unsafe {
         let args = raw::site::glass_layer_lamp_map::args(ctx).expect("render_to_hw_shadowmap's arguments");
         let light = args.light().expect("its light");
         let of = MapId { lamp: light.address(), face: read(args.face()), frame: ENDED.with(ctx.thread(), |ended| *ended) };
-        let target = if read(light.static_shadows()) != 0 {
-            MapTarget::Own
-        } else {
-            let size = read(args.size());
-            MapTarget::Shared(size, args.stage().expect("its stage").shadow_maps().at(size as usize).texture()?.hw_resource()?)
-        };
-        Some((of, lamp_of(light), target))
+        let (stage, size) = (args.stage().expect("its stage"), read(args.size()));
+        let target = stage.shadow_maps().at(size as usize).texture()?.hw_resource()?;
+        Some((of, lamp_of(light), MapPlace { stage, size, target }))
     }
 }
 
@@ -459,23 +459,25 @@ fn map_at(ctx: &Context<'_>) -> Option<(MapId, Lamp, MapTarget)> {
 pub fn note_map(ctx: &Context<'_>) {
     let thread = ctx.thread();
     let Some(seen) = seen(thread) else { return };
-    let Some((of, lamp, MapTarget::Shared(size, target))) = map_at(ctx) else { return };
+    let Some((of, lamp, place)) = map_at(ctx) else { return };
     let lights = seen.is_lit_by(&lamp) && (lamp.kind != 0 || seen.faces(&lamp.position, of.face as usize));
     if lights {
         LAMP_MAPS_KEPT.with(thread, |kept| {
             let new = || ThreadBound::new(thread, LampMaps { device: null_mut(), maps: [const { None }; LAMP_MAPS], drawing: None });
             if let Some(kept) = kept.get_or_insert_with(new).get_mut(thread) {
-                kept.drawing = Some((of, size, target));
+                kept.drawing = Some((of, place));
             }
         });
     }
 }
 
-/// At its ends: the map is in its target.
+/// At its ends: the map is in its target, its matrix in the stage.
 pub fn keep_map(thread: &Thread) {
     LAMP_MAPS_KEPT.with(thread, |kept| {
         let Some(kept) = kept.as_mut().and_then(|kept| kept.get_mut(thread)) else { return };
-        let Some((of, size, target)) = kept.drawing.take() else { return };
+        let Some((of, MapPlace { stage, size, target })) = kept.drawing.take() else { return };
+        // SAFETY: the stage whose function is ending, on its thread: 16 f32.
+        let matrix = unsafe { floats(stage.shadow_matrix()) };
         // SAFETY: the render thread: the device is the frame's.
         let device = unsafe { raw::image::device_global().device().map(|device| device.d3d()) }.expect("glass_layer: the device").cast();
         if kept.device != device {
@@ -487,28 +489,28 @@ pub fn keep_map(thread: &Thread) {
         let Some(place) = old.or_else(|| kept.maps.iter().position(Option::is_none)) else { return };
         let map = &mut kept.maps[place];
         if map.is_none() {
-            *map = Twin::of(device, target).map(|texture| LampMap { of, size, texture });
+            *map = Twin::of(device, target).map(|texture| LampMap { of, size, texture, matrix });
         }
         if let Some(map) = map {
             map.of = of;
+            map.matrix = matrix;
             copy_whole(map.texture.0.0, target);
         }
     });
 }
 
-/// At `glass_layer.lamp_map` in the run: the map as the frame drew it, back in its target, or in the lamp's own
-/// still. False: it was not kept.
+/// At `glass_layer.lamp_map` in the run: the map as the frame drew it, back in its target, and its matrix. False: it
+/// was not kept.
 pub fn give_map(ctx: &Context<'_>) -> bool {
     let thread = ctx.thread();
-    let (of, size, target) = match map_at(ctx) {
-        None => return false,
-        Some((.., MapTarget::Own)) => return true,
-        Some((of, _, MapTarget::Shared(size, target))) => (of, size, target),
-    };
+    let Some((of, _, MapPlace { stage, size, target })) = map_at(ctx) else { return false };
     LAMP_MAPS_KEPT.with(thread, |kept| {
         let maps = kept.as_ref().and_then(|kept| kept.get(thread)).map(|kept| &kept.maps);
-        let map = maps.and_then(|maps| maps.iter().flatten().find(|map| map.of == of && map.size == size));
-        map.map(|map| copy_whole(target, map.texture.0.0)).is_some()
+        let Some(map) = maps.and_then(|maps| maps.iter().flatten().find(|map| map.of == of && map.size == size)) else { return false };
+        copy_whole(target, map.texture.0.0);
+        // SAFETY: the stage that is lighting, on its thread: 16 f32, which the function passed over leaves here.
+        unsafe { write_floats(stage.shadow_matrix(), map.matrix) };
+        true
     })
 }
 
