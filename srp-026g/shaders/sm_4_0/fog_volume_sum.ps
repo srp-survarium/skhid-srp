@@ -1,0 +1,24 @@
+// The slices summed from the eye on (exe patch 590, technique 2 of effect_exponential_volume_fog). Drawn three times
+// for each part of the picture (the near slices, then the far ones, whose first has the near ones' sum in it), each
+// laying before a slice the three of its part that lie 1, 2, 3 times 1, 4, 16 slices before it, as the draw before left
+// them: after the last a slice has the fog from the eye to its far end.
+#include "fog_volume.h"
+
+float4 main( float4 hpos : SV_Position ) : SV_Target
+{
+	float	slice	= fog_slice_at( hpos.xy );
+	// the first slice of its part that is made
+	float	first	= max( slice < FOG_NEAR ? 0.f : FOG_NEAR, srp_fog_made.z );
+	float4	sum		= srp_fog_slices.Load( int3( hpos.xy, 0 ) );
+	[unroll] for ( int i = 1; i < 4; ++i )
+	{
+		float	back	= i*srp_fog_grid.z;
+		[branch] if ( slice - back >= first )
+		{
+			// a part's slices lie one below the other
+			float4	nearer	= srp_fog_slices.Load( int3( hpos.x, hpos.y - back*srp_fog_grid.y, 0 ) );
+			sum				= float4( nearer.rgb + nearer.a*sum.rgb, nearer.a*sum.a );
+		}
+	}
+	return sum;
+}
