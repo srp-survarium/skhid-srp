@@ -4097,7 +4097,8 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # The unreachable Bullet functions remain in the image as traps.
 # The animation in Rust (560..577, docs/PLAN-RUST-ENGINE.md parts A1 to A9) takes it to 0x510000: 0x504bac with it.
 # The animation's own code in the image is traps as well.
-ARENA_LIMIT = 0x510000
+# Test branch only: the fog volumes, the particle cards and the glass run together take it to 0x530000.
+ARENA_LIMIT = 0x530000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
