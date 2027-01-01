@@ -1,65 +1,24 @@
 // The fog volumes over the scene (exe patch 590, technique 3 of effect_exponential_volume_fog). Blended
 // SRC_ALPHA, INV_SRC_ALPHA.
 //
-// A pixel takes the four half-size pixels around, read as one; at an edge those of them that are right for it;
-// where none is, a part of the fog of those whose rays went on through the fog its own ends in (a wire or a branch
-// the half size missed); where there is none of those either, and where a pane or a cloud of smoke splits the ray,
+// A pixel takes the four half-size pixels around, read as one where each of them is right for it; at an edge those
+// of them that are; where none is, a part of the fog of those whose rays went on through the fog its own ends in
+// (a wire or a branch the half size missed); where there is none of those either, and where a pane splits the ray,
 // it walks its own.
 //
-// The smoke of a grenade is a particle, drawn over the scene before the fog. The fog behind it must not lie over it:
-// someone between the two would show as a hole in the fog. So the fog is split at the middle of such a cloud, and
-// this draws twice while there is one: what is behind it before the particles, the rest after them.
+// While there is a grenade's cloud this draws twice, a side of the clouds each (fog_side): the first passes have
+// drawn the same side.
 #include "fog_volume.h"
 #include "fog_volume_half.h"
-
-#define CLOUDS 15
-// The smoke grenades' clouds: where they lie; w 0 past the last, 2 where what is behind them is drawn, else 1.
-uniform float4	srp_fog_clouds[CLOUDS];
-
-// The view depth of the middle of the nearest cloud on a ray, 0 without one. A cloud's cards reach 10 m around it and
-// 6 m up (smoke_pattern.rs).
-float cloud_middle( float3 way )
-{
-	const float3	scale	= float3( 0.1f, 0.25f, 0.1f );
-	float3	along	= way*scale;
-	float	a		= dot( along, along );
-	float	nearest	= 0.f;
-	[loop] for ( int i = 0; i < CLOUDS && srp_fog_clouds[i].w > 0.f; ++i )
-	{
-		float3	from	= ( eye_position - srp_fog_clouds[i].xyz - float3( 0.f, 2.f, 0.f ) )*scale;
-		float	b		= dot( from, along );
-		float	inner	= b*b - a*( dot( from, from ) - 1.f );
-		if ( inner > 0.f )
-		{
-			float	root	= sqrt( inner );
-			float	middle	= ( max( -b - root, 0.f ) + root - b )*0.5f/a;
-			if ( root > b && ( nearest == 0.f || middle < nearest ) )
-				nearest		= middle;
-		}
-	}
-	return nearest;
-}
 
 float4 main( float4 hpos : SV_Position ) : SV_Target
 {
 	int2	pixel	= int2( hpos.xy );
 	float2	uv		= hpos.xy*screen_res.zw;
 	float2	span	= fog_span( pixel );
+	// No pane cuts the ray: the half size has drawn it.
 	bool	whole	= span.x == 0.f && span.y == t_position.Load( int3( pixel, 0 ) ).x;
-	[branch] if ( srp_fog_clouds[0].w > 0.f )
-	{
-		bool	behind	= srp_fog_clouds[0].w > 1.f;
-		float3	way		= mul( (float3x3)m_V2W, fog_view( uv ) );
-		float	split	= cloud_middle( way );
-		float2	reach	= fog_reach( way, span );
-		if ( split > reach.x && split < reach.y )
-		{
-			whole	= false;
-			span	= behind ? float2( split, span.y ) : float2( span.x, split );
-		}
-		else if ( behind != ( split > 0.f && split <= reach.x ) )
-			span	= 0.f;
-	}
+	span			= fog_side( uv, span );
 	if ( span.y <= span.x )
 		discard;
 
@@ -70,16 +29,17 @@ float4 main( float4 hpos : SV_Position ) : SV_Target
 	{
 		float2	most	= half_size();
 		float2	place	= hpos.xy*0.5f - 0.5f;	// the half pixel fog_volume_smooth.ps moved them
-		float2	middle	= srp_fog_depth.Load( int3( clamp( place, 0.f, most - 1.f ), 0 ) ).xy;
-		float2	depth	= srp_fog_depth.SampleLevel( s_rtlinear, place/most, 0 ).xy;
+		float2	corner	= floor( place - 0.5f );
+		float2	part	= place - 0.5f - corner;
+		// The four's light read as one, where the depths of each are right.
 		seen			= srp_fog_light.SampleLevel( s_rtlinear, place/most, 0 );
-		found			= seen.a >= 0.f && even( depth, middle ) && right( depth, seen.a, span.y );
+		found			= seen.a >= 0.f;
+		[unroll] for ( int k = 0; k < 4; ++k )
+			found		= found && right( srp_fog_depth.Load( int3( clamp( corner + float2( k & 1, k >> 1 ), 0.f, most - 1.f ), 0 ) ).xy, seen.a, span.y );
 		[branch] if ( !found )
 		{
-			float2	corner	= floor( place - 0.5f );
-			float2	part	= place - 0.5f - corner;
-			// Where the pixel's ray enters the fog's boxes.
-			float	enter	= fog_reach( mul( (float3x3)m_V2W, fog_view( uv ) ), float2( 0.f, 60000.f ) ).x;
+			// Where the pixel's ray enters the fog's boxes, or this draw's part of it begins.
+			float	enter	= fog_reach( mul( (float3x3)m_V2W, fog_view( uv ) ), float2( span.x, 60000.f ) ).x;
 			float	weight	= 0.f;
 			float4	partly	= 0.f;
 			float	some	= 0.f;

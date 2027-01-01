@@ -1,6 +1,7 @@
 // The fog volumes at half the screen's size (exe patch 590, technique 1 of effect_exponential_volume_fog):
 // a pixel is the fog of one of its four of the screen, by turns the nearest and the farthest of them, so
-// that both sides of an edge are there for fog_volume_apply.ps.
+// that both sides of an edge are there for fog_volume_apply.ps. While there is a grenade's cloud it is drawn for each
+// side of the clouds (fog_side).
 #include "fog_volume.h"
 
 struct half_fog
@@ -26,14 +27,21 @@ half_fog main( float4 hpos : SV_Position )
 			pixel	= other;
 		}
 	}
-	// Sixteen places in the first step, the four pixels of each corner of the 4 x 4 as far apart as they can be, so
-	// that fog_volume_smooth.ps's four reads mix them evenly.
+	// Sixty-four places in the first step, one for each pixel of an 8 x 8: fog_volume_smooth.ps's eight by eight
+	// have each once. The four pixels of a 2 x 2 are next to each other in the step, the four 4 x 4 far apart: four
+	// pixels drawn together walk alike (far apart the pass took up to a third longer).
 	static const float	order[4]	= { 0.f, 2.f, 3.f, 1.f };
 	int2	place	= int2( hpos.xy );
-	float	start	= ( order[( place.y >> 1 & 1 )*2 + ( place.x >> 1 & 1 )]*4.f + order[( place.y & 1 )*2 + ( place.x & 1 )] + 0.5f )/16.f;
-	fog		f		= fog_of( ( pixel + 0.5f )*screen_res.zw, fog_span( pixel ), start, 0.7f, 1.47f, 10, true );	// 69 m
+#define RUNG( bit ) order[( place.y >> bit & 1 )*2 + ( place.x >> bit & 1 )]
+	float	start	= ( RUNG( 2 )*16.f + RUNG( 1 )*4.f + RUNG( 0 ) + 0.5f )/64.f;
+#undef RUNG
+	float2	uv		= ( pixel + 0.5f )*screen_res.zw;
+	float2	all		= fog_span( pixel );
+	float2	span	= fog_side( uv, all );
+	fog		f		= fog_of( uv, span, start, 0.7f, 1.47f, 10, true );	// 69 m
 	half_fog	result;
 	result.light	= float4( f.light, f.clear );
-	result.depth	= min( float2( depth, f.end ), 60000.f );
+	// A ray a cloud cuts ends at the cut, for this draw.
+	result.depth	= min( float2( span.y < all.y ? span.y : depth, f.end ), 60000.f );
 	return result;
 }

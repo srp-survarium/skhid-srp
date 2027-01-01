@@ -60,6 +60,13 @@ impl Bounds {
         self.high
     }
 
+    /// The box of a smoke grenade's cloud at `at`: its cards reach 10 m around
+    /// it and 6 m up (smoke_pattern.rs; cloud_middle of fog_volume.h has the
+    /// ellipsoid in it).
+    pub fn of_cloud([x, y, z]: [f32; 3]) -> Bounds {
+        Bounds { low: [x - 10.0, y - 2.0, z - 10.0], high: [x + 10.0, y + 6.0, z + 10.0] }
+    }
+
     /// `part` of the way from this box to the other.
     fn toward(&self, other: &Bounds, part: f32) -> Bounds {
         let mix = |a: [f32; 3], b: [f32; 3]| core::array::from_fn(|axis| a[axis] + (b[axis] - a[axis]) * part);

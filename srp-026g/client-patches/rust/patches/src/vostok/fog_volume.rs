@@ -51,10 +51,11 @@ const SUN: usize = 3;
 const SHADE: usize = 4;
 const DRIFT: usize = 5;
 const CLOUD: usize = 6;
-const SHADOWS: usize = 7;
+const ACROSS: usize = 7;
+const SHADOWS: usize = 8;
 const CASCADES: usize = 4;
 const NAMES: [&CStr; SHADOWS + CASCADES] = [
-    c"srp_fog_frame", c"srp_fog_low", c"srp_fog_high", c"srp_fog_sun", c"srp_fog_shade", c"srp_fog_drift", c"srp_fog_clouds",
+    c"srp_fog_frame", c"srp_fog_low", c"srp_fog_high", c"srp_fog_sun", c"srp_fog_shade", c"srp_fog_drift", c"srp_fog_clouds", c"srp_fog_across",
     c"m_shadow0", c"m_shadow1", c"m_shadow2", c"m_shadow3",
 ];
 const MAPS: [&CStr; CASCADES] =
@@ -88,12 +89,13 @@ const FIRST_SLOT: u32 = 118;
 /// $user$generic0, the scene.
 const SCENE: usize = 55;
 
-/// What the passes before the last draw.
+/// What the passes before the last draw: the fog's light, then evened out
+/// along its rows into `rows`, then along its columns back into `light`.
 struct Half {
     size: Size,
     light: ColourTarget,
     depth: ColourTarget,
-    smooth: ColourTarget,
+    rows: ColourTarget,
 }
 
 static HALF: Lock<Option<ThreadBound<Half>>> = Lock::new(None);
@@ -110,7 +112,7 @@ fn half(thread: &Thread, size: Size) -> Option<Half> {
             size,
             light: ColourTarget::make(thread, size, LIGHT)?,
             depth: ColourTarget::make(thread, size, DEPTH)?,
-            smooth: ColourTarget::make(thread, size, LIGHT)?,
+            rows: ColourTarget::make(thread, size, LIGHT)?,
         }),
     }
 }
@@ -270,7 +272,7 @@ impl Drawing {
 
     /// One pass over the pixels of `bounds`, by the engine's own box and its
     /// vertex program: the box's far sides, so it is drawn from inside too.
-    fn draw(&self, pass: Pass, side: Side, frame: &Frame, bounds: &Bounds, probe: f32) {
+    fn draw(&self, pass: Pass, side: Side, frame: &Frame, bounds: &Bounds, probe: f32, across: [f32; 2]) {
         // SAFETY: the stage's effect, with the techniques its compile appended.
         unsafe {
             write(self.effect.technique(), pass.technique());
@@ -288,6 +290,7 @@ impl Drawing {
         self.set_volumes(DRIFT, frame, |v| with(v.drifted, 0.0));
         self.set_sun(cascades);
         self.set_clouds(frame, side);
+        self.set(ACROSS, [across[0], across[1], 0.0, 0.0].as_ptr());
         let (low, high) = (bounds.low(), bounds.high());
         let mut world = [0.0f32; 16];
         for axis in 0..3 {
@@ -333,11 +336,22 @@ pub fn draw(ctx: &Context<'_>, scene: RenderSceneId, frame: &Frame, side: Side) 
     if drawn != Some(scene) {
         return;
     }
-    let mut seen = Frame { volumes: BoundedVec::new(), clouds: frame.clouds };
+    // Those of the volumes and of the clouds the frame has in view: a cloud out of view cuts no ray of it.
+    let mut seen = Frame { volumes: BoundedVec::new(), clouds: BoundedVec::new() };
     for volume in frame.volumes.iter().filter(|volume| volume.bounds.in_view(&view_projection)) {
         seen.volumes.push(*volume).expect("no more than the frame's");
     }
-    let Some(bounds) = seen.volumes.iter().map(|volume| volume.bounds).reduce(|all, one| all.with(&one)) else { return };
+    for cloud in frame.clouds.iter().filter(|cloud| Bounds::of_cloud(**cloud).in_view(&view_projection)) {
+        seen.clouds.push(*cloud).expect("no more than the frame's");
+    }
+    let Some(volumes) = seen.volumes.iter().map(|volume| volume.bounds).reduce(|all, one| all.with(&one)) else { return };
+    let clouds = seen.clouds.iter().map(|cloud| Bounds::of_cloud(*cloud)).reduce(|all, one| all.with(&one));
+    // Behind the clouds there is fog on the rays through them alone: that side is drawn over the clouds' boxes.
+    let bounds = match (side, clouds) {
+        (Side::Over, _) => volumes,
+        (Side::Behind, Some(clouds)) => clouds,
+        (Side::Behind, None) => return,
+    };
     // SAFETY: the targets' size the context's shaders are told (screen_res), and the viewport to put back.
     let ([width, height], viewport) = unsafe { (floats::<2>(drawing.context.screen_res()), floats::<6>(drawing.backend.viewport())) };
     let size = Size { width: (width as u32).div_ceil(2), height: (height as u32).div_ceil(2) };
@@ -345,9 +359,8 @@ pub fn draw(ctx: &Context<'_>, scene: RenderSceneId, frame: &Frame, side: Side) 
     let heart = seen.volumes.iter().next().map_or([0.0; 3], |volume| volume.heart);
     let probe = drawing.probe(heart).unwrap_or(Probe { cube: 0, strength: 0.0 });
 
-    // Once, for both sides. Behind panes each pixel walks its own ray.
-    let first = side == Side::Behind || frame.clouds.is_empty();
-    if first && !crate::glass_layer::behind_panes(ctx.thread()) {
+    // At half size, this side of the clouds. Behind panes each pixel walks its own ray.
+    if !crate::glass_layer::behind_panes(ctx.thread()) {
         // SAFETY: the two targets' own views, on the immediate context. Where no
         // fog is drawn the later passes read no light, all let through, and a fog that ends at once.
         unsafe {
@@ -357,22 +370,26 @@ pub fn draw(ctx: &Context<'_>, scene: RenderSceneId, frame: &Frame, side: Side) 
             };
             clear(&half.light, [0.0, 0.0, 0.0, 1.0]);
             clear(&half.depth, [60000.0, 0.0, 0.0, 0.0]);
-            clear(&half.smooth, [0.0, 0.0, 0.0, 1.0]);
+            clear(&half.rows, [0.0, 0.0, 0.0, 1.0]);
         }
         drawing.target([Some(half.light.target()), Some(half.depth.target())], [size.width as f32, size.height as f32]);
         drawing.slots([probe.cube, 0, 0]);
-        drawing.draw(Pass::Fog, side, &seen, &bounds, probe.strength);
+        drawing.draw(Pass::Fog, side, &seen, &bounds, probe.strength, [0.0; 2]);
         drawing.release();
 
-        drawing.target([Some(half.smooth.target()), None], [size.width as f32, size.height as f32]);
-        drawing.slots([0, half.light.shader_view(), half.depth.shader_view()]);
-        drawing.draw(Pass::Smooth, side, &seen, &bounds, probe.strength);
-        drawing.release();
+        // Evened out along the rows, then along the columns.
+        for (from, to, across) in [(&half.light, &half.rows, [1.0, 0.0]), (&half.rows, &half.light, [0.0, 1.0])] {
+            drawing.target([Some(to.target()), None], [size.width as f32, size.height as f32]);
+            drawing.slots([0, from.shader_view(), half.depth.shader_view()]);
+            drawing.draw(Pass::Smooth, side, &seen, &bounds, probe.strength, across);
+            drawing.release();
+            drawing.slots([0; 3]);
+        }
     }
 
     drawing.target([target, None], [width, height]);
-    drawing.slots([probe.cube, half.smooth.shader_view(), half.depth.shader_view()]);
-    drawing.draw(Pass::Apply, side, &seen, &bounds, probe.strength);
+    drawing.slots([probe.cube, half.light.shader_view(), half.depth.shader_view()]);
+    drawing.draw(Pass::Apply, side, &seen, &bounds, probe.strength, [0.0; 2]);
     drawing.slots([0; 3]);
     drawing.release();
     // SAFETY: the viewport and the depth-stencil every stage starts from.
