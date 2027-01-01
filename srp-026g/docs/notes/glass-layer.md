@@ -138,10 +138,12 @@ within, joins the cells into at most eight rectangles (`Few`: panes far apart st
 the look's eye through it, between its glass's least depth and its greatest, seen from its own eye. What the look was not
 asked adds to them: a surface it did not draw, or that has moved since, its whole box; of one that was partly off the look's
 screen, the part of this screen that was. With no answer (the first frames, a step over 60 cm, an answer older than 16 frames)
-they are the boxes. So a pane that comes round a corner, in from the screen's edge or into the world, or from behind a thing
+they are the boxes. A part's view depths are worked out again for this frame's view: a turn alone makes the 10 m of a pane in
+the middle 7 m at the side of the screen. So a pane that comes round a corner, in from the screen's edge or into the world, or from behind a thing
 that goes, is in the first frame that shows it. Where nothing is left there is no run. The run's scissor is the one rectangle
 around the parts; what is drawn on a volume, and the sheets themselves, go by the parts and by the boxes of the world the
-glass is in, slice by slice.
+glass is in: a cell's slice of depth, cut to the box of each sheet that shows. At 60 m a slice alone is 12 m deep, and the
+lights of a whole floor are in it with the pane.
 
 **Another look** is asked when a new answer could tell more than the one in use: something it was not asked is on the screen,
 the eye's step shows more than standing still would, the next frames would leave the longest step, or the answer is 8 frames
