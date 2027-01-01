@@ -2,8 +2,8 @@
 //!
 //! Heavy smoke as particles costs by its cards: each is sorted, built and
 //! lit, and drawn over the others. A fog volume costs by the screen's pixels:
-//! the engine's volume-fog stage (slot 21) draws every volume of the frame in
-//! one pass at half the screen's size, lit by the sun through its shadow maps
+//! the engine's volume-fog stage (slot 21) makes the fog of the whole view
+//! once a frame, by depth, lit by the sun through its shadow maps
 //! (shaders/sm_4_0/fog_volume.h), then lays it over the scene.
 //!
 //! Where they are is the project's to say: the table [`MAP_KEY`] at its root,
@@ -67,6 +67,11 @@ impl Bounds {
         Bounds { low: [x - 10.0, y - 2.0, z - 10.0], high: [x + 10.0, y + 6.0, z + 10.0] }
     }
 
+    /// The box `reach` metres around a place on every axis.
+    pub fn around(at: [f32; 3], reach: f32) -> Bounds {
+        Bounds { low: at.map(|part| part - reach), high: at.map(|part| part + reach) }
+    }
+
     /// `part` of the way from this box to the other.
     fn toward(&self, other: &Bounds, part: f32) -> Bounds {
         let mix = |a: [f32; 3], b: [f32; 3]| core::array::from_fn(|axis| a[axis] + (b[axis] - a[axis]) * part);
@@ -81,21 +86,59 @@ impl Bounds {
         }
     }
 
+    /// Its corners in a view's clip space (`view_projection` takes a row
+    /// vector there; w is the view depth).
+    fn corners(&self, view_projection: &[f32; 16]) -> impl Iterator<Item = [f32; 4]> {
+        let m = *view_projection;
+        let (low, high) = (self.low, self.high);
+        (0..8).map(move |corner| {
+            let [x, y, z]: [f32; 3] = core::array::from_fn(|axis| if corner >> axis & 1 == 0 { low[axis] } else { high[axis] });
+            core::array::from_fn(|i| x * m[i] + y * m[4 + i] + z * m[8 + i] + m[12 + i])
+        })
+    }
+
     /// Whether a view can show any of it: not when all its corners are
-    /// outside one side of the view (`view_projection` takes a row vector to
-    /// clip space).
+    /// outside one side of the view.
     pub fn in_view(&self, view_projection: &[f32; 16]) -> bool {
-        let m = view_projection;
         let mut outside = [true; 5];
-        for corner in 0..8 {
-            let [x, y, z]: [f32; 3] = core::array::from_fn(|axis| if corner >> axis & 1 == 0 { self.low[axis] } else { self.high[axis] });
-            let [cx, cy, _, cw]: [f32; 4] = core::array::from_fn(|i| x * m[i] + y * m[4 + i] + z * m[8 + i] + m[12 + i]);
+        for [cx, cy, _, cw] in self.corners(view_projection) {
             for (side, out) in outside.iter_mut().zip([cw <= 0.0, cx < -cw, cx > cw, cy < -cw, cy > cw]) {
                 *side &= out;
             }
         }
         !outside.contains(&true)
     }
+
+    /// What of a view it is in, none behind the eye. One that comes within
+    /// [`Span::NEAREST`] of the eye's own plane can be anywhere across.
+    pub fn span(&self, view_projection: &[f32; 16]) -> Option<Span> {
+        let (mut across, mut depths, mut near) = ([f32::INFINITY, f32::NEG_INFINITY], [f32::INFINITY, f32::NEG_INFINITY], false);
+        for [cx, _, _, cw] in self.corners(view_projection) {
+            depths = [depths[0].min(cw), depths[1].max(cw)];
+            if cw > Span::NEAREST {
+                let at = (cx / cw * 0.5 + 0.5).clamp(0.0, 1.0);
+                across = [across[0].min(at), across[1].max(at)];
+            } else {
+                near = true;
+            }
+        }
+        (depths[1] > 0.0).then_some(Span { across: if near { [0.0, 1.0] } else { across }, depths: [depths[0].max(0.0), depths[1]] })
+    }
+}
+
+/// What of a view a box is in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Span {
+    /// Across the screen: 0 its left side, 1 its right.
+    pub across: [f32; 2],
+    /// The view depths, in metres.
+    pub depths: [f32; 2],
+}
+
+impl Span {
+    /// The view depth, in metres, under which a corner says nothing of
+    /// where across the screen its box is.
+    const NEAREST: f32 = 0.1;
 }
 
 /// How a volume's fog looks: what the programs read of it but its box.
@@ -500,10 +543,10 @@ pub fn on_frame_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The techniques appended to the engine's one, in their order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pass {
-    /// The fog at half the screen's size.
+    /// The fog of each slice of the view.
     Fog,
-    /// That evened out.
-    Smooth,
+    /// Its slices summed from the eye on.
+    Sum,
     /// That over the scene.
     Apply,
 }
@@ -512,7 +555,7 @@ impl Pass {
     pub const fn technique(self) -> u32 {
         match self {
             Pass::Fog => 1,
-            Pass::Smooth => 2,
+            Pass::Sum => 2,
             Pass::Apply => 3,
         }
     }
@@ -520,7 +563,7 @@ impl Pass {
     fn shader(self) -> &'static CStr {
         match self {
             Pass::Fog => c"fog_volume",
-            Pass::Smooth => c"fog_volume_smooth",
+            Pass::Sum => c"fog_volume_sum",
             Pass::Apply => c"fog_volume_apply",
         }
     }
@@ -548,7 +591,7 @@ pub fn on_textures(ctx: &mut Context<'_>) -> Flow<vostok::FogVolumesOnTexturesEx
     let Some(pass) = round(ctx, CompileSite::VolumeFogTextures) else { return Flow::Continue };
     effect_compile::bind_fog_volume(ctx);
     Flow::Exit(match pass {
-        Pass::Fog | Pass::Smooth => vostok::FogVolumesOnTexturesExit::End,
+        Pass::Fog | Pass::Sum => vostok::FogVolumesOnTexturesExit::End,
         Pass::Apply => vostok::FogVolumesOnTexturesExit::Blend,
     })
 }
@@ -559,8 +602,8 @@ pub fn on_compiled(ctx: &mut Context<'_>) -> Flow<vostok::FogVolumesOnCompiledEx
     let compiler = effect_compile::compiler_id(ctx, CompileSite::VolumeFogEnd);
     let end = ROUNDS_NOW.with(ctx.thread(), |rounds| {
         rounds.end_rounds(compiler, Pass::Fog, |pass| match pass {
-            Pass::Fog => Some(Pass::Smooth),
-            Pass::Smooth => Some(Pass::Apply),
+            Pass::Fog => Some(Pass::Sum),
+            Pass::Sum => Some(Pass::Apply),
             Pass::Apply => None,
         })
     });
@@ -719,6 +762,16 @@ mod tests {
         assert!(!after_fog(None, &entry(100.0, false), within), "in the fog: under it");
         assert!(!after_fog(None, &entry(100.0, true), before), "lit: with the stage's resolve");
         assert!(after_fog(Some(400.0), &entry(100.0, false), before) && !after_fog(Some(400.0), &entry(900.0, false), before));
+    }
+
+    #[test]
+    fn a_box_before_the_eye_is_a_part_of_the_screen_and_of_the_depth() {
+        // clip x, y = x, y and w = z: a view along z, 90 degrees wide
+        let view = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+        let span = |low, high| Bounds::new(low, high).unwrap().span(&view);
+        assert_eq!(span([-1.0, -1.0, 4.0], [1.0, 1.0, 8.0]), Some(Span { across: [0.375, 0.625], depths: [4.0, 8.0] }));
+        assert_eq!(span([-1.0, -1.0, -5.0], [1.0, 1.0, 5.0]), Some(Span { across: [0.0, 1.0], depths: [0.0, 5.0] }), "the eye is in it");
+        assert_eq!(span([-1.0, -1.0, -5.0], [1.0, 1.0, -4.0]), None);
     }
 
     #[test]

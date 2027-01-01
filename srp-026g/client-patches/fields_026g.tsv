@@ -3459,6 +3459,7 @@ vostok::render::stage	vtable	0x0	u32	a render stage: +4 of its vtable execute, +
 vostok::render::stage	context	0x4	ptr<vostok::render::renderer_context>	the renderer context every stage's constructor stores
 vostok::render::stage	copy_depth	0x5C	ptr<vostok::render::res_effect>	stage_gbuffer only: its effect_copy_depth_rt, which copies the hardware depth into target 9 (0x177CD7)
 vostok::render::stage	resolve	0x14	ptr<vostok::render::res_effect>	stage_apply_distortion only: effect_olta, one technique (olta_blend: t_frame_color generic0, t_diffuse albedo)
+vostok::render::stage_volume_fog	owner	0x8	ptr<vostok::render::stage_owner>	the renderer, as every stage's +8 (the fog volumes ask it for the render's count of frames)
 vostok::render::stage_volume_fog	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (stage_volume_fog::execute 0x1AEB50 draws with it, 0x1AEBD1)
 vostok::render::stage_volume_fog	cuboid	0x10	ptr<vostok::render::res_geometry>	its box, from -0.5 to 0.5 a side, 36 indices (made at 0x1AE77B, applied at 0x1AF192)
 vostok::render::stage_volume_fog	effect	0x30	ptr<vostok::render::res_effect>	effect_exponential_volume_fog, 0 until it is compiled (is_effects_ready 0x1AEB40)

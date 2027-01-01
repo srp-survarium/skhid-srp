@@ -1,48 +1,114 @@
-// The fog volumes at half the screen's size (exe patch 590, technique 1 of effect_exponential_volume_fog):
-// a pixel is the fog of one of its four of the screen, by turns the nearest and the farthest of them, so
-// that both sides of an edge are there for fog_volume_apply.ps. While there is a grenade's cloud it is drawn for each
-// side of the clouds (fog_side).
+// The fog of each slice of the view by itself (exe patch 590, technique 1 of effect_exponential_volume_fog): a
+// pixel of the slices' picture is one cell's part of one slice (fog_volume.h), the light that part sends to the eye
+// and what it lets through. fog_volume_sum.ps sums the slices from the eye on.
+// In the reflection the engine reads, the slices stand in for a texture this program reads anyway: one more and the
+// engine would set the others at other slots than the code's.
+#ifndef SRP_EXE_SLOTS
+#define srp_fog_slices t_fog_shape
+#endif
 #include "fog_volume.h"
 
-struct half_fog
-{
-	float4	light	: SV_Target0;	// rgb the fog's light, a what it lets through
-	float2	depth	: SV_Target1;	// x the view depth the ray ends at, y the depth past which nothing changes it
-};
+// The places a cell's part of a slice is read at, one behind the other; how wide, in cells, the part of the screen is
+// that they lie in, and how wide the part that all its reads of the sun lie in, each at a place of its own that the
+// places of all of them fill evenly. The sun's part is two cells wide: a shadow's edge evened out over two cells has
+// nothing of one cell's size left in it, which a pixel's mix of the cells around it would show as notches along the
+// edge, a cell apart.
+#define FOG_TAKES	3
+#define FOG_WIDE	1.f
+#define FOG_SUN_WIDE	2.f
 
-half_fog main( float4 hpos : SV_Position )
+// A place in a part of the screen one cell wide for each number: they fill it evenly however many there are.
+float2 fog_aside( float number, float slice )
 {
-	int2	corner	= int2( hpos.xy )*2;
-	int2	most	= int2( screen_res.xy ) - 1;
-	bool	near	= ( ( (int)hpos.x + (int)hpos.y ) & 1 ) != 0;
-	int2	pixel	= min( corner, most );
-	float	depth	= t_position.Load( int3( pixel, 0 ) ).x;
-	[unroll] for ( int i = 1; i < 4; ++i )
+	return frac( number*float2( 0.7548777f, 0.5698403f ) + slice*float2( 0.6180340f, 0.3819660f ) ) - 0.5f;
+}
+
+float4 main( float4 hpos : SV_Position ) : SV_Target
+{
+	float2	cells	= srp_fog_grid.xy;
+	float	slice	= fog_slice_at( hpos.xy );
+	float2	cell	= hpos.xy - floor( hpos.xy/cells )*cells;
+	float2	span	= fog_slice( slice );
+	bool	last	= slice >= FOG_SLICES - 1.f;
+	float3	light	= 0.f;
+	float	clear	= 1.f;
+	// The far slices: the sum of the near ones is before them. Behind fog that lets nothing through (FOG_NOTHING) a
+	// slice is not seen and not made; it comes evenly as the near ones let twice that through, so where it begins is
+	// no edge.
+	float4	before	= float4( 0.f, 0.f, 0.f, 1.f );
+	[branch] if ( slice >= FOG_NEAR && srp_fog_made.z < FOG_NEAR )
+		before		= srp_fog_slices.Load( int3( fog_pixel( FOG_NEAR - 1.f, cell ), 0 ) );
+	float	shows	= saturate( before.a/FOG_NOTHING - 1.f );
+	int		volumes	= (int)srp_fog_frame.x;
+	// a cell across the view, for a metre of depth
+	float2	across	= FOG_CELL*screen_res.zw*2.f*s_eye_ray_corner.xy/s_eye_ray_corner.z;
+	// Most of the picture is slices the boxes are not in: there the cell's own ray stays farther from every box than
+	// the places lie from it.
+	float3	beside	= ( abs( mul( (float3x3)m_V2W, float3( across.x, 0.f, 0.f ) ) ) + abs( mul( (float3x3)m_V2W, float3( 0.f, across.y, 0.f ) ) ) )
+					* ( FOG_WIDE*0.5f*span.y );
+	float2	any		= fog_reach( mul( (float3x3)m_V2W, fog_view( cell*FOG_CELL*screen_res.zw ) ), span, beside );
+	[branch] if ( any.x < any.y && shows > 0.f )
 	{
-		int2	other	= min( corner + int2( i & 1, i >> 1 ), most );
-		float	its		= t_position.Load( int3( other, 0 ) ).x;
-		if ( near ? its < depth : its > depth )
+		float3	ambient	= fog_ambient();
+		[loop] for ( int i = 0; i < FOG_TAKES; ++i )
 		{
-			depth	= its;
-			pixel	= other;
+			float3	view	= fog_view( ( cell + fog_aside( i + 64.f, slice )*FOG_WIDE )*FOG_CELL*screen_res.zw );
+			float3	way		= mul( (float3x3)m_V2W, view );
+			float	metres	= length( way );
+			// this place's part of the slice, and of that what is in the boxes; the last slice has all that is behind,
+			// and its places share what of it is in the boxes
+			float2	part	= span.x + ( span.y - span.x )*float2( i, i + 1.f )/FOG_TAKES;
+			float2	reach	= fog_reach( way, last ? span : part, 0.f );
+			if ( last )
+				reach		= reach.x + ( reach.y - reach.x )*float2( i, i + 1.f )/FOG_TAKES;
+			[branch] if ( reach.x < reach.y )
+			{
+				float	middle	= ( reach.x + reach.y )*0.5f;
+				float3	place	= eye_position + way*middle;
+				// Thinner right before the eye: who stands in it sees the light around them.
+				float	passed	= ( reach.y - reach.x )*metres*smoothstep( 0.f, 1.9f, middle*metres );
+				// The small swirls are there where the places are close enough to show them.
+				float2	near	= saturate( 2.f - ( reach.y - reach.x )*metres/FOG_FINE );
+				float	thick	= 0.f;
+				float3	lights	= 0.f;
+				float	lit		= -1.f;
+				for ( int v = 0; v < volumes; ++v )
+				{
+					float3	there	= fog_there( v, place, near );
+					[branch] if ( there.x > 0.f )
+					{
+						[branch] if ( lit < 0.f )
+						{
+							float2	aside[FOG_SUNS];
+							[unroll] for ( int j = 0; j < FOG_SUNS; ++j )
+								aside[j]	= ( fog_aside( i + 64.f, slice )*FOG_WIDE - fog_aside( i*FOG_SUNS + j, slice )*FOG_SUN_WIDE )*across;
+							lit			= fog_sunlit( view*reach.x, view*reach.y, aside );
+						}
+						// What of the light the fog itself has let come this far: the less, the thicker the swirl on its
+						// way, from the sun or in the shade from above.
+						float3	toward	= lerp( float3( 0.f, 1.2f, 0.f ), to_sun_direction*1.2f, saturate( lit*2.f ) );
+						float	relief	= 1.7f - 1.4f*fog_shape( fog_swirl( v, place + toward ) ).x;
+						float	much	= there.x*srp_fog_low[v].w;
+						thick			+= much;
+						// Fog sends light on more than back: it is brighter toward the sun.
+						lights			+= much*relief*( srp_fog_shade[v].rgb*ambient
+											+ srp_fog_sun[v].rgb*sun_color*( 1.f + 3.8f*saturate( dot( way, to_sun_direction )/metres ) )
+												*( lit*exp2( -0.35f*there.z ) ) );
+					}
+				}
+				[branch] if ( thick > 0.f )
+				{
+					float	through	= exp( -thick*passed );
+					light			+= clear*( 1.f - through )*lights/thick;
+					clear			*= through;
+				}
+			}
 		}
 	}
-	// Sixty-four places in the first step, one for each pixel of an 8 x 8: fog_volume_smooth.ps's eight by eight
-	// have each once. The four pixels of a 2 x 2 are next to each other in the step, the four 4 x 4 far apart: four
-	// pixels drawn together walk alike (far apart the pass took up to a third longer).
-	static const float	order[4]	= { 0.f, 2.f, 3.f, 1.f };
-	int2	place	= int2( hpos.xy );
-#define RUNG( bit ) order[( place.y >> bit & 1 )*2 + ( place.x >> bit & 1 )]
-	float	start	= ( RUNG( 2 )*16.f + RUNG( 1 )*4.f + RUNG( 0 ) + 0.5f )/64.f;
-#undef RUNG
-	float2	uv		= ( pixel + 0.5f )*screen_res.zw;
-	float2	all		= fog_span( pixel );
-	float2	span	= fog_side( uv, all );
-	fog		f		= fog_of( uv, span, start, 0.7f, 1.47f, 10, true );	// 69 m
-	half_fog	result;
-	result.light	= float4( f.light, f.clear );
-	// A ray a cloud cuts ends at the cut, for this draw. One that is in no box ends at 0: it is right for no
-	// pixel (fog_volume_half.h), and the passes after this one leave it out.
-	result.depth	= f.none ? 0.f : min( float2( span.y < all.y ? span.y : depth, f.end ), 60000.f );
-	return result;
+	light			*= shows;
+	clear			= 1.f - shows*( 1.f - clear );
+	// The first of the far slices has the near ones' sum laid before it: fog_volume_sum.ps sums the far ones from it on.
+	if ( slice == FOG_NEAR )
+		return float4( before.rgb + before.a*light, before.a*clear );
+	return float4( light, clear );
 }
