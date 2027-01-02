@@ -66,7 +66,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2e | The match: what a gun does: shown, loaded, chambered, shot, struck with, thrown past | **written**, built into #5148's exe (patch 485); its check has not run there, and had not passed before |
 | 2f | The match: how a player stands, moves and jumps, and how fast | **written**, built into #5148's exe (patch 486); its check has not run there, and had not passed before |
 | 2g | The match: a body, what a hit does to it, and what is worn against that | **built**, not played (patches 490 to 492). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
-| 2h | The match: bullets and blasts | **built**, not played (patches 495, 496 and 524). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run. The bullets' state is Rust's columns on `feat/theseus-match-base` ("The match's state in Rust: how"), a bullet by its gun's config: **written**, compiled and linked, nothing run; the bullets' checks call their native save and load, which are gone there |
+| 2h | The match: bullets and blasts | **built**, not played (patches 495, 496 and 524). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run. The bullets' state is Rust's columns on `feat/theseus-match-base` ("The match's state in Rust: how"), a bullet by its gun's config: **checked against the original** on this design on an exe of `feat/theseus-match-state-parts` (2027-01-02, commit e9dd4f714f's Rust, exe SHA-256 d42c6692...13eb), its checks on a staged match: flight 20,000 rows, none differing, 682 of 683 turned sums and branches told (the one not: a log line's own branch, untold since with its siblings); the manager 20,000 rows, none differing, 70 of 71 told (the one not: a load that frees more than the pool has left, which its rows have since; 600 such rows, none differing, the whole check again is queued); the blast 20,000 rows, none differing, 58 of 58 told. Not played: no replay on this exe yet |
 | 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 501 to 504 and 526). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
 | 2j | The match: its rules: statistics and scores, respawns, time, tickets, batteries | **built**, not played (patches 505 to 509). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
 | 2k | The match: a player's tick, what an input makes them do, what a fall does | **written**, built into #5148's exe (patches 487 to 489); its check has not run there, and had not passed before |
@@ -981,6 +981,17 @@ is a time.
     number of a part's rows to the hash of those bytes. The server's side is `world_number::numbers` (match-server):
     the CRC of an upload's bytes and the number of the rows it reads of them with the context its check takes them
     with. Nothing reports or compares the rows' number yet.
+  - *Run* (2027-01-02, the corpus of 9,089 recorded worlds, 7,167 of them read): the number of the same world read
+    over another, kept and restored, fed value by value, hashed as the bytes fed, and taken by the server: none differs;
+    of 28,668 single bits turned 20,338 leave a world the writer writes, and each has another number; no two of the
+    7,166 different worlds share a number (0.006 pairs expected by chance). Counted, a world of 16 places and more: the
+    number over today's rows 733,681 instructions (trees 299,459, items 122,377, objects 116,368, rest 85,909, heads
+    48,889, statistics 45,246, rules 8,960, bullets 6,053, effects 416) against 1,542,595 for the bytes and their CRC;
+    today's check of the bytes 1,390,555. So today's rows, most of them states and options fed value by value, are
+    twice as cheap to hash as the bytes, not twenty times: the twenty come with rows that are their bytes (the note's
+    three ways a state lies) and a stream that takes a small value in a few instructions (it takes about thirty now).
+    Weighed: a world of 16 places is 49,624 bytes as its rows fed (the largest 59,736), 11,833 packed as an LZ4 block
+    (the largest 17,837), against today's 25,426 bytes (30,768), which the same packer makes 10,751 (16,048).
   - *What is no byte of a world*, so far: a bullet's `here` and `config` (columns marked `derived`) and its round's
     drag (`Unsaid`, a field that says nothing, so the flight's row is fed field by field). The match's setup says
     nothing: no game asks its number.

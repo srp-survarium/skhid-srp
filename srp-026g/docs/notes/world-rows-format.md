@@ -104,9 +104,8 @@ that is no member of its set is never an enum in memory). Five layers, each tota
 
 What it costs: a full server's world has about 17 thousand values in 55 KB (below); some 10 thousand need a compare,
 floats four at a time: 40 to 60 thousand instructions for layers 1 to 3, and the setup's and the relations' rules over
-20 places, 400 slots and the objects some 20 to 60 thousand more: *est.* 60 to 120 thousand a world. Today: the check of
-the bytes and the read into rows are counted by the corpus test (the read is 2,977,883; the check's count comes with
-the next run).
+20 places, 400 slots and the objects some 20 to 60 thousand more: *est.* 60 to 120 thousand a world. Today, counted: the check of
+the bytes 1,390,555, the read into rows 2,978,103.
 
 ### Rules that go, and what takes their place
 
@@ -299,19 +298,29 @@ A world of 16 places and more, today against the rows (*est.* where marked):
 
 | | today | as rows |
 |---|---|---|
-| a game's hash a tick | 1,542,356 (the bytes written, then their CRC) | the hash of 55 KB a word at a time: *est.* 60 to 80 thousand once the states lie as in section 2; the count over today's rows comes with the next run |
-| a game writes an upload | 1,472,318 | a copy of 55 KB: *est.* under 10 thousand |
-| the server takes an upload | the check, and for the rows' number the read: 2,977,883 | the check, *est.* 60 to 120 thousand, and the same hash |
-| a joining or resynced game reads a world | 2,977,883 into rows (the native load: about 1.8 million) | the same check and a copy |
+| a game's hash a tick | 1,542,595 (the bytes written, then their CRC) | over today's rows, counted: 733,681, most of it states and options fed value by value (trees 299,459, items 122,377, objects 116,368, rest 85,909); with rows that are their bytes, the hash of 50 KB a word at a time: *est.* 60 to 80 thousand |
+| a game writes an upload | 1,472,314 | a copy of 50 KB and its packing: the copy *est.* under 10 thousand; the packing is not counted yet |
+| the server takes an upload | the check 1,390,555, and for the rows' number the read 2,978,103 | unpacking, the check (*est.* 60 to 120 thousand) and the same hash |
+| a joining or resynced game reads a world | 2,978,103 into rows (the native load: about 1.8 million) | unpacking, the same check and a copy |
 | the trees of a world | 740,497 written, 569,466 read | their share of the copy and the check of 11 KB |
 | a load's binding of bullets, the server's mending of the first world, a second decoder | there | gone |
 
 ### The size, and the bound
 
-Today a full server's world is 25,348 bytes (the largest recorded 30,768); its kept rows are 63,788 (the largest
-79,240). After the cleaning, *est.*: statistics 15.8 to about 9 KB at 16 places (roster tables), trees 13.5 to about
-11, the per-place tables of the head, the items and the rest a fifth less at 16 of 20 places, spare bytes and copies
-gone: about 55 KB at 16 places and 70 KB at 20, the largest near 90.
+Measured over the 4,691 recorded worlds of 16 places (the corpus has none of more), as today's rows fed to a copy (not
+yet cleaned: a state as a tag and its values, every per-place table whole):
+
+| a world of 16 places | the median | the largest |
+|---|---|---|
+| today's bytes | 25,426 | 30,768 |
+| today's bytes, packed | 10,751 | 16,048 |
+| its rows | 49,624 | 59,736 |
+| its rows, packed | 11,833 | 17,837 |
+
+So the rows are twice today's bytes, and packed they are less than half of what travels today (today's upload is not
+packed): 25 chunks of 480 bytes for the median world and 38 for the largest, against 53 and 65. The cleaning moves the
+rows' size both ways (roster tables and copies gone; tags as columns): to be weighed again then. At 20 places a world
+is a quarter more in its per-place parts, *est.* 62 KB and 15 KB packed.
 
 Decided (2027-01-02): the rows keep their full width and the wire is the rows; nothing is narrowed to fit an old
 bound. The bound of a world is what its tables' bounds sum to for the match's places, which the frame's check holds.
@@ -332,8 +341,8 @@ upload, for the download and at rest in a recording, and unpacked before anythin
   switch, with the unpacking in Rust on both sides).
 - A recording keeps uploads packed; the tools read both.
 - What a world weighs packed is measured by the corpus test over the recorded worlds as today's rows (`weighed`, with
-  `MATCH_STATE_COST=1`: the rows' bytes and those packed, by places, the median and the largest, beside today's bytes):
-  the numbers come with its next run, and with them the count of chunks.
+  `MATCH_STATE_COST=1`; the table above). Its packer is a plain greedy one with a table of 16,384 places; what packing
+  and unpacking cost in instructions is not counted yet.
 
 ## 6. What it costs, and how it is staged
 
@@ -373,4 +382,4 @@ The switch, one change:
 - Values that follow from others (carried weight and its flag, the two speed modifiers, a respawn point's inside
   counts, the stagger) leave the rows only after their readers in the exe are read, one by one. Until then each stays a
   row, and the check holds it to what it follows from where that is cheap.
-- Open: the packed sizes (measured next), and with them the upload's chunk count and the game's packet pool.
+- Open: what packing and unpacking cost, counted; the sizes again after the cleaning, and at 20 places.

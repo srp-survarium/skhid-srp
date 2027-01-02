@@ -48,8 +48,8 @@ def queue(rng, program, count):
 def of_a_match(rng):
     program = Program("a match's bullets", MOST)
     fills = rng.random() < 0.06
-    loads = not fills and rng.random() < 0.5
-    reads = loads and rng.random() < 0.4
+    loads = rng.random() < 0.5                                         # a full match too: a load lets go of more than the
+    reads = loads and not fills and rng.random() < 0.4                 # pool has left, so what it lets go of must be free again
     match = Match(rng, program, sane=reads)
 
     def has(at, *words):
@@ -108,8 +108,11 @@ def of_a_match(rng):
         for _ in range(rng.randrange(1, 3)):
             match.tick(rng.choice((50, 50, rng.randrange(1, 200))))
         words()
-    if loads:
+    if loads and fills:                                                # the room for what is compared holds two such worlds,
+        match.keep(1)                                                  # not four: its bytes were compared when it was full
+    elif loads:
         written, length = kept(1, "a world's bytes that is kept")
+    if loads:
         if reads:                                                      # as another game's, with bullets that a hit or a wall changed
             for bullet in rng.sample(range(shot), min(shot, 2)):
                 at = written + BODY + HEAD + RECORD * bullet
@@ -127,7 +130,7 @@ def of_a_match(rng):
             match.become(1)
         words()
         kept(3, "a world's bytes after a load")
-        if rng.random() < 0.6:
+        if not fills and rng.random() < 0.6:
             match.tick(rng.choice((50, 50, rng.randrange(1, 200))))
             kept(4, "a world's bytes a tick after a load")
     if rng.random() < 0.3:
