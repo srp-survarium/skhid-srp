@@ -793,6 +793,11 @@ and every tick played again (#5145).
     that are built reads a setting yet (the bullets take their rounds and guns); the row is added with the first rule
     that takes one of these, and a check of such a rule sets the word to another value before the match starts, so a
     constant fails it.
+  - *The inputs* are a table of the host beside the world, as the setup is (no world saves them): by place, sorted by
+    time, the step's index a derived cell. Not built: it comes with the rest's part. Before anything reads it, a
+    generated test holds it to the game's list over every writer (the sorted insert, the local path, the eviction of
+    the oldest, a replay's seek); nothing about when an input is applied changes, only how it is found, and the proof
+    is the same replays with forced rollbacks, hash for hash.
 - **A kept world is in two places until the last part.** `match_host::OURS` names the parts that are Rust's (the nine of
   `match_state::world::Part`: heads, items, rest, trees, bullets, statistics, objects, rules, effects); it is the one switch.
   The game's kept state stays, and the game still decides which state it makes and which it goes back to. Each of the game's

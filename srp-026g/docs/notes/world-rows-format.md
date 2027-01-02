@@ -282,6 +282,36 @@ shell's to write.
 | block versions and lengths, presence by the bytes left | `Keeps` | gone |
 | weapon sums and death sums that equal event counters | kept in both | once |
 
+### What the lanes that ported the parts found (2027-01-02)
+
+Each lane read its part's objects while it made them Rust; what it found wasteful or undefined in today's format, and
+which columns would take away the cost it cannot take away on the game's objects:
+
+- *The world's save and load*: every part has a `u16` length; the physics part is always empty, and its length is
+  written and hashed; a player's part ends in optional records told apart only by how many bytes remain; a state keeps
+  a deep copy of each tree (7000h bytes a place) and the wire packs it again; twenty statistics records always, 40
+  bytes each when empty, with no place id in a record. All gone with section 2's head, lengths and tables. The hash
+  leaves out the world's time, a state's `is_over` and `resolves` and both of this game's own parts: the time is said
+  beside the number, as today; `is_over` and `resolves` are to be read, and each is a row (and hashed) if a world of
+  another game must have it, and no row if it is this game's keeping. The hash a state caches is cleared only when the
+  state is made: right today only because the game hashes the state of its event horizon and the oldest. With a
+  number a part, a part's number is kept beside the kept part and made again when the part was written: the "did not
+  change" mark the columns already have. Counted there (a stand-in match of 16 places): with statistics a save is
+  81,831 instructions and 22,628 words written, a load 44,348 and 12,260; without, 3,481 and 4,152.
+- *Zones and batteries*: "player p is in zone z" is stored four times (the zone's inside list and heard list, the
+  player's hearers list and count), kept in step by hand: one set of places a zone gives all four. A zone's row a
+  tick: sensor on, the inside set, always or by interval, last hit, hitting, group; what a hit reads is fixed for the
+  zone's life (damage, pierce, kind, parts, two curves): the setup's; its twenty effect references and clocks (560 of
+  its 408h bytes) are cold, touched on enter, leave and save. What a zone's hit reads of a player (feet and speed,
+  alive, place, team, protection's end and fade) lies on six cache lines today: one row by place. A battery: its state
+  a closed set, clip over, carrier, container, shown to, and one set of hold matrices, where each of its eight state
+  objects carries its own C8h bytes of them today. Users are saved as a count and places where a set of places says
+  it; matrices with a constant fourth column.
+- *A player's tick and step*: read together each tick, by place: the drug in use, the held gun, an artefact's carry,
+  the gun's statistics row, the weight, the clips. The rows have the first three and the weight by place and the clips
+  as tables; the statistics row of the held gun is to be a derived column by place. The inputs, a time-ordered table by
+  place with the step's index kept, are no part of a world: a table of the host beside it.
+
 ### Where the clean form would cost speed
 
 - `Option<id>` and `Option<Moment>` as a tag and a value: twice the column, fed value by value. Kept as one number
