@@ -155,8 +155,9 @@ class Hands:
 
 
 def stands(rng):
-    """How somebody stands and moves. Nobody crouch walks who does not crouch: the original's table has no place for it."""
-    return rng.choice(((1, rng.randrange(5)), (rng.choice((0, 0, 2)), rng.choice((0, 2, 3, 4)))))
+    """How somebody stands and moves: 2 is dead, 3 the lobby's character. Nobody crouch walks who does not crouch: the
+    original's table has no place for it."""
+    return rng.choice(((1, rng.randrange(5)), (rng.choice((0, 0, 2, 3)), rng.choice((0, 2, 3, 4)))))
 
 
 def later(rng, now):

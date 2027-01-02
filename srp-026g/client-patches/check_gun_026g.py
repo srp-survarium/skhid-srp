@@ -54,13 +54,16 @@ HOLDER, IS_HIT, OF_WHO_IS_HIT, WHERE, BONE = 0x174, 0x118, 0xA10B24, 0x40C, 0x2D
 # whether a throw's part lets its gun do something else, and here, behind what the largest of them has, the clips themselves
 HAVE_IT, OF_GUN, ID, IS_AWAY, DONE, HAS_CLIPS, AWAITED, FREES, OWN_CLIPS, STATE = \
     0xE8, 0x120, 0x124, 0x12C, 0x12D, 0x130, 0x134, 0x13C, 0x1C0, 0x1F0
-SHOW, HIDE, IDLE, RELOAD, FIRE, CHAMBERS, THROW, STRIKE = range(1, 9)
+SHOW, HIDE, IDLE, RELOAD, FIRE, CHAMBERS, THROW, STRIKE, PREVIEW = range(1, 10)
 #: the methods of each, by what kind of gun it is; those it is loaded by rounds and throws with, and what makes both of these
 METHODS = {SHOW: 0xA04CF4, HIDE: 0xA04D70, IDLE: 0xA14B9C, RELOAD: 0xA04DEC, FIRE: 0xA04EE4, CHAMBERS: 0xA04E68, STRIKE: 0xA05438}
 KINDS_OF_GUN = {"a gun": {}, "a pistol": {IDLE: 0xA151AC, RELOAD: 0xA051CC, FIRE: 0xA05248},
                 "two barrels": {IDLE: 0xA15038, RELOAD: 0xA050D4, FIRE: 0xA05150}, "round by round": {}}
 LOADING, THROWING = (0xA04F60, 0xA04FDC, 0xA05058), (0xA052C4, 0xA05340, 0xA053BC)
 MAKE_LOADING, MAKE_THROW = 0x339900, 0x33A020
+#: what the lobby's gun does, its only state, which 0x24B550 puts into its machine; and how the lobby's character stands
+#: and moves (0x296AB0)
+ON_VIEW, SHOWN = 0xA0D300, (3, 0)
 #: a resource's constructor, whose count of those who have it a state then has, and who keeps count of all of them
 MAKE_RESOURCE, COUNT_RESOURCE = 0xF70F0, 0xF17E0
 #: where the original says that a shot has come with none left of its burst: here it never does
@@ -320,6 +323,56 @@ class Whole(Hands):
             program.dump("grenade", "a grenade of its user's", GRENADE, esi=self.grenade)
             program.dump("blasts", "how many blasts there were", 4, esi=self.blasts + 4)
         program.dump("user", "its user", 4, esi=self.player + ALIVE)
+
+
+class OnView(Whole):
+    """A gun of the lobby's character: they look at it, and it does nothing."""
+
+    def body(self):
+        super().body()
+        for one in self.postures:
+            self.program.fill(one + 0x20, word(SHOWN[0]) + word(SHOWN[1]))
+            self.program.fill(one + 0x2B, bytes((1, 0)))
+
+    def does(self, chamber):
+        program, self.parts = self.program, []
+        state = self.state(ON_VIEW, PREVIEW)
+        self.states = {PREVIEW: state}
+        # how many, the first, the last and the one now
+        program.fill(self.weapon + MACHINE, word(1) + word(0) + word(state) * 3)
+
+    def changes(self):
+        rng, program = self.rng, self.program
+        what = rng.random()
+        if what < 0.5:
+            program.write(self.player + ACTIONS, sum({KEYS[key] for key in rng.sample(sorted(KEYS), rng.choice((0, 1, 2, 3)))}))
+        elif what < 0.6:
+            program.write(self.wounds + BROKEN, rng.choice((0, 0, 1)) | rng.randrange(3) << 8)
+        elif what < 0.7:
+            program.write(self.player + TIRED, rng.choice((0, 1)))
+        elif what < 0.8:
+            program.write(self.player + WANTED, rng.choice((self.weapon, self.player)))
+        elif what < 0.9:
+            program.write(self.weapon + AT_HAND, rng.choice((6, 2)))
+        else:
+            program.write(self.player + ALIVE, rng.choice((0, 1)))
+
+
+def of_a_gun_on_view(rng):
+    program = Program("a gun of the lobby")
+    hands = OnView(rng, program)
+    hands.now = rng.choice((0, 50, rng.randrange(1 << 23)))
+    hands.spreads()
+    for _ in range(6):
+        hands.changes()
+        hands.tick(rng.choice((50, 50, 300)))
+        program.call(UPDATE, ecx=hands.weapon)
+        for name, ask in (("sprint", CAN_SPRINT), ("jump", CAN_JUMP), ("aim", CAN_AIM)):
+            program.gives(program.call(ask, ecx=hands.weapon), f"whether one may {name}", BYTE)
+        program.dump("does", "what it does", 4, esi=hands.weapon + DOES)
+        program.dump("numbers", "its numbers", 0x6C, esi=hands.weapon + 0x5A4)
+    hands.is_kept()
+    return program
 
 
 def of_a_gun(rng):
@@ -612,7 +665,7 @@ SETUP = "".join(stands_in(at, label) for at, label in (
 STANDS_STILL = f"    mov byte [{MOVES:#x}], 0xC3\n"
 
 CHECK = Check(
-    kinds=((of_a_gun, 1.0),),
+    kinds=((of_a_gun, 0.97), (of_a_gun_on_view, 0.03)),
     own=OWN,
     ported=((BUILD, 0x2DF9C5), *((at, at + 6) for at in CHOICES), (GUN_TICK, 0x2E0B94), (0x2E0CA0, 0x2E0D00), (0x2E0DE0, 0x2E0F60),
             (0x2E1730, 0x2E17C5), (EMPTY, 0x2E19FF), (AIM, 0x2E1BE3), (LOWER, 0x2E1C7F),
