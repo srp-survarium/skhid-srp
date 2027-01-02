@@ -2266,7 +2266,7 @@ va	status	ref_021d	name
 0x0033f4e0	inferred-medium	0x0020baad	vostok::buffer_vector<survarium::armor::body_part_params>::push_back
 0x0033f690	inferred-medium		survarium::booster::booster
 0x0033f990	inferred-medium		survarium::booster::add_modifiers
-0x0033fd00	inferred-medium		survarium::player_serialized_state::serialize
+0x0033fd80	inferred-high		survarium::player_serialized_state::deserialize
 0x00340930	inferred-high	0x0020c3b8	survarium::hit_animations_selector::hit_body_part::hit_body_part
 0x00340de0	inferred-medium	0x001b4257	survarium::hud_game_effect::`scalar deleting destructor'
 0x00340e80	inferred-medium	0x0020c5cb	vostok::animation::mixing::weight_lexeme::cloned_in_buffer

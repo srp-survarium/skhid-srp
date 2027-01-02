@@ -1526,6 +1526,7 @@ va	status	ref_021d	name
 0x0033eaa0	reviewed	0x0020b788	survarium::armor::armor
 0x0033efc0	reviewed	0x0020b980	survarium::armor::`scalar deleting destructor'
 0x0033f0c0	reviewed	0x0020b9a9	survarium::armor::on_holder_assigned
+0x0033fd00	observed		survarium::player_serialized_state::serialize
 0x0033fde0	reviewed	0x0020c18f	survarium::player_history_item::serialize
 0x0033fee0	reviewed	0x0020c2a8	survarium::player_history_item::deserialize
 0x00341030	reviewed	0x0020c67c	survarium::short_jump_start_state::selected_animations

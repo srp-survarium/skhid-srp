@@ -625,32 +625,22 @@ fn unpick(player: &Player<'_>, thread: &Thread, slot: WeaponSlot, how: Unpick, w
     }
 }
 
-/// A player's part of a world begins with their record (patch 520): the record, for who gathers the player's rows.
-pub fn on_save(to: &player_state::Writing<'_>) -> Record {
+/// A player's part of a world begins with their record (patch 520): the record, for who gathers the player's head into
+/// the match's rows.
+pub fn saved_record(to: &player_state::Writing<'_>) -> Record {
     let player = &to.player;
-    let record = located(player).map_or(Record::EMPTY, |(world, place)| placed_at(player.thread(), world, place).0);
-    to.bytes(&record.encode());
-    record
+    located(player).map_or(Record::EMPTY, |(world, place)| placed_at(player.thread(), world, place).0)
 }
 
 /// The player's record, then its weapon slots made what the record says
 /// before anything else of them is read.
 pub fn on_load(from: &player_state::Reading<'_>) {
     let (player, thread) = (&from.player, from.player.thread());
-    let offset = from.offset();
-    let bytes = from.bytes();
-    if let Some(offset) = offset {
+    if let Some(offset) = from.offset() {
         breadcrumbs::reading(thread, Reading::Player { place: player.place(), offset });
     }
-    let record = match bytes.and_then(Record::decode) {
-        Some(record) => record,
-        None => {
-            log(&[Text("a player state's record of place "), Dec(u32::from(player.place())),
-                  Text(" does not decode (read as empty): "),
-                  Text(if bytes.is_some() { "bad bytes" } else { "the state is too short" })]);
-            Record::EMPTY
-        }
-    };
+    // a row of the match's state: read, and held to its form, where the world was
+    let record = from.pickup();
     if let Some(current) = player.match_id() {
         forget_other_matches(thread, current);
     }

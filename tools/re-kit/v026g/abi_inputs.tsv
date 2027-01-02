@@ -3792,6 +3792,10 @@ va	name	location	role	basis
 0x0033efc0	survarium::armor::`scalar deleting destructor'	stack+4	deletion flags	inferred
 0x0033f0c0	survarium::armor::on_holder_assigned	ECX	armor receiver	inferred
 0x0033f3a0	survarium::armor::add_modifiers	EDI	the armour: +250h its inventory (+174h the holder, vtable +0Ch the player), +838h its nodes {prev, next, index, value} (one per nonzero modifier float), +83Ch their count; linked at the tail of the kit list +6B8h + kit x 704h + 204h + index x 14h	observed
+0x0033fd00	survarium::player_serialized_state::serialize	EDI	the place's record of a kept state (player_history_item: the state's bytes at +1004h, +100Ch of them, their writer at +1010h): the count is written as a u16, then the bytes (memcpy 0x33FD57), then the writer's named values handed on (0x33FD66)	observed
+0x0033fd00	survarium::player_serialized_state::serialize	ESI	the writer of a world's bytes (a buffer_writer: +14h its mutable_buffer)	observed
+0x0033fd80	survarium::player_serialized_state::deserialize	EAX	the place's record of the state a world is read into: cleared (0x323F10), then as many bytes as the reader's next u16 says are put behind what its buffer (+1024h) holds	observed
+0x0033fd80	survarium::player_serialized_state::deserialize	EDI	the buffer_reader at a player's state in a world: its length, a u16, then its bytes; the cursor (+4) ends behind them	observed
 0x0033fde0	survarium::player_history_item::serialize	ECX	player history record	inferred
 0x0033fde0	survarium::player_history_item::serialize	EAX	writer	inferred
 0x0033fee0	survarium::player_history_item::deserialize	stack+4	player history record	inferred

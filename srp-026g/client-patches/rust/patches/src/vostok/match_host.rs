@@ -20,7 +20,10 @@
 //!   ours from its bytes, by `match-state`'s reader of that part, into a room of the ring like any kept one. Its load is
 //!   then the same copy;
 //! - where a world's bytes are made, a part is written from the kept world ([`Host::kept_and_room`]), never from the live
-//!   one.
+//!   one;
+//! - a player's head is the first part of its state, and the state's own bytes are the items and the rest: where a world
+//!   of another game is read into a state, the head's bytes are taken out of the state's ([`Host::head_read`]), so that a
+//!   state holds no head, whoever made it.
 //!
 //! What a load works out of a kept state and of nothing else is kept with the state's room too ([`Derived`]): no byte
 //! of a world, good for exactly the state it was made of, and gone when that state is kept anew or comes of another
@@ -47,10 +50,12 @@ use crate::raw;
 
 /// The parts of a world that are Rust's. The game's save and load pass over them; the ring keeps them. A part comes in here
 /// with the change that puts its state on the columns, and nowhere else is it said whose a part is.
-pub const OURS: Parts = Parts::NONE.with(Part::Bullets);
+pub const OURS: Parts = Parts::NONE.with(Part::Heads).with(Part::Bullets);
 
 /// The most bytes the bullets of a kept world and what our patches write behind them take, as a world's bytes: where they
 /// are put together for the game's writer (`MAX_BULLETS` bullets are 13,264 of them, the lamps and the fire 1,108 at most).
+/// A player's state, its head before what the game's state keeps of it, is put together there too: 1000h bytes at most
+/// behind a head of under 400h.
 pub(super) const BYTES_ROOM: usize = 0x4000;
 
 /// One of the game's kept states, by its address: compared, never read through.
@@ -87,8 +92,8 @@ impl Loaded {
 pub(super) enum Restored {
     /// What was kept with the state.
     Kept,
-    /// What another game's bytes say, read just now and given the state's room: a part that binds what it read to this
-    /// game's things does it now, and keeps the part again ([`Host::keep`]).
+    /// What another game's bytes say, read where the world was and not handed to the part's adapter before: a part that
+    /// binds what it read to this game's things does it now, and keeps the part again ([`Host::keep`]).
     Read,
 }
 
@@ -119,6 +124,8 @@ struct Region {
     shells: [raw::BulletStorage; MAX_BULLETS],
     /// The record the game's writer of a kept state's bullets is handed in place of the state's own.
     item: raw::BulletsItemStorage,
+    /// The record the game's writer of a kept state's player is handed in place of the state's own.
+    player: raw::SavedPlaceStorage,
     bytes: [u8; BYTES_ROOM],
 }
 
@@ -160,6 +167,10 @@ pub(super) struct Host {
     received: &'static mut World,
     /// The time of the world in `received`, until the game loads the state it read it into.
     waits: Option<GameTime>,
+    /// How many bytes the head takes of each place's state in the world read last, as its bytes came.
+    heads_read: [Option<u16>; PLACES],
+    /// The state the world read last was read into, and the parts of it no adapter was handed yet.
+    as_read: Option<(StateId, Parts)>,
     ring: Ring<'static>,
     /// The game's kept state each room is of.
     states: [Option<StateId>; KEPT],
@@ -170,6 +181,8 @@ pub(super) struct Host {
     guns: LiveGuns,
     /// The address of [`Region::item`].
     item: u32,
+    /// The address of [`Region::player`].
+    player: u32,
     bytes: &'static mut [u8; BYTES_ROOM],
 }
 
@@ -195,6 +208,7 @@ fn place() -> Host {
         let shells = (&raw mut (*region).shells).cast::<raw::BulletStorage>();
         let shells = Shells::new(raw::BulletStorage::first(core::slice::from_raw_parts_mut(shells, MAX_BULLETS)));
         let item = (*region).item.handle().address();
+        let player = (*region).player.handle().address();
         for derived in (&mut (*region).derived).iter_mut() {
             derived.write(Derived::NONE);
         }
@@ -203,6 +217,8 @@ fn place() -> Host {
             setup,
             received,
             waits: None,
+            heads_read: [None; PLACES],
+            as_read: None,
             ring,
             states: [None; KEPT],
             derived: &mut *(&raw mut (*region).derived).cast::<[Derived; KEPT]>(),
@@ -210,6 +226,7 @@ fn place() -> Host {
             shells,
             guns: LiveGuns([None; ALL_GUNS]),
             item,
+            player,
             bytes: &mut (*region).bytes,
         }
     }
@@ -287,6 +304,8 @@ impl Host {
         self.received.clear();
         self.setup.clear();
         self.waits = None;
+        self.heads_read = [None; PLACES];
+        self.as_read = None;
         self.ring.clear();
         self.states = [None; KEPT];
         self.derived.fill(Derived::NONE);
@@ -329,6 +348,12 @@ impl Host {
         let room = self.room_for(state, time);
         // the state is what the world is now: what loads made of what it was before is of no state any more
         self.derived[room.index()] = Derived::NONE;
+        // and the part is what this game made of it, no more what another game's bytes said
+        if let Some((read, parts)) = &mut self.as_read
+            && *read == state
+        {
+            *parts = parts.without(part);
+        }
         self.world.time.set(time);
         self.ring.keep_part(room, part, time, self.world);
     }
@@ -374,15 +399,34 @@ impl Host {
             Rules: rules,
             Effects: effects,
         }
+        self.heads_read = [None; PLACES];
+        if const { OURS.has(Part::Heads) } {
+            // where each place's items begin in its state's bytes: as far as the head's reader came
+            for block in frame.blocks() {
+                let items = context.profiles.and_then(|profiles| profiles.get(usize::from(block.place))).map(|profile| profile.items);
+                let head = items.and_then(|items| match_state::wire::head_len(block.state, items, context.artefacts));
+                let (Some(head), Some(read)) = (head, self.heads_read.get_mut(usize::from(block.place))) else {
+                    panic!("match host: the head of place {} of a world of {} ms has no end", block.place, context.time);
+                };
+                *read = u16::try_from(head).ok();
+            }
+        }
         self.waits = Some(GameTime(context.time));
+    }
+
+    /// How many bytes the head takes of a place's state in the world read last, as its bytes came: taken once, by who
+    /// takes them out of the state the world is read into (`player_rows::read`).
+    pub(super) fn head_read(&mut self, place: usize) -> Option<usize> {
+        self.heads_read.get_mut(place)?.take().map(usize::from)
     }
 
     /// Makes a part of the live world what the state `from`, a world of `time`, has of it: at the part's place in the
     /// order of a load. Of a state the game read a world of another game into, that is what [`Host::receive`] read: the
-    /// first part asked gives every part of ours the state's room, and the state is a kept one from then on.
+    /// first part asked gives every part of ours the state's room, and the state is a kept one from then on; each part
+    /// is said to be as read the first time it is asked.
     pub(super) fn restore(&mut self, part: Part, from: Loaded, time: GameTime) -> Restored {
         ours(part);
-        let (state, restored) = match from {
+        let state = match from {
             Loaded::Read(state) if self.waits.is_some() => {
                 assert!(
                     self.waits == Some(time),
@@ -396,9 +440,17 @@ impl Host {
                 for part in OURS.iter() {
                     self.ring.keep_part(room, part, time, self.received);
                 }
-                (state, Restored::Read)
+                self.as_read = Some((state, OURS));
+                state
             }
-            Loaded::Read(state) | Loaded::Kept(state) => (state, Restored::Kept),
+            Loaded::Read(state) | Loaded::Kept(state) => state,
+        };
+        let restored = match &mut self.as_read {
+            Some((read, parts)) if *read == state && parts.has(part) => {
+                *parts = parts.without(part);
+                Restored::Read
+            }
+            _ => Restored::Kept,
         };
         let room = self.room_of(state);
         let kept = room.and_then(|room| self.ring.restore_part(room, part, self.world).ok());
@@ -419,6 +471,14 @@ impl Host {
         let room = self.room_of(state).and_then(|room| self.ring.part_of(room, part).ok());
         let kept = room.unwrap_or_else(|| panic!("match host: the bytes of a state whose {} were not kept", part.name()));
         (kept, self.bytes)
+    }
+
+    /// The record that stands for a place of a kept state where the game writes its player's state, and the room its
+    /// bytes are in.
+    pub(super) fn player_record(&mut self) -> (raw::SavedPlace, *const u8) {
+        // SAFETY: the record is in the host's room, which lives as long as the process.
+        let record = unsafe { raw::SavedPlace::at_address(self.player) }.expect("match host: its record");
+        (record, self.bytes.as_ptr())
     }
 
     /// The record that stands for a kept state's bullets where the game writes them, and the room its bytes are in.

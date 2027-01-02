@@ -2,6 +2,7 @@
 //! how they become what it has. On the match's own thread.
 
 use engine_math::GameTime as Time;
+use match_state::players::head::ActiveIx;
 
 use super::artefact_hunt::RuleReader;
 use super::carry_runtime;
@@ -10,6 +11,7 @@ use super::modifiers::KitModifiers;
 use super::parse::Reader;
 use super::player_kept;
 use super::player_life;
+use super::player_rows::Head;
 use super::player_tick::FOR_ANOTHER;
 use super::saving::Saving;
 use super::supplies::{Supplies, object_of};
@@ -20,6 +22,10 @@ use crate::raw::{self, site};
 
 /// No object, in place of its number.
 const NONE: u8 = 0xFF;
+
+/// What a world has of a player's own effects and of the hits shown on them: the effects' time and two empty lists, each
+/// a u32.
+const EFFECTS_BYTES: usize = 12;
 
 /// The memory a world has for the tree of a player's clips.
 const CLIPS_SIZE: u32 = 0x7000;
@@ -63,22 +69,30 @@ impl<'t> Writing<'t> {
         carry_runtime::write_bytes(self.writer, bytes);
     }
 
-    /// What the game itself keeps of them.
-    pub fn everything(&self) {
+    /// The head of their state, from what they own to the end of their inventory's header, as the game's writers write it.
+    /// It is rows of the match's state (`player_rows`, which gathers it and takes what is written here out of the state
+    /// again), so only what the game's own writers of both streams write is written: what this game keeps of their effects
+    /// and of a battery they carry for itself, at its place among the game's own, and with it their part of a world. With
+    /// `whole` every value is written as a world has it, behind their kits and their pickup record: the head the state
+    /// had before it was rows, for who holds the rows against it. Says where the record of a battery they carry begins
+    /// in the writer's bytes.
+    pub(super) fn head(&self, whole: bool) -> Option<usize> {
         let (player, thread, writer) = (self.player.this, self.player.thread(), Some(self.writer));
         // SAFETY: a live player with all that is theirs, and the writers of the world that the thread saves.
         unsafe {
             let to = Saving::of(writer, c"player", thread);
-            for item in items(player) {
-                to.u32(c"condition_or_stack", read(item.condition_or_stack()));
+            if whole {
+                for item in items(player) {
+                    to.u32(c"condition_or_stack", read(item.condition_or_stack()));
+                }
+                to.bool(c"m_is_alive", read(player.alive()) != 0);
+                to.bool(c"m_has_to_die", read(player.pending_death()) != 0);
+                to.bool(c"m_need_to_select_animations", read(player.need_to_select_animations()) != 0);
+                to.f32(c"m_look_pitch", read(player.look_pitch()));
+                to.f32(c"m_rotation_y", read(player.yaw()));
+                to.u32(c"rotation", read(player.input_rotation()));
+                to.u32(c"actions_mask", read(player.actions()));
             }
-            to.bool(c"m_is_alive", read(player.alive()) != 0);
-            to.bool(c"m_has_to_die", read(player.pending_death()) != 0);
-            to.bool(c"m_need_to_select_animations", read(player.need_to_select_animations()) != 0);
-            to.f32(c"m_look_pitch", read(player.look_pitch()));
-            to.f32(c"m_rotation_y", read(player.yaw()));
-            to.u32(c"rotation", read(player.input_rotation()));
-            to.u32(c"actions_mask", read(player.actions()));
 
             raw::engine_effects_save(Some(player.effects()), writer, self.own);
             if let Some(own) = self.own {
@@ -86,11 +100,25 @@ impl<'t> Writing<'t> {
             }
             raw::engine_presenter_saves(player.own_presenter(), writer, self.own);
 
+            let supplies = Supplies::of(player.inventory(), thread);
+            if !whole {
+                return supplies.save_carried(writer, self.own);
+            }
             for object in [player.held_item(), player.pending_item()] {
                 to.u8(c"active_object", object.map_or(NONE, |object| read(object.object_id())));
             }
             stamina::write(Some(player.stamina()), thread, writer);
-            Supplies::of(player.inventory(), thread).save(writer, self.own);
+            supplies.save_header(writer, self.own)
+        }
+    }
+
+    /// What the game itself keeps of them behind their head: their items, and the rest.
+    pub fn rest(&self) {
+        let (player, thread, writer) = (self.player.this, self.player.thread(), Some(self.writer));
+        // SAFETY: a live player with all that is theirs, and the writers of the world that the thread saves.
+        unsafe {
+            let to = Saving::of(writer, c"player", thread);
+            Supplies::of(player.inventory(), thread).save_items(writer, self.own);
             self.keep_clips();
             to.u8(c"m_jump_type", read(player.jump()) as u8);
             to.f32(c"m_linear_horizontal_speed", read(player.speed()));
@@ -226,25 +254,8 @@ pub struct Reading<'t> {
     clips: Option<raw::TreeSlot>,
     now: Time,
     context: u32,
-}
-
-/// What a world has of them up to what this game shows.
-struct Begins {
-    alive: bool,
-    pending_death: bool,
-    needs_clips: bool,
-    pitch: f32,
-    yaw: f32,
-    rotation: u32,
-    actions: u32,
-}
-
-impl Begins {
-    fn read(from: &mut Reader<'_>) -> Option<Begins> {
-        let [alive, pending_death, needs_clips] = [from.u8()?, from.u8()?, from.u8()?].map(|flag| flag != 0);
-        let [pitch, yaw] = from.floats()?;
-        Some(Begins { alive, pending_death, needs_clips, pitch, yaw, rotation: from.u32()?, actions: from.u32()? })
-    }
+    /// The head of their state: rows of the match's state, as the world's load restored them.
+    head: Head,
 }
 
 /// What they are at.
@@ -275,8 +286,10 @@ impl<'t> Reading<'t> {
         // SAFETY: at deserialize's start ECX is a live player, and what they are loaded from is on the stack.
         unsafe {
             let told = at::arguments(ctx).expect("state: deserialize's arguments");
+            let player = Player::of(ctx, at::player(ctx)).expect("state: who is loaded");
             Reading {
-                player: Player::of(ctx, at::player(ctx)).expect("state: who is loaded"),
+                head: Head::of(player.this, ctx.thread()),
+                player,
                 source: if read(told.resolves()) != 0 { Source::World } else { Source::History },
                 reader: told.reader().expect("state: a world"),
                 own: told.own(),
@@ -290,6 +303,11 @@ impl<'t> Reading<'t> {
     /// How far into the state it has come.
     pub fn offset(&self) -> Option<u32> {
         carry_runtime::offset_of(self.reader)
+    }
+
+    /// Their pickup record (patch 85's): a row of the match's state, read and checked where the world was.
+    pub fn pickup(&self) -> weapon_pickup::Record {
+        self.head.pickup
     }
 
     /// Another patch's record: none if the state ends before.
@@ -326,26 +344,51 @@ impl<'t> Reading<'t> {
     /// What they own, whether they live, and what is in their hands. Nobody hears of their body any more.
     pub fn life(&self) -> Hands {
         let (player, thread) = (self.player.this, self.player.thread());
+        let head = &self.head;
         // SAFETY: a live player with all that is theirs, on the thread that ticks them.
         unsafe {
-            for item in items(player) {
-                item.condition_or_stack().write(self.next(|from| from.u32()));
+            let left = head.stored();
+            assert!(
+                items(player).count() == left.len(),
+                "state: place {} owns {} items, and its state has the amounts of {}",
+                self.player.place(),
+                items(player).count(),
+                left.len(),
+            );
+            for (item, left) in items(player).zip(left) {
+                item.condition_or_stack().write(*left);
             }
-            let begins = self.next(Begins::read);
-            player.alive().write(begins.alive.into());
-            player.pending_death().write(begins.pending_death.into());
-            player.need_to_select_animations().write(begins.needs_clips.into());
-            player.look_pitch().write(begins.pitch);
-            player.yaw().write(begins.yaw);
-            player.input_rotation().write(begins.rotation);
-            player.actions().write(begins.actions);
+            player.alive().write(head.life.alive.into());
+            player.pending_death().write(head.life.has_to_die.into());
+            player.need_to_select_animations().write(head.life.need_to_select_animations.into());
+            player.look_pitch().write(head.aim.look_pitch);
+            player.yaw().write(head.aim.rotation_y);
+            player.input_rotation().write(head.input_rotation());
+            player.actions().write(head.aim.actions);
+            head.check_begins(player, thread);
 
-            raw::engine_effects_load(Some(player.effects()), Some(self.reader), self.own);
+            // the game's own readers of both streams: what this game kept for itself, and of the world the effects'
+            // time and two empty lists
+            let mut effects = head.effects_bytes();
+            let mut world = raw::BufferReaderStorage::zeroed();
+            let world = world.handle();
+            world.set_begin(effects.as_mut_ptr());
+            world.set_cursor(effects.as_mut_ptr());
+            world.size().write(EFFECTS_BYTES as u32);
+            raw::engine_effects_load(Some(player.effects()), Some(world), self.own);
             self.shown_effects();
-            raw::engine_presenter_loads(player.own_presenter(), Some(self.reader), self.own, Some(player.effects()));
+            raw::engine_presenter_loads(player.own_presenter(), Some(world), self.own, Some(player.effects()));
+            let taken = (world.cursor() as usize).wrapping_sub(world.begin() as usize);
+            assert!(
+                taken == EFFECTS_BYTES,
+                "state: the readers of place {}'s effects took {taken} bytes of a world, and a head has {EFFECTS_BYTES} for them",
+                self.player.place(),
+            );
+            head.check_effects(player, thread);
 
             let before = player.held_item();
-            player.set_held_item(self.object());
+            player.set_held_item(self.object(head.hands.held));
+            head.check_held(player, thread);
             let hands = if player.held_item() == before { Hands::Same } else { Hands::Changed };
             match hands {
                 Hands::Changed => {
@@ -388,14 +431,13 @@ impl<'t> Reading<'t> {
         }
     }
 
-    /// The object of the world whose number comes next.
+    /// The object of the world that a head names by its number.
     ///
     /// # Safety
     /// The player is live, in a world.
-    unsafe fn object(&self) -> Option<raw::Item> {
-        let id = self.next(|from| from.u8());
+    unsafe fn object(&self, id: Option<ActiveIx>) -> Option<raw::Item> {
         // SAFETY: the caller's.
-        (id != NONE).then(|| unsafe { object_of(self.player.this, id) }).flatten()
+        id.and_then(|id| unsafe { object_of(self.player.this, id.index() as u8) })
     }
 
     /// What their kit has: nothing changes its numbers but what the world says does. And what their clips are at.
@@ -403,10 +445,17 @@ impl<'t> Reading<'t> {
         let (player, thread) = (self.player.this, self.player.thread());
         // SAFETY: as in `life`, after which nobody whose node was in a list of theirs takes it out.
         unsafe {
+            let head = &self.head;
             KitModifiers::of_player(player, thread).forget_nodes();
-            player.set_pending_item(self.object());
-            stamina::take(Some(player.stamina()), thread, Some(self.reader));
-            Supplies::of(player.inventory(), thread).load(Some(self.reader), self.own, self.context);
+            player.set_pending_item(self.object(head.hands.wanted));
+            head.check_wanted(player, thread);
+            let (spending, movement) = (head.stamina.spending_speed, head.stamina.movement_speed);
+            stamina::put(Some(player.stamina()), thread, &head.stamina(), spending, movement);
+            head.check_stamina(player, thread);
+            let supplies = Supplies::of(player.inventory(), thread);
+            supplies.load_header(&mut head.inventory(thread), self.own, self.context);
+            head.check_inventory(player, thread);
+            supplies.load_items(Some(self.reader), self.own, self.context);
             raw::engine_animation_restore(Some(player.event_channels()), self.clips, self.now.0);
         }
     }

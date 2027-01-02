@@ -30,7 +30,8 @@ fn checks(thread: &Thread) -> bool {
     })
 }
 
-/// Whether a save's gathered rows are held against the bytes the save wrote (`SKHID_CHECK_ROWS`, `player_rows`).
+/// Whether the rows a save gathers are held against the bytes the head's own writers write, and what a load puts back
+/// against the rows (`SKHID_CHECK_ROWS`, `player_rows`): asked of the environment once.
 static ROWS_CHECKED: GameCell<Option<bool>> = GameCell::new(None);
 
 pub(super) fn rows_checked(thread: &Thread) -> bool {

@@ -94,6 +94,11 @@ impl Parts {
         Parts(self.0 | 1 << part as u8)
     }
 
+    #[must_use]
+    pub const fn without(self, part: Part) -> Parts {
+        Parts(self.0 & !(1 << part as u8))
+    }
+
     pub const fn has(self, part: Part) -> bool {
         self.0 >> part as u8 & 1 != 0
     }

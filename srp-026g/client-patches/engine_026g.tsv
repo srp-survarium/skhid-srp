@@ -930,6 +930,7 @@ engine_called_each_step	-	-	void engine_called_each_step(unsigned int object, un
 engine_new_state	0x2d09c0	EAX:core	struct history_item *engine_new_state(struct core_world *core)	thunk	
 engine_state_emptied	0x324ad0	ESP+4:record	void engine_state_emptied(struct history_item *state)	stdcall	
 engine_state_make	0x324510	ESI:record	void engine_state_make(struct history_item *state)	thunk	
+engine_player_state_bytes	0x33fd00	EDI:record ESI:writer	void engine_player_state_bytes(struct saved_place *record, struct buffer_writer *writer)	thunk	
 engine_state_end	0x324910	ESP+4:record	void engine_state_end(struct history_item *state)	stdcall	
 engine_state_hash	0x325150	EAX:item ESP+4:mask	unsigned int engine_state_hash(struct history_item *state, struct presence_list *presence)	thunk	
 engine_player_save	survarium::base_player+0x38	ECX:player ESP+4:writer ESP+8:own ESP+12:clips ESP+16:kept	void engine_player_save(struct player *player, struct buffer_writer *writer, struct buffer_writer *own, unsigned char *clips, struct tree_slot *kept)	virtual	

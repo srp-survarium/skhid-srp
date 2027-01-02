@@ -1646,6 +1646,8 @@ va	name	source	ret_cleanup	result
 0x0033efc0	survarium::armor::`scalar deleting destructor'	manual	4	
 0x0033f0c0	survarium::armor::on_holder_assigned	manual	0	adds the item's per-type armour of each covered part into the body part's total (0x33F2DD) and its health/regeneration_speed (+9Ch/+A4h, 0x33F297) (observed)
 0x0033f3a0	survarium::armor::add_modifiers	manual	0	
+0x0033fd00	survarium::player_serialized_state::serialize	manual	0	
+0x0033fd80	survarium::player_serialized_state::deserialize	manual	0	
 0x0033fde0	survarium::player_history_item::serialize	manual	0	
 0x0033fee0	survarium::player_history_item::deserialize	manual	4	
 0x00341030	survarium::short_jump_start_state::selected_animations	manual	20	

@@ -12,3 +12,15 @@ replaces = true
 site = "player_state.load"
 handler = "on_load"
 replaces = true
+
+# where the game writes a player of a kept state as a world's bytes (a hash, an upload, a dump): the head's bytes, made
+# of the kept rows, before the state's own
+[[hook]]
+site = "world_bytes.head"
+handler = "on_written"
+
+# where the game has read a player of another game's world into a state: the head's bytes, read into rows where the
+# world was, are taken out of the state's
+[[hook]]
+site = "world_read.head"
+handler = "on_world_read"

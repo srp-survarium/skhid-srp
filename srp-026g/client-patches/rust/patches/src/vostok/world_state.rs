@@ -13,7 +13,7 @@ use super::saving::Saving;
 use super::ticks::{self, TickList};
 use super::world::read;
 use super::world_step::MatchWorld;
-use super::{bullet_manager, match_host, match_setup, match_statistics, world_context};
+use super::{bullet_manager, match_host, match_setup, match_statistics, player_kept, player_rows, world_context};
 use crate::raw::{self, site};
 
 /// What a world was at a time.
@@ -68,23 +68,31 @@ pub fn saved<'t>(ctx: &'t Context<'_>) -> (MatchWorld<'t>, State) {
 }
 
 impl MatchWorld<'_> {
-    /// The players who are in it, each with the kit they have and the one they chose.
+    /// The players who are in it. The head of each one's state (from the kit they have and the one they chose on) is
+    /// rows of the match's state, gathered where the player is saved and kept with the state; the state's own bytes are
+    /// their items and the rest. With `SKHID_CHECK_ROWS` the kits are written as a world has them, for who holds the
+    /// rows against the head's own writers (`player_rows::save_head`).
     pub fn save_players(&self, State(state): &State) {
         // SAFETY: as `now`; a state has room for each place of a match.
         unsafe {
             raw::engine_state_emptied(Some(*state));
             state.time().write(self.now().0);
-            for place in self.places().iter() {
+            let places = self.places();
+            player_rows::begin(self.thread, |place| places.has(place));
+            for place in places.iter() {
                 let (entry, to) = (self.place(place), state.players().at(place));
                 let writer = to.world().writer();
                 writer.place().write(place as u8);
                 let kit = read(entry.kit());
-                let out = Saving::of(Some(writer), c"world_state::save_players", self.thread);
-                out.u8(c"current_index", kit);
-                out.u8(c"target_index", read(entry.next_kit()));
+                if player_kept::rows_checked(self.thread) {
+                    let out = Saving::of(Some(writer), c"world_state::save_players", self.thread);
+                    out.u8(c"current_index", kit);
+                    out.u8(c"target_index", read(entry.next_kit()));
+                }
                 let player = entry.kits().at(kit.into()).player();
                 raw::engine_player_save(player, Some(writer), Some(to.own().writer()), to.clips(), Some(to.kept()));
             }
+            player_rows::kept(self.thread, match_host::StateId::of(*state), self.now());
         }
     }
 
@@ -212,6 +220,8 @@ impl<'t> Loading<'t> {
             // what a load of this state made before is kept with it (`match_host::Derived`)
             let state = match_host::Loaded::of(self.state);
             match_host::with(world.thread, |host| host.loads(Some(state)));
+            // the players' heads are rows of the match's state: the state's, before the first of them is asked
+            player_rows::restored(world.thread, state, self.time());
             // what happens in the world while it is loaded is no news
             world.core.is_loading().write(1);
             let then = presence::at(world.core, self.time());
@@ -256,9 +266,10 @@ impl<'t> Loading<'t> {
             let (entry, from) = (self.world.place(place), self.state.players().at(place));
             let (mut world, mut own) = (reader_of(from.world()), reader_of(from.own()));
             let (world, own) = (world.handle(), own.handle());
-            let [kit, next_kit] = RuleReader::from_raw(self.world.thread, Some(world))
-                .parse(|from| Some([from.u8()?, from.u8()?]))
-                .expect("state: a place's kits");
+            // their state begins with their kits, which are of its head: rows of the match's state; what the state itself
+            // has of them is the items and the rest, and a place it has nothing of was not in the world it is of
+            assert!(has_more(world), "state: a place's state");
+            let [kit, next_kit] = player_rows::kits(self.world.thread, place);
             entry.next_kit().write(next_kit);
             let is_another = read(entry.kit()) != kit;
             entry.is_another_kit().write(is_another.into());
