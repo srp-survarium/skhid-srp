@@ -110,15 +110,16 @@ impl Kept<'_> {
     }
 
     /// Puts it with its feet at a place, as that faces, which goes through a quaternion (0x7F763). In a world, the box
-    /// around it goes with it.
+    /// around it goes with it. The fourth float of where it is is nought (0x7F75D).
     pub(super) fn put_at(&self, place: &Transform) {
         let mut body = self.body();
         body.stand_at(Vec3::from_array(place.origin));
-        // SAFETY: as in `become_body`; the world it is in is alive as long as it is in it.
+        // SAFETY: as in `become_body`; the world it is in is alive as long as it is in it. Its place has four floats.
         unsafe {
             let object = self.native.object();
             write_rows(object.transform().basis(), through_quaternion(&place.basis));
-            write_floats(self.native.position(), body.origin.to_array());
+            let [x, y, z] = body.origin.to_array();
+            write_floats(self.native.position(), [x, y, z, 0.0]);
             if let Some(world) = self.native.world() {
                 QueriedWorld::of(world).moved(&QueriedObject::of(object));
             }
