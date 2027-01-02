@@ -148,7 +148,9 @@ impl<'t> Hit<'t> {
             let marked = player?.damage_collector();
             let pain = medical::Player::new(self.victim.thread, self.victim.this).pool(c"pain").expect("events: a body's pain");
             let before = if read(marked.victim()) == self.victim.place() { read(marked.fraction()) } else { 0.0 };
-            marked.fraction().write(gathered(before, self.pain, read(pain.maximum())));
+            // how much a hit's pain counts is a setting of the game's, read as the game reads it: at the hit (0x1F3D35)
+            let weight = read(raw::image::hit_mark_settings().amount());
+            marked.fraction().write(gathered(before, self.pain, read(pain.maximum()), weight));
             marked.time().write(self.now.0);
             marked.victim().write(self.victim.place());
             hit_marker::collector_hit(marked, place, bullet)

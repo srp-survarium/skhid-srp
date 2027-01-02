@@ -140,8 +140,10 @@ pub fn once_more(damage: f32, most: f32) -> Option<Counted> {
 }
 
 /// How much of all the pain that somebody bears, `most`, the last hits of a shooter on them did, with one that did `pain` more.
-pub fn gathered(before: f32, pain: f32, most: f32) -> f32 {
-    let share = 1.0 / most * pain + before;
+/// `weight` is the game's setting of how much a hit's pain counts there (`hit_mark_damage_amount_koef`): the game reads it
+/// at each hit, so it is handed in, whatever it is today.
+pub fn gathered(before: f32, pain: f32, most: f32, weight: f32) -> f32 {
+    let share = weight / most * pain + before;
     if 0.0 >= share {
         0.0
     } else if 1.0 >= share {
@@ -157,7 +159,9 @@ mod tests {
 
     #[test]
     fn hits_gather_to_all_there_is() {
-        assert_eq!([gathered(0.25, 25.0, 100.0), gathered(0.9, 25.0, 100.0), gathered(0.1, -25.0, 100.0)], [0.5, 1.0, 0.0]);
+        let gathers = |before, pain| gathered(before, pain, 100.0, 1.0);
+        assert_eq!([gathers(0.25, 25.0), gathers(0.9, 25.0), gathers(0.1, -25.0)], [0.5, 1.0, 0.0]);
+        assert_eq!(gathered(0.25, 25.0, 100.0, 2.0), 0.75);
     }
 
     #[test]
