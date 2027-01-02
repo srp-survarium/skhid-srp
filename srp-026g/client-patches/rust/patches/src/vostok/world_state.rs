@@ -209,6 +209,9 @@ impl<'t> Loading<'t> {
         let world = &self.world;
         // SAFETY: `of`'s contract; both know the places of the match alone.
         unsafe {
+            // what a load of this state made before is kept with it (`match_host::Derived`)
+            let state = match_host::Loaded::of(self.state);
+            match_host::with(world.thread, |host| host.loads(Some(state)));
             // what happens in the world while it is loaded is no news
             world.core.is_loading().write(1);
             let then = presence::at(world.core, self.time());
@@ -342,6 +345,7 @@ impl<'t> Loading<'t> {
 
     /// The world is as the state was: what happens in it from now on is news.
     pub fn end(self) {
+        match_host::with(self.world.thread, |host| host.loads(None));
         // SAFETY: `of`'s contract.
         unsafe { self.world.core.is_loading().write(0) };
     }
