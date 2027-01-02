@@ -62,6 +62,91 @@ Also: `cargo check` of the patches crate (i686) and of `game-core`, `recoil`, `w
 `survarium`, `session` and `match-server`: no error, no warning. The patches crate's tests: 1,112 pass, 3 ignored.
 `game-core`'s: 155 of 156 pass.
 
+### Parts 2m, 2n and 2o, and patch 424's check
+
+2027-01-02, branch `fix/theseus-match-zones`. Written, built and native-tested; not played, not released, not on main.
+
+First on the exe of #5148's tip (3120219148; SHA-256 `59b1b82f…8fb1`, the bytes of 9b40b03968's), then, after the one
+fault below was fixed, on the exe of 99603f6fd1 (SHA-256 `e6997e07…7994`): the original exe against the built one on one
+CPU, each check once and in full.
+
+| Part | Check | Rows | Differ | Told | On the tip's exe |
+|---|---|---|---|---|---|
+| 2m | `check_zones_026g.py` | 20,000 | 0 | 405 of 405 | the same |
+| 2m | `check_usables_026g.py` | 20,000 | 0 | 37 of 37 | the same, of rows without a user who left |
+| 2n | `check_battery_026g.py` | 20,000 | 0 | 107 of 107 | the same |
+| 2n | `check_battery_hit_026g.py` (Unicorn) | 68 things said | 0 | | the same |
+| 2o | `check_inventory_026g.py` | 20,000 | 0 | 280 of 280 | the same |
+| patch 424 | `check_entry_kit_026g.py` (Unicorn) | 4 things said (7 cases, 500 drawn) | 0 | | the same |
+
+"Told" as above; what a check cannot tell is named in its `untold` with the reason. The Unicorn checks say things one by
+one: each of them holds.
+
+Found, by reading the port against the original, not by a check:
+
+- Patch 513, who uses a thing in a loaded world (`vostok/usables.rs`, `Usable::resolve`): it asked the world for the
+  active player of each place a world names as a user, and stopped the game when there was none. The original
+  (`usable_object::post_deserialize_resolve`, 0x2F8520 to 0x2F8533) takes the player of the place's kit from the world's
+  places and never asks who is active. Nothing ends the use of somebody who leaves the match (neither the original's
+  `base_player::remove` nor ours), so a world has them as a user of a crate, a container, a battery or a trap until their
+  place plays again, and every game that loaded such a world would have stopped. Fixed in 99603f6fd1. The check's rows had
+  every user's place playing, so no row told it; now a user's place plays three times in four, and the exe before the fix
+  stops on such a row (signal 4 in the arena: its own report).
+
+What the two Unicorn checks needed to run on an exe whose respawn rule and battery are Rust:
+
+- `check_entry_kit_026g.py` ran the middle of `spawn_player` (0x316DDA to 0x316DE6), which is a trap here. Both exes run
+  the whole function now (0x316DA0), with the rule's `kit_changed` and the players' `initialize` and `insert` as stand-ins
+  that say who was told what. One thing differs and has its row in the plan's Differences: the original hands the rule
+  the whole word it was given for the place, ours the place.
+- `check_battery_hit_026g.py` made a reader of a world that was only a cursor, guns whose items had no dictionary entry,
+  and stood in for five of the seven writers. Ours reads within a reader's begin and size, asks an item's entry when a
+  kill is counted, and writes three floats where the original writes a float3: the check's things are whole now, as the
+  game's are. Nothing of what it says was changed.
+- Both take `--patched <built exe>`; without it they link the tree as before.
+
+How many instructions a call takes (`count_calls_026g.py`, new: a check's own rows in Unicorn, each call counted from its
+first instruction to its return, with what it calls). 40 rows of each check, seed 1, the exe of #5148's tip; least,
+middle and most of a call in the original and in the built exe:
+
+| Function | Calls | Original | Built | Middle, built to original |
+|---|---|---|---|---|
+| An anomaly's tick (0x31B5B0) | 316 | 82, 4,641, 655,159 | 112, 8,959, 1,048,855 | 1.93 |
+| A zone's tick, no anomaly's (0x319A70) | 76 | 245, 11,023, 151,826 | 1,979, 14,802, 240,335 | 1.34 |
+| A base's zone's tick (0x31AC60) | 22 | 230, 72,960, 251,628 | 2,314, 117,348, 387,322 | 1.61 |
+| A zone's effect's time (0x31A520) | 24 | 546, 829, 2,637 | 756, 988, 4,740 | 1.19 |
+| A battery's tick (0x301240) | 117 | 128, 142, 3,154 | 316, 343, 6,632 | 2.42 |
+| Is a battery carried (0x3018C0) | 117 | 6, 6, 6 | 132, 138, 144 | 23 |
+| May a battery go (0x301270) | 117 | 13, 13, 21 | 138, 148, 161 | 11 |
+| A tick at an ammo crate (0x2F8120) | 34 | 4, 356, 356 | 80, 2,676, 2,701 | 7.5 |
+| May a crate be used (0x2F8080) | 35 | 10, 10, 340 | 108, 108, 1,892 | 11 |
+| What is at hand (0x2FE7F0) | 48 | 38, 159, 272 | 192, 381, 576 | 2.4 |
+| A kit's weight (0x2FC6E0) | 18 | 4, 380, 491 | 89, 994, 1,338 | 2.6 |
+| A place enters the match (0x316BC0, patch 424's check) | 310 | 4 | 102, 155, 267 | 39 |
+| A place's spawn (0x316DA0, patch 424's check) | 102 | 63, 73, 73 | 283, 308, 308 | 4.2 |
+
+All calls of the rows together: zones 12.9 million in the original and 20.0 million in the built exe (1.55 times),
+batteries 0.53 and 0.90 million (1.68), what a player has 0.10 and 0.17 million (1.77), what is used 0.32 and 0.40
+million (1.25). The way from a hooked function into our code and back is 70 to 130 instructions by itself (a function of
+3 instructions is 69 here). Nothing was made faster yet: these are where that starts.
+
+Read, not run, against the original exe's code:
+
+- The anomalies players know (the Sponge and its clouds, the maps' own with their zones, states, containers and grown
+  artefacts, the Keeper's pool), the bases' zones and the sensors of traps and respawns: every branch from living native
+  code into 2m's functions goes to a start that is hooked, no row of `engine_026g.tsv` and no slot of a table
+  that a patch copies (the Sponge's over the Rattle's, its inflictor's) leads into a trap, and what our older hooks did
+  inside these functions is in the Rust: the cloud's charge after the share of a step, who is to blame for its hits,
+  patch 192's two lists, patch 179's protection, the trap's bypass, the Keeper's registration. No mode makes a zone grow or
+  move: nothing but an anomaly's states turns one on and off.
+- 2n and 2o, every place where ours stops the game: the original dereferences the same null or reads past the same list
+  there, but for those of a broken world, which have their rows in the plan's Differences now. None of them asks who is
+  active: a place that left is found by the world's places, as in the original.
+
+Not done: no game was started; no replay of a match went through this exe (level 3); `gone-code`, `hook-entry`, the
+patches crate's tests, `game-core`'s (which this branch does not change) and Clippy did not run. `cargo check` of the
+patches crate (i686) with the fix: no error, no warning.
+
 ### Found
 
 - `game-core`'s `walk::tests::a_step_is_as_long_as_its_clip_up_to_a_length` fails (`crates/game-core/src/walk.rs:61`):

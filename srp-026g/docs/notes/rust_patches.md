@@ -264,7 +264,7 @@ handler = "on_spot"
 ```
 
 ```
-# sites_026g.tsv   -- site, va, kind, callee, span, exits, what
+# sites_026g.tsv   -- site, va, kind, callee (`bare` for a lohook with a bare entry), span, exits, what
 input_builder.spot_query   0x242196   call   engine_action_present   -   -   the input builder's last action query (spot)
 
 # engine_026g.tsv   -- the callee's row carries the typed signature
@@ -307,6 +307,36 @@ kept, the right bytes cleaned):
   What it replaces, and whatever only that code called, is gone: run
   `gone_026g.py <original> --write` after such a hook, and the build writes
   `int3` over what `gone_026g.tsv` lists;
+- a call of ours to a function that is ours: a function that a lohook with
+  `replaces = true` stands at the start of, to its `ret`, is our own code, and
+  a call of it by the game's address would go the game's way in (the jump at
+  the address, the entry's save of the whole machine, the shim, and back). So
+  for each row of `engine_026g.tsv` that can lead to such a function the build
+  makes a function of the row's own name (`vostok::direct`, in the generated
+  glue; `raw` hands it on in the place of the game's, which it has as
+  `<name>_native`): it lays out the registers and the stack's words that the
+  row's arguments are to the game, as the entry would have saved them, and
+  calls the handler. A row of an address goes there always; a virtual row asks
+  the method in the object's table first, and a `pointer` row the function it
+  is given, and both call the game's own for any that is not ours. Nothing of
+  a patch changes for it, and no patch need know which of its neighbours is
+  Rust. A hook that replaces shares its site with nobody (the generator refuses
+  an `order` on one), so the handler is all that hangs on the address. Left to
+  the game's address: a function whose exit is no `ret` of the row's cleanup, a
+  site that holds a register the row does not give or the word of its return
+  address, an answer in ST0;
+- a bare entry: a lohook's site whose `callee` column says `bare` is a
+  function's start that stands in place of the whole function and that no code
+  which still runs calls or jumps to directly (the generator refuses any other:
+  `bare_refused`). Whoever calls through a table or a pointer keeps the plain
+  convention, in which the xmm registers and the x87 stack are the callee's, so
+  the entry keeps the general registers and the flags, as every lohook's, and
+  nothing of the floating-point machine: 18 instructions around the shim where
+  the full entry has 56. Its handler has no xmm registers (`Context`'s
+  accessors stop the game). A direct caller may keep a value in an xmm register
+  across a call, or take an answer back in one: the game was compiled whole,
+  and of its about 143,000 direct calls some 270 are followed by a read of one
+  of xmm1..7 before any write of it (counted 2027-01-02);
 - `code`: a hand-written cave the site jumps to, linked into `patches.code`
   with a byte limit (the escape hatch for what no typed kind fits);
 - `lohook`: a detour jumped to from a span (>= 5 bytes, branch-free so

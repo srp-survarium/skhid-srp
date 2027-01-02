@@ -3947,8 +3947,9 @@ def generate_sources(original=None):
     import engine_026g
     import localization_026g
     try:
-        files = {**engine_026g.outputs(),
-                 **hooks_026g.outputs(exe=hooks_026g.original_reader(original) if original else None),
+        exe = hooks_026g.original_reader(original) if original else None
+        files = {**engine_026g.outputs(direct=hooks_026g.direct_symbols(exe=exe)),
+                 **hooks_026g.outputs(exe=exe),
                  localization_026g.RUST_TABLE: localization_026g.rust_table().encode()}
     except (engine_026g.Refused, hooks_026g.Bad, ValueError) as error:
         sys.exit(f"the arena's generated sources: {error}")
