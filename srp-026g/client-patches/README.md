@@ -8999,10 +8999,10 @@ original could walk on an answer from before.
 
 **Its settings** are the game's `cc_` console variables, which `startup.cfg` sets as the game starts (its commands are run with
 kind 1, and only they may set a variable of that kind: the console and `user.cfg` pass 2, `console_commands::execute`
-0xEBAA7). Each time a controller is asked for a step, or whether it stands on ground, `vostok::controller::settings` reads
-the 29 words the original's code read them from (`fields_026g.tsv`, `walk_settings` and the rows after it) and hands them
-to the step, so a `cc_` line a content patch changes is followed as the original followed it. The crate holds no number
-of theirs. `cc_slope_slide_full_dot`, which the file also sets, no code of the exe reads.
+0xEBAA7). Where a physics world is made (the lobby's, a match's: both after those commands), `vostok::controller::settings`
+reads the 29 words the original's code read them from (`fields_026g.tsv`, `walk_settings` and the rows after it) into
+the world, and a step is handed the world's by reference, so a `cc_` line a content patch changes is followed as the
+original followed it, and a step pays nothing for it. The crate holds no number of theirs. `cc_slope_slide_full_dot`, which the file also sets, no code of the exe reads.
 
 `tools/check walk-step` runs the whole step of both exes natively: bodies made by the game's own constructor, in made-up
 yards of slopes, stairs, walls, corners, low ceilings, round things, piles and meshes, 32 steps each, walking, sprinting,
@@ -9011,8 +9011,9 @@ be the original's, bit for bit, and every landing told with the same speed and t
 conditional jump of the original's step is turned the other way, one at a time, and must be told. On eight seeds, 64,000 lives
 and 2 million steps, every one is the original's, bit for bit.
 
-The check sets the console variables in both exes' words before a body is made: for 8,000 bodies as `startup.cfg` has them,
-for 2,000 more to other values, each body its own, and asks `on_ground` after every step. `--settings` checks that too: the
+The check sets the console variables in both exes' words before a body and its world are made (the built exe's world is
+made anew for every body): for 8,000 bodies as `startup.cfg` has them, for 2,000 more to other values, each body its own,
+and asks `on_ground` after every step. `--settings` checks that too: the
 original is run with one variable held at the file's value whatever a body asks for, as a step with that number written
 into it would be, and must be told from the original, for each of the 29.
 

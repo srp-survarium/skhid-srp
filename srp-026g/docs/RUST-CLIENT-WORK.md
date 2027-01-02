@@ -13,11 +13,17 @@ literals in the step. All were equal to what the game's `startup.cfg` sets, so n
 file is one of `resources.db`, and a content patch that changed one of its `cc_` lines would have changed nothing.
 
 Now `vostok::controller::settings` reads the 29 words the original's code read them from (`fields_026g.tsv`,
-`walk_settings` and the four rows after it) each time a controller is asked for a step or whether it stands on ground,
-and hands them to the step. The words are written by the exe's static initializers and by `startup.cfg`'s commands as
+`walk_settings` and the four rows after it) where a physics world is made, into the world, and a step is handed the
+world's by reference. The words are written by the exe's static initializers and by `startup.cfg`'s commands as
 the game starts (`game::on_configs_loaded` 0x1EA210), and by nothing after: `console_commands::execute` takes a variable
-of their kind (1) from that file alone (0xEBAA7; the console and `user.cfg` pass 2). So reading at each call gives what
-a read at the match's start would, and there is no copy to own.
+of their kind (1) from that file alone (0xEBAA7; the console and `user.cfg` pass 2). Both worlds the
+game makes (the lobby's, a match's) are made after those commands, so the world's values are what the original read at
+each use. A walker in no world is asked nothing but whether it stands, and reads the words then.
+
+They were read at every call first. Counted under Unicorn on the walk check's bodies (16 bodies, 32 steps each), that
+cost a step 154 instructions more than revision 118's exe (of some 38,700, the middle step) and `on_ground` 108 more
+(of 205). Read once, a step costs 8 more in the middle and `on_ground` 6. #5161 works on the same step: who merges
+second rebases.
 
 Read in the original for this:
 
@@ -35,8 +41,8 @@ Read in the original for this:
   inside it. Its `execute` 0x1E8FC0 writes the value in radians a second to 0xAA7280 and a multiple of it to 0xAA727C;
   no code has either address but that function. No reader, native or Rust, and no Rust constant.
 
-Checks, on the original and the exe of this branch (built at `aa812d37eb`, sha256
-`cb6715d46f82c459e1b57212d1e32cf5bbe5c0a7ab10a0b42719355372b727a7`), each by `tools/port check <name> <exe>`:
+Checks, on the original and the exe of this branch (the code of `be8320a7ef`, sha256
+`35f2748d64571110838484943b27a4eea0fd0768dcdfe026164207ec1c7d62d9`), each by `tools/port check <name> <exe>`:
 
 | Check | Rows | Differ |
 |---|---|---|
@@ -50,8 +56,8 @@ Checks, on the original and the exe of this branch (built at `aa812d37eb`, sha25
 `walk_step --settings` on the original: each of the 29 variables, held at the file's value where a body asks for
 another, is told from the original (the fewest: 2 bodies of 485 for `cc_low_ceiling_slide_bouncing_factor`, 3 of 502 for
 `cc_impassable_slope_down_slide_offset`, 4 of 488 for `cc_round_shapes_max_radius`). Against revision 118's own exe
-(sha256 `78d4a53b...2dd23`, the numbers written in) the same check passes its 250 bodies with the file's settings and
-fails 890 of the 2,000 with their own.
+(sha256 `78d4a53b...2dd23`, the numbers written in) the same check passes all 8,000 bodies with the file's settings
+and fails 887 of the 2,000 with their own.
 
 One difference came out of the new rows, now in the plan's table: with another `cc_move_step_margin` than 0.04 the
 original's move cylinder has Bullet's first margin on a body's first sweep (10 of 2,000 bodies parted there). The check

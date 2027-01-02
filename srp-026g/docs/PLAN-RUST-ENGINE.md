@@ -235,11 +235,14 @@ differences says, and Bullet's native code is unreachable.
   world (`walk_step.rs`), whose order then decides the ties as it does today.
 - The controller stays where it is in the game's memory: read once at the start of a step into a typed
   value, written back once at the end. The match still saves and loads it with the game's code, until part 2.
-- The walk's console settings (`cc_...`) are the game's: each time a controller is asked for a step, or whether it stands on
-  ground, the adapter reads the 29 words the original's code read them from (`vostok::controller::settings`) and hands them
-  in. `startup.cfg` sets them as the game starts, and nothing after: only that file's commands may set a variable of
-  their kind (`console_commands::execute` 0xEBAA7; the console and `user.cfg` pass another). So a read at each step is the
-  original's, and no copy can go stale. The file's thirtieth line, `cc_slope_slide_full_dot`, sets a float no code of the exe reads.
+- The walk's console settings (`cc_...`) are the game's: where a physics world is made, the adapter reads the 29 words the
+  original's code read them from (`vostok::controller::settings`) into the world, and a step is handed the world's by
+  reference. `startup.cfg` sets them as the game starts, and nothing after: only that file's commands may set a variable of
+  their kind (`console_commands::execute` 0xEBAA7; the console and `user.cfg` pass another). Both worlds the game makes, the
+  lobby's and a match's, are made after those commands (the lobby's menu by `on_configs_loaded`'s own chain of callbacks),
+  so the world's values are what the original read at each use. Read at every call they cost a step 154 instructions more
+  and `on_ground` 108, half as much again as it took; read once 18 and 6 (means, counted under Unicorn, the work
+  log). A walker in no world is asked nothing but whether it stands, and reads the words then. The file's thirtieth line, `cc_slope_slide_full_dot`, sets a float no code of the exe reads.
 - The nine caches (257 answers each, about 180 KB a body) are not ported. A cache is emptied only when its body goes, so its
   answer can be older than a door or a box that moved since; Rust always asks the world. A row of the differences table.
 - What stays native: `initialize`, `insert`, `remove`, the transforms, saving and loading, `on_ground`, `end_jump`. Rust
@@ -865,7 +868,7 @@ until its simulation passes the same replays.
 | 2026-12-23 | One walk step for the game and the bots, each with its own world behind a trait | mine |
 | 2026-12-23 | The walk's settings are numbers in the code, as the game's `startup.cfg` sets them. The console variables that held them (`cc_...`) do nothing now | mine |
 | 2026-12-23 | A walk step keeps no answers from one step to the next | mine |
-| 2027-01-02 | The walk's settings are read, not copied. This takes back the row of 2026-12-23 above: `startup.cfg` is a file of `resources.db` that a content patch can change, and a line of it for a setting held as a number in the code would have changed nothing, without a word. The adapter reads the game's own words when a controller is asked, as the original's code did, and the physics crate holds no number of theirs. The server runs no game and its game data has of `startup.cfg` the size and the sum alone, so the bots keep a copy of the file's numbers, the server's own (`mapdata`'s `controller::tick::LIVE`): a release that changes a `cc_` line changes that copy and builds the bots' maps again | the owner's rule |
+| 2027-01-02 | The walk's settings are read, not copied. This takes back the row of 2026-12-23 above: `startup.cfg` is a file of `resources.db` that a content patch can change, and a line of it for a setting held as a number in the code would have changed nothing, without a word. The adapter reads the game's own words where a physics world is made, after `startup.cfg` has set them and before any walker steps, and the physics crate holds no number of theirs. The server runs no game and its game data has of `startup.cfg` the size and the sum alone, so the bots keep a copy of the file's numbers, the server's own (`mapdata`'s `controller::tick::LIVE`): a release that changes a `cc_` line changes that copy and builds the bots' maps again | the owner's rule |
 | 2026-12-23 | Thrown things get a small step of our own, not Rapier: three kinds of body, nearly always alone. Rapier would need a second copy of the map, an allocator, and patches for the same bits | mine, against the first plan |
 | 2026-12-23 | Contacts of thrown things are found anew in every step, so a rollback cannot make two games part | mine |
 | 2026-12-23 | Lists from the physics world are ordered by distance, not by the box tree, so two games never deal a blast's damage in two orders | mine |
