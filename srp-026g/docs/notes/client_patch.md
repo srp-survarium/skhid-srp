@@ -7206,3 +7206,38 @@ The owner: "the game starts with not all textures fully loaded, can we make maps
   are streamed as before.
 - **Not measured**: how long the wait is. The patches' log says it: `match_start: the loading screen waited for the
   match's textures, ms N`.
+
+### 3.162 The statistics' word of the players in the match starts at 0 (written 2027-01-02, README patch 579) — PROVEN in the code and under Unicorn; not run in a game
+
+- **The word.** `m_active_in_match_players_mask`, the shared statistics' +31C4h (the handler's +31CCh), the last word of
+  the statistics' tail in a world (snapshot_rules.md section 3.3). Written by the tdm rule's entry and leave alone, the
+  whole word from the rule's +124h (0x3165BB, 0x31660E), and by the statistics' deserialize (0x2F5C84); read by their
+  serialize (0x2F5BC4) and by finish_match (0x2F4D3A: a place whose bit is set counts event 11 at the match's end).
+- **The fault.** The constructor (0x2F4B40) zeroes +31A0h, +31C0h, +31C8h and the points, and sets the winner; the
+  reset between matches (0x2F4C20, by the handler's clear 0x26D880) the same but +31A0h. Neither writes +31C4h, and
+  start_match (0x26D8D0) does not. The handler is the network client's, made once (0x26D75B), so the word a match ends
+  with is the word the game's next one begins with: in the modes without the tdm rule for the whole match, in Team
+  Deathmatch until the first entry. What recordings show of it is in snapshot_rules.md section 3.3: it never put
+  games out of step, since every game starts from the first world handed out.
+- **The site.** `statistics.match_start`, a lohook at 0x26D95A (`mov dword [esi+31E4h],3`, ten bytes; ESI the
+  handler), replayed after the handler. start_match is the handler's slot +3Ch, called once a match: by
+  network_client::on_match_ready (0x27AD07) and by the replay client (0x219141), each under the option 0xAA2FF0 and
+  each right before the match's first `game_world_core::serialize` (0x27AD15, 0x21914B). The only other write in the
+  function is patch_026g.py's `STATISTICS_COUNT` at 0x26D8F3.
+- **Why there.** It is where the statistics become the match's: start_match stores the handler in the core (+18FA8h,
+  0x26D8E7), and the world's serialize and apply reach the statistics through that pointer alone (0x2D265F,
+  0x2D2B18). So the 0 is in the first world a game writes, and no world can have been loaded before it. The reset is
+  no place for it: it runs only under the same option and after the match, and a game's first match has none before.
+- **What is kept.** A world's load writes the word it carries, as before, so a late joiner, a resync and a rollback
+  have the match's word. The tdm rule writes its mask at every entry and leave, as before: the patch changes a Team
+  Deathmatch's worlds only before the first entry, where the rule's own mask is 0 too.
+- **`statistics_start.rs`**: `Starting::at` (vostok/statistics.rs) takes the handler's statistics at the site,
+  `nobody_in_match` writes the word. No state of its own.
+- **Checked**: `check_statistics_start_026g.py` (`tools/check statistics-start`), both exes on the same made-up
+  objects, over four left words: the constructor leaves the word in both; start_match keeps it in the original and
+  writes 0 in the build, every register and every other byte the original's; the serialized world is the original's but
+  for the word; the tdm rule's entry gives its mask in both; a world with another word, loaded, is taken and written
+  again by both; after the reset the next start_match begins with the last match's word in the original and with 0 in
+  the build.
+- **Replays and older games.** Nothing a match decides reads the word, and a recording's key frames carry the word its
+  games had, which a load keeps: a replay of an older match plays out as before. `simulation_changes.tsv` has no row.

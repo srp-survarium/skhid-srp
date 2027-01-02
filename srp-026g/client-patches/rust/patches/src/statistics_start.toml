@@ -1,0 +1,10 @@
+# Patch 579: the statistics' word of the players in the match is 0 at a
+# match's start; the game never set it there, and in the modes without the
+# Team Deathmatch rule never at all (docs/notes/snapshot_rules.md section 3.3).
+# The site is sites_026g.tsv's; the logic is statistics_start.rs.
+name = "statistics_start"
+patch = 579
+
+[[hook]]
+site = "statistics.match_start"
+handler = "on_match_start"
