@@ -3,6 +3,66 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2027-01-02 — Networking back on main (stage 0), then the match transport (T4)
+
+Branch `feat/net-rust`, from main at 35201781f6 (revision 118).
+
+### What existed of T0 to T3, and where
+
+None of the old branches is on the remote: every commit named here is a local one of the machine the work was done on.
+
+| Package | Code | Where | State today |
+|---|---|---|---|
+| T0 | this plan and log | main | current |
+| T0 | `scripts/rust-client-transition/` (`check.py`, `capture_game.py`, `check_arena.py`, five `check_*_native.py`, `arena-probe/`) | 50defd1f46 | not brought: it builds and runs the C `peer_prediction_*` sources and the `pp_rust_*` entries, which main does not have. Its evidence folders of 2026-11-03 are gone |
+| T1 | `client-runtime::owner` (`Owner<T>`, epochs, one pending replacement) | 50defd1f46, the same bytes at cee30ecb4a | brought |
+| T1 | `vostok/runtime.rs` (thread gate), `vostok/platform_cache.rs` | 50defd1f46 | not brought: written over the old generated imports; main's `vostok` has `GameCell`, `Lock` and `YieldingLock` |
+| T2 | `client-runtime::{peer, peer_bank, rendezvous, connection, projection}` with the C oracles under `tests/` | 50defd1f46; later with `login` at cee30ecb4a (`feat/direct-paths-exe`) | brought from cee30ecb4a |
+| T2 | the exe's part, first way: `peer_prediction_*.c/.asm`, `pp_rust_*`, `vostok/{peer_connection, native_projection, crypto, peer_runtime, peer_socket}` | 50defd1f46 | not brought: the arena framework replaced it |
+| T2 | the exe's part, second way: patch `peer_prediction` (`.rs`, `.toml`), eight `vostok/peer*.rs` files, `check_peer_prediction_026g.py` (written, never run) | cee30ecb4a | not brought: it changes the exe, and its pull requests (#3548, #3549, #3557) were closed on 2026-12-13 |
+| T2 | the servers' part: `match-server/src/v026g/prediction.rs`, `session/src/prediction_credentials.rs` | 50defd1f46; 35c3feaca6 and 0cf641eab3 of the closed #3557 | not brought |
+| T3 | `net-protocol` (`seq`, `table`, `ack`, `wire`, `time`, `input`) | 50defd1f46 | brought, with what main changed in the server's codec since |
+| T3 | the servers' use of it: `udp-transport::{seq, table, ack, wire}` as facades, `survarium::v026g::match_msgs` reading inputs and times with it | 001f0abb42 (the tracked changes of that checkout on 2026-11-16; 50defd1f46 holds only its untracked files) | brought, three-way against 8a72cd9da5, the commit it was written on |
+| T3 | `udp-transport/tests/protocol_migration.rs` and the frozen codec beside it, `survarium/tests/input_protocol.rs` | 50defd1f46 | brought; the frozen codec is main's of today |
+| T5, T6 | `crates/sync-core` (clock, confirm, land, pacing; 2,338 lines) and `client-patches/rust/netcode` | e0e44e199c (`netcode-client-dev`, 2026-10-26) | not brought: a first design of T5 and T6, to be read when they start |
+| T5, T6 | the server's side of the same | 4dd498bcd0 (`netcode-069-server`) | not brought |
+| T6 | rollback pacing, patch 325 | 2b1cd44842 (`perf/rollback-pacing`) | not brought: declined on 2026-12-17 |
+| T3 | message and world envelopes | 66e40695d4 (`fix/transport-envelope`) | on main since, as `srp-validate` |
+
+### Stage 0: the crates on main's tree
+
+No behaviour of the game or of a server changes: the exe's arena does not link these crates yet, and the servers read and
+write the same bytes.
+
+- `crates/net-protocol` and `crates/client-runtime` are members of the workspace.
+- Main's changes to the server's codec since 8a72cd9da5 are in `net-protocol` now: the world receipt's prefix, the
+  lengths of a client report's and an executable upload's carrier (from `srp-validate`, which `net-protocol` depends on
+  for them), a world of up to 0xF000 bytes, and one mask byte for an empty roster.
+- `udp-transport`'s `seq` and `table` are re-exports; `ack::encode` and `wire::parse` keep their signatures over the
+  shared code. `srp-validate` is a dependency of its tests only.
+- `survarium::v026g::match_msgs` takes `TICK_MS`, `sdiff8`, `tick_byte`, `tick_time`, the 0xDC and 0xDD readers and a
+  relay's value bytes from `net-protocol`.
+- The frozen codec that `protocol_migration.rs` compares with is main's `ack.rs` and `wire.rs` of 35201781f6, so the
+  comparison is with what the servers ran the day before.
+
+Checks on this tree (host, `cargo test`): `net-protocol` 14 and its doctest; `client-runtime` 37 (the peer machine and
+the rendezvous against their C oracles) and 2 doctests; `udp-transport` 101 (the 5 of `seq` and `table` run in
+`net-protocol` now), its `srp-relay` 6, and the 4 of `protocol_migration`, which compare the shared codec with main's
+frozen one over every id and fragment shape, 65,536 length prefixes and 65,536 made-up and mutated datagrams a table and
+direction; `survarium` `v026g::match_msgs` 150 and `input_protocol` 4. Not run: `cargo:match-server` and the other
+crates that depend on these, the i686 build of the two crates, the exe's link (nothing of the exe changed).
+
+Where the old code falls short of what new hot code has to meet, and what was done:
+
+| Where | What | Client's path? |
+|---|---|---|
+| `udp-transport::wire::parse` | a `MessageBuffer` (6 KB on x86-64) made and a `Vec<Message>` collected for every datagram | no: the servers'. Left |
+| `udp-transport::ack::encode` | the tail as a `Vec<u8>` | no. Left |
+| `udp-transport::Transport` | `Vec`, `VecDeque` and `HashMap` per connection, a `Vec<u8>` per message and per datagram, `Event::Message { payload: Vec<u8> }` | no. Left; the client's transport shares none of it |
+| `net-protocol::wire::MessageBuffer` | 252 descriptors of 16 bytes (i686), filled per datagram | yes: one buffer lives in the connection and is used again; its size is asserted in the transport's tests |
+| `net-protocol::ack::encode` | builds its bytes bit by bit (`group`, `bit`) | yes: measured with the transport's benchmark, see T4 |
+| `client-runtime::{peer, rendezvous}` | fixed arrays, no allocation; states are enums | not on the match transport's path |
+
 ## Physics and collision in #5104
 
 2026-12-29. Integrated the eight parts of the Rust physics world with

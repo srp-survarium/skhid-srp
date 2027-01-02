@@ -52,7 +52,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | A8 | Animation: how skeletons, clips and tracks come into memory | **built**, not played (patches 573, 575, more of 562); patch 574 leaves out two cooks nobody asks |
 | A9 | Animation: scenes of clips, which windmills, fans and strips of cloth on maps play | **built**, not played (patches 576, 577) |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
-| 3 | Networking and rollback | open, first part on an old branch |
+| 3 | Networking and rollback | **in work** on `feat/net-rust`: the protocol crates are back on main's tree and the servers use them; the match transport (T4) is next |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
 | 5 | First person: weapon in hands, camera, sounds, particles | open |
 | 6 | Renderer on wgpu | open, shaders recovered on `feat/shader-sources` |

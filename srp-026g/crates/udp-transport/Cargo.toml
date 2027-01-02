@@ -7,8 +7,12 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+# the wire format the client's transport shares: sequence arithmetic, tables, ACKs, framing
+net-protocol = { workspace = true }
 log = { workspace = true }
 # srp-relay: report the open flows when it is stopped
 libc = { workspace = true }
-# the client reports' carrier length (client patch 126 on), from their codec
+
+[dev-dependencies]
+# the carriers the tests build (client reports, executable data) come from their codec
 srp-validate = { workspace = true }

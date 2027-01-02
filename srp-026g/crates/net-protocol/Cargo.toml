@@ -1,0 +1,11 @@
+[package]
+name = "net-protocol"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# the patched client's E0 carriers (reports, executable data): their lengths, from their codec
+srp-validate = { workspace = true }

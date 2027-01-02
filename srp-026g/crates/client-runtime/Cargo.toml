@@ -1,0 +1,13 @@
+[package]
+name = "client-runtime"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+net-protocol = { workspace = true }
+
+[dev-dependencies]
+sha2.workspace = true
