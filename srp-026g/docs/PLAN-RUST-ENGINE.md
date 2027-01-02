@@ -696,6 +696,10 @@ In this order, because each uses the ones before:
   comes, patch 494 before each step and after the last of a move.
 - What hangs on the tick's length (rule 7): this is where the tick is. A step's length is one constant handed to `Steps`
   (`Tick::MS`, 50 ms); when the first one ends the world says.
+- `-dump_hashes` (tick_events 0x2D2432..0x2D254C): at every stop the world is laid into a state that is nobody's, on the
+  stack as in the original, and that state's hash is a line of the game's log (`hash : <s>.<ms> 0x<hash>`, the channel
+  `atomic_tick`). Two games that play one replay are compared by those lines, and `SKHID_WORLD_DUMP` writes the world
+  from inside that hash. The first writing of the step had left it out: no replay could be compared (found 2027-01-02).
 - Still the game's: which state a move goes back to and to which time (`move` 0x2D2E40), the states' memory, the inputs'
   events, the nodes of the tick lists and what the game's own things do when they are called, the effects' player.
 - Proof: `check_world_026g.py`. A match in which some come and leave at any time goes on to a time and keeps what it is at
@@ -1365,6 +1369,7 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2p | A bullet whose shooter has no player any more hits somebody | No mark is made. The original stops with a fault | Nobody is there to see it | patch 521 |
 | 2p | A kill's record of the killer's own last hit (+73Ch), and the unused numbers beside a death in the statistics | Not written, not computed | Nobody reads them | patch 521 |
 | 2p | The word before the memory of a loaded world's clips (FFBDDDDDh) | Not written | It marks an array for a debugger | patch 520 |
+| 2q | A game started with `-dump_game_states_start_time` or `-dump_all_game_states_occurances` | No file of a step's state is written (tick_events 0x2D2357..0x2D242A called dump_game_state 0x3285D0) | Two debug keys nobody starts a game with: a tick's world is written by `SKHID_WORLD_DUMP`, and `-dump_hashes` says each stop's hash as before | patch 522 |
 | A1 | A bone's turn, and its scale | A sine, a cosine, an arc tangent, an arc cosine or a power in a million may differ by its last bit; in 40,000 trees of clips none did | Our own functions, the same on every player's machine | patch 560 |
 | A1 | A clip with fewer than two knots in a channel, with knots that go down, or shorter than its own offsets say | The game stops with a report. The original reads whatever is behind it, or looks for ever | No clip of the game is so: all 1,214,721 channels of the 2,645 clips in its files and patches have two knots or more, in order | patch 560 |
 | A1 | A bone's scale of less than nothing at a weight that is no whole number | It is no number, as in the original, without the C library's report of it | A clip that shrinks a bone to less than nothing would be a broken one | patch 560 |

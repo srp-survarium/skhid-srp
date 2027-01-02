@@ -930,6 +930,9 @@ engine_tree_end	0x39ed10	ESP+4:tree	void engine_tree_end(struct n_ary_tree *tree
 engine_called_each_step	-	-	void engine_called_each_step(unsigned int object, unsigned int elapsed, unsigned int time, unsigned int whole)	pointer	
 engine_new_state	0x2d09c0	EAX:core	struct history_item *engine_new_state(struct core_world *core)	thunk	
 engine_state_emptied	0x324ad0	ESP+4:record	void engine_state_emptied(struct history_item *state)	stdcall	
+engine_state_make	0x324510	ESI:record	void engine_state_make(struct history_item *state)	thunk	
+engine_state_end	0x324910	ESP+4:record	void engine_state_end(struct history_item *state)	stdcall	
+engine_state_hash	0x325150	EAX:item ESP+4:mask	unsigned int engine_state_hash(struct history_item *state, struct presence_list *presence)	thunk	
 engine_player_save	survarium::base_player+0x38	ECX:player ESP+4:writer ESP+8:own ESP+12:clips ESP+16:kept	void engine_player_save(struct player *player, struct buffer_writer *writer, struct buffer_writer *own, unsigned char *clips, struct tree_slot *kept)	virtual	
 engine_player_load	survarium::base_player+0x3C	ECX:player ESP+4:reader ESP+8:own ESP+12:clips ESP+16:time ESP+20:resolves ESP+24:context ESP+28:another	void engine_player_load(struct player *player, struct buffer_reader *reader, struct buffer_reader *own, struct tree_slot *kept, unsigned int time, unsigned int resolves, unsigned int context, unsigned int another)	virtual	
 engine_rule_comes	survarium::game_match_rule_base+0x20	ECX:rule ESP+4:place ESP+8:time	void engine_rule_comes(struct match_rule *rule, unsigned int place, unsigned int time)	virtual	

@@ -3566,7 +3566,7 @@ va	name	location	role	basis
 0x00324d80	survarium::game_state_history_item::deserialize	stack+8	reader	inferred
 0x00325150	survarium::game_state_history_item::hash	EAX	the history item (mov esi,eax at 0x325158; its time +0C0BB0h)	observed
 0x00325150	survarium::game_state_history_item::hash	stack+4	the core's players-mask history (core+12280h at every caller; its node with a time at most the item's gives the mask, 0x325197..0x3251CE)	observed
-0x00325150	survarium::game_state_history_item::hash	site 3251DC	after the serialize (0x3251D7): ESI the item, the bytes at [EBP-10h], [EBP-8h] of them, the CRC not yet taken (patch 211's world_hash.serialized)	observed
+0x00325150	survarium::game_state_history_item::hash	ESI at 0x3251DC	after the serialize (0x3251D7): ESI the item, the bytes at [EBP-10h], [EBP-8h] of them, the CRC not yet taken (patch 211's world_hash.serialized)	observed
 0x00325270	survarium::game_world_core::load_history_state	ESI (from EAX at 0x32527C)	the kept state it loads (its time +C0BB0h compared with EBX at 0x325285); sets the byte 0x1F1D32D to 1 and loads it through game_world_core::deserialize (0x325291, 0x325300); called by on_hash_mismatch 0x325DBD and dump_game_state 0x328615 only	observed
 0x00325a60		entry ESP+12		auto
 0x00329120	survarium::stamina_base_parameters::load	ESI	configuration object pointer passed to keyed lookup	observed

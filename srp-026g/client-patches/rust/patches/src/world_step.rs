@@ -12,6 +12,7 @@ use crate::{stale_sounds, world_state, world_tick};
 /// It goes on to a time: from one of its steps' ends to the next, and on the way to where what somebody does changes.
 pub fn on_run(ctx: &mut Context<'_>) {
     let mut run = Run::of(ctx);
+    let says_hashes = world_step::says_hashes(run.world.thread());
     loop {
         run.is_up_to_date();
         let Stop { at, is_change, is_step } = run.next_stop();
@@ -24,6 +25,9 @@ pub fn on_run(ctx: &mut Context<'_>) {
         }
         if is_step {
             run.keep(world_state::save);
+        }
+        if says_hashes {
+            run.say_hash(world_state::save);
         }
         if at == run.until {
             break;

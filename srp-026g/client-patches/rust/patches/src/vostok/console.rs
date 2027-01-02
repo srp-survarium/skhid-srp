@@ -159,6 +159,8 @@ const GAME: Heading = Heading { channel: c"game", said: c"game:", level: INFO };
 const GAME_WARNING: Heading = Heading { level: WARNING, ..GAME };
 /// The game's own errors: the console draws them red.
 const GAME_ERROR: Heading = Heading { level: ERROR, ..GAME };
+/// What a step of the world says of itself (tick_events 0x2D24F3: the channel `atomic_tick`, an error's level).
+const STEP: Heading = Heading { channel: c"atomic_tick", said: c"atomic_tick", level: ERROR };
 /// The match's warnings (0x32E624).
 const MATCH_WARNING: Heading = Heading { channel: c"game_core", said: c"game_core:", level: WARNING };
 
@@ -239,6 +241,11 @@ pub(super) unsafe fn log(_: &Thread, from: &Source, format: &CStr, words: [u32; 
 /// filtered), through the log's sink (none: nothing written).
 pub fn game_line(thread: &Thread, text: &CStr) {
     write(thread, &GAME, text);
+}
+
+/// A line of a step of the world, as tick_events writes its own.
+pub fn step_line(thread: &Thread, text: &CStr) {
+    write(thread, &STEP, text);
 }
 
 /// [`game_line`] as a warning: the log and the console mark it.
