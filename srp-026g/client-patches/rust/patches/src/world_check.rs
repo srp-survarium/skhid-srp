@@ -23,6 +23,9 @@ pub struct Match {
     pub respawn_points: usize,
     /// Of them, the team-2 group's (a free-for-all's spawn history indexes it).
     pub team_2_points: usize,
+    /// What each place has in this game: the kits it has a player for, and how many items its profile has. A state's
+    /// head is as long as that says; a place without a player has no state a game could load.
+    pub profiles: [world::Profile; MAX_PLAYERS],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,7 +40,7 @@ impl Match {
     /// none it is a free-for-all (mode 8: the time, respawn and kd rules
     /// alone, ffa.md), whose world has no rule between the respawn points
     /// and the kd stats, but patch 142's spawn history.
-    pub(crate) fn of(rules: impl IntoIterator<Item = Rule>) -> Option<Self> {
+    pub(crate) fn of(rules: impl IntoIterator<Item = Rule>, profiles: [world::Profile; MAX_PLAYERS]) -> Option<Self> {
         let (mut mode, mut respawn) = (None, None);
         for rule in rules {
             match rule {
@@ -52,23 +55,25 @@ impl Match {
         }
         let (game_mode, batteries) = mode.unwrap_or((srp_validate::mode::FREE_FOR_ALL, 0));
         let (respawn_points, team_2_points) = respawn?;
-        Some(Self { game_mode, batteries, respawn_points, team_2_points })
+        Some(Self { game_mode, batteries, respawn_points, team_2_points, profiles })
     }
 
     /// The world check's context: a mode-13 world takes the hunt's own
     /// parameters (none: refused as `NoArtefactHuntParams`), a mode-19 world
     /// its rule's own limits (none: `NoCatchTheBatteryLimits`).
-    fn context(self, time: u32, artefact_hunt: Option<&artefact_hunt_rule::Params>,
-               catch_the_battery: Option<catch_battery_rule::Limits>, desk: world::Desk) -> world::Context<'_> {
+    fn context<'a>(&'a self, time: u32, artefact_hunt: Option<&'a artefact_hunt_rule::Params>,
+                   catch_the_battery: Option<catch_battery_rule::Limits>, desk: world::Desk) -> world::Context<'a> {
         let artefact_hunt = artefact_hunt.filter(|_| self.game_mode == srp_validate::mode::ARTEFACT_HUNT);
         let catch_the_battery = catch_the_battery.filter(|_| self.game_mode == srp_validate::mode::CATCH_THE_BATTERY);
         world::Context {
             time, places: MAX_PLAYERS, game_mode: self.game_mode,
             batteries: self.batteries, respawn_points: Some(self.respawn_points),
             team_2_points: Some(self.team_2_points),
+            // The places' profiles are this game's own: a state's head is read with its place's, by the check and by
+            // who reads the heads into the match's state, so what passes the one is read by the other.
             // The native per-item bounds remain at their readers (patch 115).
-            // Do not guess profile, swapped inventory or authored map objects.
-            profiles: None, artefacts: None, objects: None, inventory: None, dict_ids: None,
+            // Do not guess swapped inventory or authored map objects.
+            profiles: Some(&self.profiles), artefacts: None, objects: None, inventory: None, dict_ids: None,
             artefact_hunt, catch_the_battery,
             // A shooting range's, as its options say (the range desk).
             desk,
@@ -88,7 +93,7 @@ pub fn read_with<R>(thread: &Thread, game: Option<Match>, state: &[u8], f: impl 
     let hunt = crate::artefact_hunt::params(thread);
     let catch = crate::catch_battery::limits(thread);
     let desk = crate::range_desk::context(thread);
-    let read = state.split_first_chunk::<4>().zip(game).and_then(|((time, body), game)| {
+    let read = state.split_first_chunk::<4>().zip(game.as_ref()).and_then(|((time, body), game)| {
         let context = game.context(u32::from_le_bytes(*time), hunt.as_ref(), catch, desk);
         world::front_frame(body, context.places).ok().map(|frame| (frame, context))
     });
@@ -104,7 +109,8 @@ type Sent<'s> = (world::Frame<'s>, Option<Carried<'s>>);
 fn parse<'s>(state: &'s [u8], game: Option<Match>, hunt: Option<&artefact_hunt_rule::Params>,
              catch: Option<catch_battery_rule::Limits>, desk: world::Desk, receiver: Receiver) -> Result<Sent<'s>, Failure> {
     let (time, body) = state.split_first_chunk::<4>().ok_or(Failure::NoTime)?;
-    let context = game.ok_or(Failure::NoMatch)?.context(u32::from_le_bytes(*time), hunt, catch, desk);
+    let game = game.ok_or(Failure::NoMatch)?;
+    let context = game.context(u32::from_le_bytes(*time), hunt, catch, desk);
     // A resync's world may carry its replay after the effects (patch 278,
     // `srp_validate::carried`): checked here with the world, fed by patch 278.
     let (frame, replay) = world::sent_frame(body, context.places, time.len(), receiver).map_err(Failure::Invalid)?;
@@ -232,20 +238,22 @@ mod tests {
     fn a_match_has_one_respawn_rule_and_at_most_one_mode_rule() {
         let mode = Rule::Mode { game_mode: 4, batteries: 0 };
         let respawn = Rule::Respawn { points: 3, team_2: 1 };
-        assert_eq!(Match::of([mode, Rule::Other, respawn]), Some(Match {
-            game_mode: 4, batteries: 0, respawn_points: 3, team_2_points: 1,
+        let profiles = [world::Profile::default(); MAX_PLAYERS];
+        assert_eq!(Match::of([mode, Rule::Other, respawn], profiles), Some(Match {
+            game_mode: 4, batteries: 0, respawn_points: 3, team_2_points: 1, profiles,
         }));
         // A free-for-all's rules: the time's, the respawn's and the kd's.
-        assert_eq!(Match::of([Rule::Other, respawn, Rule::Other]), Some(Match {
-            game_mode: srp_validate::mode::FREE_FOR_ALL, batteries: 0, respawn_points: 3, team_2_points: 1,
+        assert_eq!(Match::of([Rule::Other, respawn, Rule::Other], profiles), Some(Match {
+            game_mode: srp_validate::mode::FREE_FOR_ALL, batteries: 0, respawn_points: 3, team_2_points: 1, profiles,
         }));
         for rules in [vec![], vec![mode], vec![mode,mode,respawn],
-                      vec![mode,respawn,respawn], vec![respawn,respawn]] { assert_eq!(Match::of(rules), None); }
+                      vec![mode,respawn,respawn], vec![respawn,respawn]] { assert_eq!(Match::of(rules, profiles), None); }
     }
     #[test]
     fn missing_time_match_and_incomplete_sections_are_refused() {
         const PLAYING: Receiver = Receiver::Playing { local: 0 };
-        let game = Some(Match { game_mode: 4, batteries: 0, respawn_points: 3, team_2_points: 0 });
+        let profiles = [world::Profile::default(); MAX_PLAYERS];
+        let game = Some(Match { game_mode: 4, batteries: 0, respawn_points: 3, team_2_points: 0, profiles });
         assert_eq!(verdict(&[1,2,3], game, None, None, world::Desk::Off, PLAYING), Err(Failure::NoTime));
         assert_eq!(verdict(&[0;20], None, None, None, world::Desk::Off, PLAYING), Err(Failure::NoMatch));
         assert!(matches!(verdict(&[0;20], game, None, None, world::Desk::Off, PLAYING), Err(Failure::Invalid(_))));

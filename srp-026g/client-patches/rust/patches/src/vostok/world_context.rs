@@ -2,7 +2,8 @@
 use super::world::read;
 use crate::raw;
 use crate::world_check::{Match, Rule};
-use srp_validate::mode;
+use srp_validate::world::Profile;
+use srp_validate::{KITS, MAX_PLAYERS, mode};
 
 /// `arms_race`: the options name Arms Race (patch 142's ladder entry): the rule of type 7 is then
 /// patch 279's (mode 20), told apart from Catch the Artifact's by the options alone.
@@ -56,8 +57,34 @@ pub(super) unsafe fn from_core(core: raw::CoreWorld, freeze_tag: bool, arms_race
                 _ => Rule::Other,
             };
         }
-        Match::of(rules.into_iter().take(count).chain(freeze_tag.then_some(Rule::Mode { game_mode: mode::FREEZE_TAG, batteries: 0 })))
+        let rules = rules.into_iter().take(count);
+        Match::of(rules.chain(freeze_tag.then_some(Rule::Mode { game_mode: mode::FREEZE_TAG, batteries: 0 })), profiles(core))
     }
+}
+
+/// What each place has in this game: the kits it has a player for, and how many items its profile has (a state's head has
+/// an amount for each). A place the match has no entry for, or no player, has none: no state of it could be loaded.
+///
+/// # Safety
+/// As [`from_core`].
+unsafe fn profiles(core: raw::CoreWorld) -> [Profile; MAX_PLAYERS] {
+    let mut profiles = [Profile::default(); MAX_PLAYERS];
+    // SAFETY: the caller's: the places' entries lie between the two, and a kit's player is live or none.
+    unsafe {
+        let Some(first) = core.places() else { return profiles };
+        let count = core.places_end().and_then(|end| end.index_from(first)).unwrap_or(0);
+        for (place, profile) in profiles.iter_mut().enumerate().take(count) {
+            let kits = first.at(place).kits();
+            for kit in 0..KITS {
+                if let Some(player) = kits.at(kit).player() {
+                    profile.usable_kits |= 1 << kit;
+                    // a place's kits are of its one profile
+                    profile.items = player.profile().map_or(0, |profile| usize::from(read(profile.item_count())));
+                }
+            }
+        }
+    }
+    profiles
 }
 
 /// # Safety
