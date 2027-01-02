@@ -144,8 +144,8 @@ Read, not run, against the original exe's code:
   active: a place that left is found by the world's places, as in the original.
 
 Not done: no game was started; no replay of a match went through this exe (level 3); `gone-code`, `hook-entry`, the
-patches crate's tests and Clippy did not run. The exe links, so the arena's Rust has no error; whether the fix adds a warning was
-not seen (its `cargo check` was still waiting for the machine).
+patches crate's tests, `game-core`'s (which this branch does not change) and Clippy did not run. `cargo check` of the
+patches crate (i686) with the fix: no error, no warning.
 
 ### Found
 
