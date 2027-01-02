@@ -167,8 +167,9 @@ patches crate (i686) with the fix: no error, no warning.
 
 ### The speed pass of 2p and 2q, and what their checks do not compare, 2027-01-02
 
-Branch `fix/theseus-match-life`, with `fix/theseus-match-zones` merged (our own calls direct, bare entries). Exe of
-a64bb12d40 (SHA-256 `21de2c31…88b3`), built in a second worktree checked out at the commit.
+Branch `fix/theseus-match-life`, with `fix/theseus-match-zones` merged as of 3a5cdcce5b (our own calls direct, bare
+entries, a method that is not ours found by its table). Exe of 5b758c5988 (SHA-256 `9741c263…bde2`), built in a second
+worktree checked out at the commit. The exe before that merge's last part (a64bb12d40, `21de2c31…88b3`) passed the same.
 
 | Part | Check | Rows | Differ | Told |
 |---|---|---|---|---|
@@ -186,11 +187,13 @@ Written, built, native-tested. Not played: no game was started. Not released.
 
 What a step, a save, a load and a hash cost before and after is in the plan ("2q, a match's world: how"), with what is left
 and whose. Per call of a player's life (the middle of 60 rows; the original, revision 118, before, after): a birth 4,839 /
-5,337 / 6,833 / 6,454; a load 5,534 / 10,081 / 10,676 / 11,300; a save 5,428 / 10,065 / 11,319 / 7,691; a death 3,058 /
-7,474 / 7,395 / 7,820; a removal 1,311 / 3,768 / 3,884 / 3,916; a placing 421 / 421 / 1,137 / 583; a kill 10,487 / 11,145 /
-13,193 / 12,620; a hit 430 / 676 / 1,037 / 957. Most of what a load, a death and a removal have over the original is
-revision 118's too (the pickup's record and its log lines, which the check's made-up players cause). A load and a death
-grew a little with the direct calls: the check's things are stand-ins, which the glue looks for among ours and does not find.
+5,337 / 6,833 / 6,412; a load 5,534 / 10,081 / 10,676 / 10,829; a save 5,428 / 10,065 / 11,319 / 7,437; a death 3,058 /
+7,474 / 7,395 / 7,493; a removal 1,311 / 3,768 / 3,884 / 3,893; a placing 421 / 421 / 1,137 / 583; an affect 9 / 9 / 78 /
+41; all the calls of the 60 rows 1,273,910 / 1,671,280 / 1,893,126 / 1,760,716. Of what a match is told (the rows before
+the hit mark's setting came into them): a kill 10,487 / 11,145 / 13,193 / 12,620; a hit 430 / 676 / 1,037 / 957. Most of
+what a load, a death and a removal have over the original is revision 118's too (the pickup's record and its log lines,
+which the check's made-up players cause). A placing and a birth keep our own sine and cosine, which are instructions
+where the original has the processor's one.
 
 Found:
 
