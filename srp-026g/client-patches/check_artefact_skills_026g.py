@@ -30,7 +30,7 @@ EBP the tick's ms) brings each worn copy in its passive back at the kit's share 
 second of game time, a use at a time, whatever the ticks' lengths, never an active copy's, a dead
 holder's or a kit's without it; the getters follow the restored power, at the Artifact-master's rate
 too.
-Usage: python check_artefact_skills_026g.py ORIGINAL_EXE
+Usage: python check_artefact_skills_026g.py ORIGINAL_EXE [--patched BUILT_EXE]
 """
 import struct
 import sys
@@ -38,10 +38,11 @@ from unicorn.x86_const import *  # noqa: F403
 import hooks_026g
 import patch_026g as base
 from a_hit_026g import Victim
-from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_PROT_ALL
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL
 from check_artefacts_026g import PLAYER, STACK, STOP, HOLDER_VT, DM, ENABLE_ACTIVE, KITS, SPRING, ONYX, Game, \
     PASSIVE_LINK, PASSIVE_UNLINK, ACTIVE_UNLINK, GETTER, ONYX_HIT, config_bytes
 import quiet_player_026g as quiet_player
+import whole_life_026g as whole_life
 from check_medical_skills_026g import BODY_TICK, MedicalGame, bits, close
 
 RANKS = 40             # artefact_power: the packed ranks
@@ -440,6 +441,7 @@ def check_resonance_springs(data):
 
 QUERY = 0xE5B60             # query_resources (cdecl), which Forest Protection's glow (patch 111) calls at its first tick
 LOADED, LOADED_END = 0x27C116, 0x27C11B   # world_load.loaded: a world loaded (EDI the network client), its 5 bytes
+WORLD_LOAD, IS_LOADING = 0x2D2770, 0x18FE0   # game_world_core::deserialize (the core, a kept state, a word); the core says it is loaded
 
 
 def world_loaded(m):
@@ -523,48 +525,43 @@ def check_resonance_movement(data):
             g.word(slot, address)
         carrier = match.player(1, 0, near if nearby else far, RESONANCE)
         match.spring(carrier, 3)
+        g.word(PLAYER + quiet_player.CLIPS, PLAYER)
+        g.word(match.inventory(PLAYER) + 0x108, g.core)
+        match.life, match.kept_state = whole_life.Life(g.emu, PLAYER, STACK - 0x100), 0
+        g.quiet.add(PLAYER)             # who has a whole life is quiet already
         return match, carrier
 
+    # What a world has of the recipient, whole (base_player::serialize 0x2DAF60 and deserialize 0x2DB490, patch 520): the
+    # records of our patches behind the game's own, of which the movement's sample is the last.
     def save(match):
-        g = match.g
-        data = bytearray()
-        def write(emu, address, size, user):
-            data.extend(emu.mem_read(emu.reg_read(UC_X86_REG_EAX), 1))
-            sp = emu.reg_read(UC_X86_REG_ESP)
-            emu.reg_write(UC_X86_REG_EIP, g.read(sp))
-            emu.reg_write(UC_X86_REG_ESP, sp + 24)
-        hook = g.emu.hook_add(UC_HOOK_CODE, write, begin=0x1F3DE0, end=0x1F3DE0)
-        try:
-            g.emu.reg_write(UC_X86_REG_EBX, PLAYER)
-            g.emu.reg_write(UC_X86_REG_EDI, g.block(16))
-            g.emu.reg_write(UC_X86_REG_EBP, STACK - 0x80)
-            g.emu.reg_write(UC_X86_REG_ESP, STACK - 0x100)
-            g.emu.emu_start(0x2DB47E, 0x2DB483, count=500_000)
-            assert g.emu.reg_read(UC_X86_REG_EIP) == 0x2DB483
-        finally:
-            g.emu.hook_del(hook)
-        return bytes(data)
+        return match.life.saved(living=True).behind
 
     def begin_restore(match):
-        # The core's deserialize entry precedes the per-player records for this mask.
+        # A world's load (game_world_core::deserialize 0x2D2770, patch 523) as far as it says that the world is being
+        # loaded, its first act on the world: it has begun, and no player is loaded yet.
         g = match.g
+        if not match.kept_state:
+            match.kept_state = 0x3C000000
+            g.emu.mem_map(match.kept_state, 0x100000, UC_PROT_ALL)
+        began = []
+        def begins(emu, *_):
+            began.append(True)
+            emu.emu_stop()
+        hook = g.emu.hook_add(UC_HOOK_MEM_WRITE, begins, begin=g.core + IS_LOADING, end=g.core + IS_LOADING)
         sp = STACK - 0x100
-        g.word(sp + 4, g.core)
+        for at, value in enumerate((STOP, g.core, match.kept_state, 8)):
+            g.word(sp + 4 * at, value)
         g.emu.reg_write(UC_X86_REG_ESP, sp)
-        g.emu.emu_start(0x2D2770, 0x2D2778, count=500_000)
-        assert g.emu.reg_read(UC_X86_REG_EIP) == 0x2D2778
+        g.emu.emu_start(WORLD_LOAD, STOP, count=2_000_000)
+        g.emu.hook_del(hook)
+        assert began
+        g.emu.mem_write(g.core + IS_LOADING, b'\0')
 
     def load(match, snapshot):
-        g = match.g
-        buf, reader = g.block(len(snapshot)), g.block(12)
-        g.emu.mem_write(buf, snapshot)
-        g.emu.mem_write(reader, struct.pack('<III', buf, buf, len(snapshot)))
-        g.emu.reg_write(UC_X86_REG_EBX, PLAYER)
-        g.emu.reg_write(UC_X86_REG_ESI, reader)
-        g.emu.reg_write(UC_X86_REG_ESP, STACK - 0x100)
-        g.emu.emu_start(0x2DBAB5, 0x2DBABC, count=500_000)
-        assert g.emu.reg_read(UC_X86_REG_EIP) == 0x2DBABC
-        assert g.read(reader + 4) == buf + len(snapshot)
+        # The rest of them as they are. What is in their hands is no item that a world has: it is theirs again.
+        life, held = match.life, match.g.read(PLAYER + quiet_player.HANDS)
+        life.loaded(life.saved(living=True)._replace(behind=snapshot), match.g.read(PLAYER + 0x324), living=True)
+        match.g.word(PLAYER + quiet_player.HANDS, held)
 
     for was_near in (False, True):
         for now_near in (False, True):
@@ -1903,8 +1900,11 @@ def check_coil(data):
 
 def main():
     original = open(sys.argv[1], 'rb').read()
-    patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
-                            open(base.late_join_bin(), 'rb').read())
+    if sys.argv[2:3] == ['--patched']:
+        patched = open(sys.argv[3], 'rb').read()
+    else:
+        patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
+                                open(base.late_join_bin(), 'rb').read())
     assert check_resistance(patched, 0) == check_resistance(patched, 2)
     assert check_onyx(patched, 0) == check_onyx(patched, 2)
     assert check_larkspur(patched, 0) == check_larkspur(patched, 2)
