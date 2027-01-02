@@ -5,8 +5,9 @@ built one, on this machine's CPU (calls_026g.py):
     python check_armour_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
 
 A case is a player with a kit and a body as check_body_026g.py makes them, who puts on a piece or two that cover some of its
-parts, limbs or not: the pieces add to those parts, join who hears of the hits and link their modifiers into the kit; then
-hits on parts they cover and on others wear them. Compared are the player, the kit, the body with its parts, the pieces, and
+parts, limbs or not, most of them as a player who is being made does, whose body does not know yet whose it is: the pieces
+add to those parts, join who hears of the hits and link their modifiers into the kit; then hits on parts they cover and on
+others wear them. Compared are the player, the kit, the body with its parts, the pieces, and
 the locks taken on the way."""
 import calls_026g as calls
 import check_body_026g as body
@@ -75,8 +76,16 @@ def of_a_piece(rng):
     program = Program("armour")
     wearer = Wearer(rng, program)
     pieces = [wearer.piece() for _ in range(rng.choice((1, 2)))]
+    # a player who is being made: base_player's constructor gives the inventory its holder (0x2D6E80), which puts the pieces
+    # on, before it tells the body whose it is (0x2D7064). Nothing else of the game puts one on: the others are of a body
+    # that knows its owner, which must make no difference.
+    being_made = rng.random() < 0.6
+    if being_made:
+        wearer.poke(wearer.model + body.OWNER, 0)
     for at in pieces:
         program.call(ASSIGN, ecx=at)
+    if being_made:
+        program.write(wearer.model + body.OWNER, wearer.player)
     for at in pieces:
         if rng.random() < 0.5:
             program.call(SLOT, ecx=at)
