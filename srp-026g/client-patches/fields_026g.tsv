@@ -1212,6 +1212,7 @@ survarium::collision_geometry	subscribers	0xC	u32	its subscribers' begin (+10h t
 survarium::collision_geometry	ghost	0x18	ptr<vostok::physics::bt_ghost_object>	its ghost (collision_sensor::insert 0x3080F9 adds the ghost's object to the world with the geometry's group +20h and mask +22h while a subscriber senses)
 survarium::collision_geometry	physics	0x8	ptr<vostok::physics::bullet_physics_world>	the physics world it is in, 0 in none (collision_sensor::insert 0x3080E5, remove 0x3081E1)
 vostok::physics::bt_ghost_object	object	0x18	ptr<vostok::physics::bt_collision_object>	its Bullet object (collision_sensor::insert 0x308100: the world's addCollisionObject, vtable +1Ch); its transform and its compound shape (0.10b collision_geometry::load) kept while out of the world
+vostok::physics::sensor_question_frame	touched	0xC	u8	ghost_object_contact_test's callback's flag at 0x357C4E, which it returns (0x357CA1)
 survarium::collision_geometry_slot	geometry	0x0	ptr<survarium::collision_geometry>	one of a collision sensor's geometries
 survarium::collision_geometry_slot	size	0x4	size	a pointer
 survarium::damage_zone	geometries	0x11C	ptr<survarium::collision_geometry_slot>	its collision sensor's (+108h, as generic_anomaly_core::activate_damage_zone 0x31B9B2 passes it) geometries (collision_sensor +14h: insert 0x3080D0)

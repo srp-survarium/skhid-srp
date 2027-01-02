@@ -1,7 +1,8 @@
 //! Patch 475: what the match asks its physics world, answered by `crates/physics` (docs/PLAN-RUST-ENGINE.md, part 1e):
 //! what a ray meets first, all that it meets, who is within a blast's reach, how a trap gets out of what it stands in,
 //! and whether two things are in each other. bullet_physics_world::ray_test 0x75E20, ray_query 0x77560,
-//! get_all_objects_in_radius 0x760C0 and recover_from_penetrations 0x763D0 whole.
+//! get_all_objects_in_radius 0x760C0 and recover_from_penetrations 0x763D0 whole, and the test inside
+//! ghost_object_contact_test 0x357C20.
 
 #![forbid(unsafe_code)]
 
@@ -17,9 +18,11 @@ use crate::parts::{self, Whole};
 use crate::ray_cast::Way;
 use crate::vostok::questions::{
     Answered, AskedWorld, FoundList, GamePlace, GamePoint, HeldShape, HitList, PlaceAnswer, RayAnswer, RayHit, Requester,
+    SensorQuestion,
 };
 use crate::vostok::ray_cast::TakesRay;
 use crate::vostok::shapes::{Candidate, QueriedObject, QueriedWorld, Spot};
+use crate::vostok::Context;
 
 /// A mesh's normal is its triangle's own, whichever side of it was hit (kF_KeepUnflippedNormal).
 pub const OWN_NORMALS: RayFlags = RayFlags(2);
@@ -157,6 +160,15 @@ pub fn on_push_out(
     }
     to.give(&place);
     is_free
+}
+
+/// Whether an object is in a sensor, where the game's own function asks (ghost_object_contact_test 0x357C20). The sensors
+/// ask `are_in_each_other` themselves (vostok/sensors.rs), and nothing of the game calls that function any more: it is
+/// the way in for check_world_questions_026g.py, which asks the original's and this one the same.
+pub fn on_sensor(ctx: &mut Context<'_>) {
+    let asked = SensorQuestion::at(ctx);
+    let touched = are_in_each_other(&asked.other, &asked.sensor);
+    asked.answer(touched);
 }
 
 /// Two objects of any shapes; two meshes never are, as in the original, which has no test for them.
