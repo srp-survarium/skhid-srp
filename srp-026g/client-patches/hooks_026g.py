@@ -829,8 +829,24 @@ def x87_room(read, va):
 # calls, some 270 are followed by a read of one of xmm1..7 before any write of it, after 48 different functions (a
 # count of 2027-01-02 over a plain reading of the code from its start; and some 410 by a read of xmm0, after 72
 # more). Whoever calls such a caller directly may rely on it in turn, so no look at the calls of the function alone
-# can clear it.
+# can clear it. Of its 34,742 calls through a register, a table or an import's slot, none is followed by a read of any
+# xmm register before a write of it (the same count: every way on from each call, to the next call or ret): who calls
+# without knowing the function keeps nothing in them, which is what a bare entry rests on. What the count cannot see:
+# code it read wrong (it reads the whole of the code from its start, and a table among the code can set it off for some
+# instructions), and a read that comes after the next call.
 # A handler at a bare site has no xmm registers: `Context`'s xmm accessors stop the game there.
+#
+# What a bare entry leaves otherwise than a full one, beside the xmm registers and the status words: the stack below
+# the site. A full entry runs its handler 512 bytes and more further down than a bare one, so the words that our code
+# leaves behind on the stack lie elsewhere. Nothing of the game may read them: they are nobody's. But code of the game
+# that reads a word of its stack which it never wrote (a local that a constructor leaves out) reads what the last call
+# left there, and that is ours now, and another with a bare entry than with a full one. This is no property of the bare
+# entry: every function that Rust stands in place of leaves other words behind than the game's own did, with either
+# entry. The rule for what is made of such words:
+#   - in a check, a word that is a leftover is left out of the comparison only with the proof of who reads it (the
+#     reader's address, or that there is none), never by a mask over what differs;
+#   - a leftover that a world's save writes, or that anything computes with, gets a value of its own in the port: it must
+#     be the same in every game, and ours are not the same from run to run.
 BARE = "bare"
 _BRANCHES = {}
 
@@ -859,22 +875,6 @@ def _branches(read):
     return _BRANCHES[read]
 
 
-def _begins(read, at):
-    """Whether an instruction begins at `at`, and not only bytes that look like a branch: read on from the start of its
-    function (the padding before one sets a reader right)."""
-    _, (start, text) = _branches(read)
-    begin = at & ~15
-    while begin > start and at - begin < 0x4000 and not (text[begin - start - 1] == 0xCC != text[begin - start]):
-        begin -= 16
-    va = begin
-    while va < at:
-        got = _instruction(read, va)
-        if got is None:
-            return False
-        va += got[0]
-    return va == at
-
-
 def _gone():
     """[(from, to)] of gone_026g.tsv: code that never runs."""
     if "gone" not in _BRANCHES:
@@ -892,7 +892,9 @@ def bare_refused(read, site):
         return f"its exit {out:#x} is no ret"
     branches, _ = _branches(read)
     for at, what in sorted(branches.get(site["va"], ())):
-        if site["va"] <= at < out or any(low <= at < high for low, high in _gone()) or not _begins(read, at):
+        # any five bytes that are a call or a jump to it, whether an instruction begins there or not: where the code
+        # cannot be read for certain (a table among it), the site is refused
+        if site["va"] <= at < out or any(low <= at < high for low, high in _gone()):
             continue
         return f"{at:#x} {'calls it' if what == 'call' else 'jumps to it'} directly, and may keep what it has in xmm registers across it"
     return None
@@ -1405,23 +1407,24 @@ def direct_text(direct):
                       f"        let asked = unsafe {{ (this as usize as *const *const u32).read().byte_add({f['virtual'][1]:#x}).read() }};"]
         elif how == "pointer":
             lines.append("        let asked = function.as_ptr() as usize as u32;")
-        lines += [f"        let mut stack: [u32; {room}] = [{stack}];",
-                  "        let mut regs = Regs::of_call(&mut stack);"]
-        lines += [f"        regs.{a.lower()} = {words[a]};" for a in f["args"] if not a.startswith("ESP+")]
-        lines.append("        let mut xmm = Xmm::ZERO;")
+        # which of ours it is, before anything is laid out: what is not ours costs a look and no more
         if how == "address":
             (va, h), = found
             lines += [f"        if !leads({va:#x}, {h['entry']}) {{",
                       "            // SAFETY: the caller's; something else stands at the address now: the game's way to it.",
                       f"            return unsafe {{ {native} }};",
                       "        }",
-                      f"        at_{h['entry']}(&mut regs, &mut xmm);"]
+                      f"        let ours = at_{h['entry']};"]
         else:
-            lines.append("        match asked {")
-            lines += [f"            {va:#x} if leads({va:#x}, {h['entry']}) => at_{h['entry']}(&mut regs, &mut xmm)," for va, h in found]
+            lines.append("        let ours: fn(&mut Regs, &mut Xmm) = match asked {")
+            lines += [f"            {va:#x} if leads({va:#x}, {h['entry']}) => at_{h['entry']}," for va, h in found]
             lines += ["            // SAFETY: the caller's; none of ours, or one that something else stands at now: the game's way.",
                       f"            _ => return unsafe {{ {native} }},",
-                      "        }"]
+                      "        };"]
+        lines += [f"        let mut stack: [u32; {room}] = [{stack}];",
+                  "        let mut regs = Regs::of_call(&mut stack);"]
+        lines += [f"        regs.{a.lower()} = {words[a]};" for a in f["args"] if not a.startswith("ESP+")]
+        lines += ["        let mut xmm = Xmm::ZERO;", "        ours(&mut regs, &mut xmm);"]
         answer = _answer(ret, f["result"])
         if answer:
             lines.append(f"        {answer}")

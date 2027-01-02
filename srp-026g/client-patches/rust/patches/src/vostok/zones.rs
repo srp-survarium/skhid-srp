@@ -131,9 +131,10 @@ impl<'t> Zone<'t> {
         if !hurts.is_due(self.last_hit(), now) {
             return;
         }
-        let reach = self.sensor().reach();
+        let mut reach = Reach::new();
+        let reach = self.sensor().reach(&mut reach).then_some(&reach);
         for thing in who {
-            self.hit(thing.player().expect("zones: a player"), reach.as_ref(), hurts, elapsed, now, blame);
+            self.hit(thing.player().expect("zones: a player"), reach, hurts, elapsed, now, blame);
             if let Some(group) = self.group() {
                 group.has_hurt(self, now);
             }
@@ -547,8 +548,7 @@ pub fn effect_time(ctx: &mut Context<'_>) {
             let span = first.expect("zones: an effect's spans").at(at);
             (read(span.from()), read(span.lasts()))
         });
-        let zone = Zone::of(zone, ctx.thread());
-        let (span, into) = rule::moment(all, zone.share(player, zone.sensor().reach().as_ref()));
+        let (span, into) = rule::moment(all, Zone::of(zone, ctx.thread()).share(player, None));
         let answer = told.answer().expect("zones: calculate's answer");
         *answer.interval() = span as u32;
         *answer.time() = into;

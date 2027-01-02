@@ -127,6 +127,7 @@ SERIALIZE, DESERIALIZE = 0x301470, 0x301660    # ECX the battery; the writer, th
 # w<u8>, w<bool>, w<float3>, w<float4x4>, w<u32>; and w<float> and w<u16>, by which ours writes what has several of them
 WRITERS = {0x1F3DE0: 1, 0x80FA0: 1, 0x81A70: 12, 0x301DE0: 64, 0x1F48A0: 4, 0x804E0: 4, 0x2F5DA0: 2}
 STUBS = DATA + 0xF0000           # get_transform / set_transform of the battery: ret 4
+ROUND_ABOUT = 0x2F000000         # the jumps by which a hooked function of ours is come to here: a page no case clears
 SIZE = 0x100000
 ALLOCATOR, AI_ALLOCATOR = DATA + 0xE8000, DATA + 0xE9000   # the slots 0x1F1D9C4, 0x1F1DA44 (run-time in the game)
 FSM = BATTERY + 0x168
@@ -155,6 +156,19 @@ class Run(hide.Run):
         self.written = bytearray()
         for at in WRITERS:
             self.emu.hook_add(UC_HOOK_CODE, self.write, begin=at, end=at)
+        self.emu.mem_map(ROUND_ABOUT, 0x1000, UC_PROT_ALL)
+        for n, at in enumerate((MALLOC, NAME, SCALE, SUBSCRIBE, UNSUBSCRIBE, EMIT, POOL, RAY_TEST, DAMAGE, LEAST_DAMAGE, *WRITERS)):
+            self.seen(at, ROUND_ABOUT + 8 * n)
+
+    def seen(self, at, room):
+        """A function that this stands in for, or looks at, by a hook of the emulator's is one of ours in the built exe if a
+        jump to our code stands there. Our own code calls such a one without going by the address, for as long as the
+        address has that very jump (hooks_026g.py, direct_calls): so the jump goes round by `room` here, to the same place,
+        and whoever of ours calls the function comes by its address, where the emulator's hook is."""
+        jump, to = self.read(at, 1), self.read(at + 1)
+        if jump == b"\xE9" and (at + 5 + to) & 0xFFFFFFFF >= 0xA42D000:
+            self.emu.mem_write(room, b"\xE9" + struct.pack("<I", (at + 5 + to - room - 5) & 0xFFFFFFFF))
+            self.emu.mem_write(at + 1, struct.pack("<I", (room - at - 5) & 0xFFFFFFFF))
 
     def write(self, emu, address, *_):
         """A world writer (EAX the value, the writer and four names; ret 14h): its bytes kept."""
