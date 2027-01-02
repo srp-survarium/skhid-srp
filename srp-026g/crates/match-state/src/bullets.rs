@@ -39,6 +39,7 @@ use crate::column::Cell;
 use crate::error::{DecodeFault, EncodeFault};
 use crate::id::{Place, PlaceSet, WeaponSlot};
 use crate::setup::{GunIx, RoundIx};
+use crate::told::Unsaid;
 use crate::{fixed, group, index, row, state_row, table};
 
 /// The bullets a match has room for: the game's pool of them (the module's words).
@@ -71,7 +72,7 @@ row! {
         pub life_time: f32 = 0.0,
         pub flown: f32 = 0.0,
         /// What the air takes of the start's speed a second: its round's, no byte of a world.
-        pub drag: f32 = 0.0,
+        pub drag: Unsaid<f32> = Unsaid(0.0),
     }
 
     /// Where a bullet is now and how fast: what its stretch gives at its `life_time`. No byte
@@ -180,9 +181,9 @@ state_row! {
 table! {
     pub struct Bullets[BulletIx; MAX_BULLETS] of Bullet {
         hot flight: Flight,
-        hot here: Here,
+        derived here: Here,
         /// `None`: read from a world's bytes and not bound yet. A bullet that was shot here has one.
-        hot config: Option<Config>,
+        derived config: Option<Config>,
         cold power: Power,
         cold origin: Origin,
     }
@@ -262,7 +263,7 @@ impl Bullet {
     pub fn put(&mut self, state: &game_core::bullet::Bullet) {
         self.flight.start = state.stretch.start;
         self.flight.velocity = state.stretch.velocity;
-        self.flight.drag = state.stretch.drag;
+        self.flight.drag = Unsaid(state.stretch.drag);
         self.flight.born = state.born;
         self.flight.life_time = state.life;
         self.flight.flown = state.flown;
@@ -280,7 +281,7 @@ impl Bullet {
 impl Flight {
     /// The stretch as the rule has it.
     pub fn stretch(&self) -> Stretch {
-        Stretch { start: self.start, velocity: self.velocity, drag: self.drag }
+        Stretch { start: self.start, velocity: self.velocity, drag: self.drag.0 }
     }
 }
 
@@ -324,7 +325,7 @@ fn decode_bullets(read: &wire::Bullets<'_>, into: &mut State) -> Result<(), Deco
                 born: GameTime(bullet.born_time_ms()),
                 life_time: bullet.life_time().get(),
                 flown: bullet.flown_distance().get(),
-                drag: 0.0,
+                drag: Unsaid(0.0),
             },
             here: Here { position: Vec3::ZERO, velocity: Vec3::ZERO },
             config: None,

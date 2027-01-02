@@ -159,6 +159,8 @@ mod game;
 pub mod world_validation;
 /// Recorded and dumped worlds checked as uploads are (`srp-world-check`).
 pub mod world_check;
+/// An uploaded world's CRC and its number over its rows.
+pub mod world_number;
 /// What differs between two worlds of one tick (`world_diff::diff`): the
 /// desync capture's summary and `srp-world-diff`.
 pub mod world_diff;

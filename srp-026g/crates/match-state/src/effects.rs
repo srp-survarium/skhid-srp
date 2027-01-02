@@ -221,3 +221,7 @@ pub(crate) fn encode(from: &State, out: &mut Writer<'_>) -> Result<(), EncodeFau
     wire::Effects::write_closing(out, head.closing)?;
     Ok(())
 }
+
+// What each of these says of a world, for its number (`crate::told`).
+
+crate::told::a_set!(Activation, Playback, SavedBy);

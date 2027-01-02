@@ -970,18 +970,38 @@ is a time.
   - *The switch* is one commit when the ninth part is rows: what the game reports and what the server compares, with
     its words in the `next` row of `simulation_changes.tsv` and its row in the Differences. Until then the game reports
     the CRC of the bytes, whose writers are not made faster than the columns' marks make them.
-  - Built so far: the function and the stream values are fed through (`match_state::told`, held to the function's
-    published values and, fed in pieces of any lengths, to a plain version). Not built: the rows' own part. Its shape:
-    a trait every row type has (whether the row is of a world at all; whether its bytes are its value; its values fed
-    in order), given to the 79 `row!` rows by the macro from their fields, so that the compiler names every field type
-    that lacks it; `Keep` gets the feeding of a table (its length, then each column's live rows) from the macros that
-    make tables. By hand or generated from their definitions: the crate's 44 enums and 21 plain structs, and what other
-    crates define (`game_core`'s `Affect`, `Leap`, `Side`; `weapon_pickup::Record`; `artefact_carry::carry`;
-    `second_sight::Record`; the rules' own states of `artefact_hunt_rule`, `catch_battery_rule`, `range_desk`; the
-    Sponge's machine; `world_frame::animation`'s head, operands and fades; the wire's `LastSpawns` and `DictId`): those
-    with private fields through the bytes they already write of themselves. `engine_math::Vec3` and `GameTime` need
-    `repr(C)` and `repr(transparent)` to be taken as bytes. Then the ring's hash beside a kept part, the server's read
-    of an upload into rows with both numbers, and the guard over the corpus.
+  - *Built*: the function and its stream (`match_state::told`); the trait every row type has (`Tells`: what the value
+    says, and whether it is its bytes), given to the `row!` rows by the macro from their fields, to ids and to closed
+    sets of one byte by two macros that hold the claim to the type's size, to the crate's states that carry data by
+    impls generated from their definitions (variant, then its values), and to other crates' rows by the bytes or fields
+    those crates write of them into a world; a table feeds its length and every column's live rows (`Keep::tell`, from
+    the macros that make tables), a column marked `derived` nothing; a world's number is of its places and its nine
+    parts' numbers (`World::number`, `part_number`). What the values are fed to is a trait (`Sink`): the hash's stream,
+    or a copy of the bytes, which is the part as its rows lie on a wire (`World::tell_part`); the corpus test holds the
+    number of a part's rows to the hash of those bytes. The server's side is `world_number::numbers` (match-server):
+    the CRC of an upload's bytes and the number of the rows it reads of them with the context its check takes them
+    with. Nothing reports or compares the rows' number yet.
+  - *What is no byte of a world*, so far: a bullet's `here` and `config` (columns marked `derived`) and its round's
+    drag (`Unsaid`, a field that says nothing, so the flight's row is fed field by field). The match's setup says
+    nothing: no game asks its number.
+  - *The rule the parts' adapters owe it*: rows are the world's values in one form. Two games that would write the same
+    bytes hold the same live rows, whatever each did before: a place that leaves has its rows emptied where the game's
+    own objects go, a table's order is the order a world lists it in, nothing a pass works out is kept in a told
+    column. `match-state` holds to it where it can see (a tree's operands lie by place, a list past its length is no
+    part of it); for a part in the game the check is the hash taken twice at a kept state: of the rows, and of the rows
+    read of the bytes written of them (a switch of the game's, with `SKHID_CHECK_ROWS`; the generated bullets' test
+    does it at every world read).
+  - *The fast way and its oracle*: rows that are their bytes are fed whole; `Stream::slowly` feeds every value by
+    itself, and the corpus test and the bullets' test hold `World::number` to `World::number_slowly`. No SSE2 version:
+    the function's step multiplies four 32-bit lanes, which is SSE4.1's (`pmulld`); made of SSE2's two-lane multiply it
+    is about as many instructions as the plain one (counted by hand, not built).
+  - *The format changes with it* (the owner, 2027-01-02): at the switch a world on the wire is its rows, cleaned to
+    one meaning a field, packed for transport, and the check is the parse of those bytes. The design, with what is
+    unclean in today's format part by part, what it buys and costs and how it is staged:
+    `docs/notes/world-rows-format.md`. Nothing of the wire side is built before the switch.
+  - *Not built*: the hash kept beside a kept part and taken from the room a part is the same as (how often a part is
+    unchanged between two ticks is a game's number: the replays say it first); the game's use; the switch with its
+    tools (`world_check`'s recordings hold reports, the scripted clients report, the end-to-end test).
 - *The head's second stage* (the next exe's): the head's rows are the kept state. (1) The check's context gets each
   place's profile (how many items) where a world of another game is read, so `wire::part::heads` reads one
   (`world_check::Match::context`; the kits and the map's objects come with the items and the objects). (2) A save

@@ -546,7 +546,7 @@ impl<'t> Bullets<'t> {
                 match flies {
                     Some((flies, rank)) => {
                         bullets.config[at] = Some(flies.config);
-                        bullets.flight[at].drag = flies.fired.round.drag;
+                        bullets.flight[at].drag = match_state::told::Unsaid(flies.fired.round.drag);
                         bullets.origin[at].ammunition = rank;
                         bullets.origin[at].material = struck;
                     }

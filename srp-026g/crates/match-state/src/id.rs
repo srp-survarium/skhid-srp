@@ -58,6 +58,9 @@ macro_rules! index {
             }
         }
 
+        // An id is its number and nothing else, and none of one is the number no id is (nought).
+        $crate::told::one_number!($name($crate::id::nonzero::$repr), or none);
+
         impl $crate::id::Index for $name {
             const BOUND: usize = $bound;
 
@@ -137,6 +140,8 @@ impl Slot {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct PlaceSet(u32);
+
+crate::told::one_number!(PlaceSet(u32));
 
 impl PlaceSet {
     pub const EMPTY: PlaceSet = PlaceSet(0);
@@ -218,3 +223,7 @@ crate::state_row! {
     WeaponSlot[size 1, align 1] = WeaponSlot::First;
     Option<WeaponSlot>[size 1, align 1] = None;
 }
+
+// What each of these says of a world, for its number (`crate::told`).
+
+crate::told::a_set!(WeaponSlot);

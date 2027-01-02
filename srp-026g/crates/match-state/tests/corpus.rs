@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use engine_math::GameTime;
-use match_server::v026g::{world_check, world_validation};
+use match_server::v026g::{world_check, world_number, world_validation};
 use match_state::error::EncodeError;
 use match_state::id::Place;
 use match_state::ring::{Kept, Ring, Room};
@@ -105,11 +105,14 @@ struct Cost {
     live_bytes: usize,
     wire_bytes: usize,
     /// By [`COSTS`].
-    sum: [u64; 5],
-    most: [u64; 5],
+    sum: [u64; 6],
+    most: [u64; 6],
 }
 
-const COSTS: [&str; 5] = ["keep", "restore", "bytes", "crc", "read"];
+const COSTS: [&str; 6] = ["keep", "restore", "bytes", "crc", "read", "rows' number"];
+
+/// How many of a world's bits are turned, one at a time, to see that another world has another number.
+const TURNS: u32 = 4;
 
 /// What happened to the corpus's worlds.
 #[derive(Default)]
@@ -160,6 +163,33 @@ struct Tally {
     cost: [Cost; 9],
     /// Of those worlds: what a whole hash takes (the world written and its CRC), all together.
     hash_cost: u64,
+    /// And what the number over the rows takes.
+    number_cost: u64,
+    /// And what the format's check of the world's bytes takes (`srp_validate::world::validate`).
+    check_cost: u64,
+    /// The number over its rows and the CRC of its bytes, of each world that was written back the same.
+    numbers: Vec<(u32, u32)>,
+    /// Worlds whose bytes, read again into a world that held another, have another number over the rows.
+    number_reread: usize,
+    /// Kept and restored into another world: another number.
+    number_restored: usize,
+    /// Worlds of one recording of the same bytes and another number.
+    number_of_same_bytes: usize,
+    /// A bit of a world turned: how many were tried, how many are worlds the writer writes, and how many of those have
+    /// the number of the world they were made of.
+    turned: [usize; 3],
+    /// Each weighed world: its places, its rows' bytes and those packed, its bytes of today and those packed.
+    sizes: Vec<[usize; 5]>,
+    /// Parts whose rows' bytes hash to another number than the rows; worlds that unpack to other bytes.
+    number_of_bytes_other: usize,
+    unpacked_other: usize,
+    /// Worlds whose number, every value fed by itself, is another than with the rows that are their bytes fed whole.
+    number_slowly_other: usize,
+    /// Uploads whose numbers as the server takes them are not the CRC of the bytes and the number of the rows read here.
+    server_other: usize,
+    /// Worlds that are worlds of a later context of their match too: how many such readings, and how many of them
+    /// with another number over the rows.
+    contexts: [usize; 2],
 }
 
 impl Tally {
@@ -204,6 +234,23 @@ impl Tally {
         self.examples.truncate(40);
         self.full += other.full;
         self.hash_cost += other.hash_cost;
+        self.number_cost += other.number_cost;
+        self.check_cost += other.check_cost;
+        self.numbers.extend(other.numbers);
+        self.number_reread += other.number_reread;
+        self.number_restored += other.number_restored;
+        self.number_of_same_bytes += other.number_of_same_bytes;
+        for (into, from) in self.turned.iter_mut().zip(other.turned) {
+            *into += from;
+        }
+        self.sizes.extend(other.sizes);
+        self.number_of_bytes_other += other.number_of_bytes_other;
+        self.unpacked_other += other.unpacked_other;
+        self.number_slowly_other += other.number_slowly_other;
+        self.server_other += other.server_other;
+        for (into, from) in self.contexts.iter_mut().zip(other.contexts) {
+            *into += from;
+        }
         for (into, from) in self.cost.iter_mut().zip(other.cost) {
             into.live_bytes += from.live_bytes;
             into.wire_bytes += from.wire_bytes;
@@ -293,6 +340,7 @@ fn part_bytes(world: &World, part: Part, room: &mut [u8]) -> usize {
 /// Counts what each part of a full server's world costs (`MATCH_STATE_COST`).
 #[allow(clippy::too_many_arguments)]
 fn count_parts(
+    body: &[u8],
     frame: &world::Frame<'_>,
     context: &Context<'_>,
     world: &mut World,
@@ -308,6 +356,12 @@ fn count_parts(
     tally.hash_cost += counter.count(|| {
         std::hint::black_box(match_state::hash(world, room).map(|hashed| hashed.crc).ok());
     });
+    tally.number_cost += counter.count(|| {
+        std::hint::black_box(world.number());
+    });
+    tally.check_cost += counter.count(|| {
+        std::hint::black_box(world::validate(body, context).is_ok());
+    });
     for (part, cost) in Part::ALL.into_iter().zip(tally.cost.iter_mut()) {
         let mut wire_bytes = 0;
         let counted = [
@@ -321,6 +375,9 @@ fn count_parts(
             }),
             counter.count(|| {
                 std::hint::black_box(match_state::decode_part(frame, context, part, other).ok());
+            }),
+            counter.count(|| {
+                std::hint::black_box(world.part_number(part));
             }),
         ];
         cost.live_bytes += world.part_bytes(part);
@@ -404,6 +461,7 @@ fn one_world(
             tally.part(part, frame.native().section(section).bytes, written.map(|len| &room[..len]), name);
         }
     }
+    let number = world.number();
     match match_state::encode(world, room) {
         Ok(len) if &room[..len] == body => {
             tally.round_tripped += 1;
@@ -411,6 +469,22 @@ fn one_world(
                 == Ok(match_state::crc32(body))
             {
                 tally.hashed += 1;
+            }
+            tally.numbers.push((number, match_state::crc32(body)));
+            if world.number_slowly() != number {
+                tally.number_slowly_other += 1;
+            }
+            if counter.is_some() {
+                weigh(world, body, tally);
+            }
+            turned_bits(name, body, context, number, other, room, tally);
+            // `other` holds another world now (the last bit turned, or the world before this one): the same bytes read
+            // over it are the same rows, whatever lay there.
+            if match_state::decode(&frame, context, other).is_err() || other.number() != number {
+                tally.number_reread += 1;
+                if tally.examples.len() < 40 {
+                    tally.examples.push(format!("{name}: read over another world, its rows have another number"));
+                }
             }
         }
         Ok(len) => {
@@ -455,8 +529,11 @@ fn one_world(
     if restored.is_err() || *other != *world {
         tally.not_restored += 1;
     }
+    if other.number() != number {
+        tally.number_restored += 1;
+    }
     if let Some(counter) = counter.filter(|_| world.places.get().count() >= FULL) {
-        count_parts(&frame, context, world, other, ring, room, counter, tally);
+        count_parts(body, &frame, context, world, other, ring, room, counter, tally);
     }
 }
 
@@ -475,6 +552,167 @@ fn part_kind(part: match_state::error::Part) -> &'static str {
         Part::Physics => "physics",
         Part::Rules => "rules",
         Part::Effects => "effects",
+    }
+}
+
+/// What takes a world's values as bytes: the world as its rows would lie on a wire.
+struct Bytes(Vec<u8>);
+
+impl match_state::told::Sink for Bytes {
+    fn bytes(&mut self, bytes: &[u8]) {
+        self.0.extend_from_slice(bytes);
+    }
+}
+
+/// Packs bytes as one LZ4 block (greedy, a table of 16,384 places): to see what a world weighs packed.
+fn pack(from: &[u8]) -> Vec<u8> {
+    fn more(out: &mut Vec<u8>, mut count: usize) {
+        while count >= 255 {
+            out.push(255);
+            count -= 255;
+        }
+        out.push(count as u8);
+    }
+    fn sequence(out: &mut Vec<u8>, literals: &[u8], matched: Option<(usize, usize)>) {
+        let longer = matched.map_or(0, |(_, len)| len - 4);
+        out.push(((literals.len().min(15) as u8) << 4) | longer.min(15) as u8);
+        if literals.len() >= 15 {
+            more(out, literals.len() - 15);
+        }
+        out.extend_from_slice(literals);
+        if let Some((back, _)) = matched {
+            out.extend_from_slice(&(back as u16).to_le_bytes());
+            if longer >= 15 {
+                more(out, longer - 15);
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(from.len() / 2 + 16);
+    let mut seen = vec![0u32; 1 << 14];
+    let (mut at, mut told) = (0usize, 0usize);
+    let end = from.len();
+    // The format's own rule: no match begins in the last 12 bytes, and the last 5 are literals.
+    while at + 12 < end {
+        let word = u32::from_le_bytes([from[at], from[at + 1], from[at + 2], from[at + 3]]);
+        let slot = (word.wrapping_mul(2_654_435_761) >> 18) as usize;
+        let before = seen[slot] as usize;
+        seen[slot] = (at + 1) as u32;
+        if before != 0 && at + 1 - before <= 0xFFFF && from[before - 1..before + 3] == from[at..at + 4] {
+            let back = at + 1 - before;
+            let mut len = 4;
+            while at + len < end - 5 && from[at + len - back] == from[at + len] {
+                len += 1;
+            }
+            sequence(&mut out, &from[told..at], Some((back, len)));
+            at += len;
+            told = at;
+        } else {
+            at += 1;
+        }
+    }
+    sequence(&mut out, &from[told..], None);
+    out
+}
+
+/// Unpacks an LZ4 block into at most `bound` bytes; None for a block that is none or unpacks past the bound.
+fn unpack(from: &[u8], bound: usize) -> Option<Vec<u8>> {
+    fn count(from: &[u8], at: &mut usize, first: u8) -> Option<usize> {
+        let mut count = usize::from(first);
+        if first == 15 {
+            loop {
+                let next = *from.get(*at)?;
+                *at += 1;
+                count += usize::from(next);
+                if next != 255 {
+                    break;
+                }
+            }
+        }
+        Some(count)
+    }
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < from.len() {
+        let token = from[at];
+        at += 1;
+        let literals = count(from, &mut at, token >> 4)?;
+        if out.len() + literals > bound {
+            return None;
+        }
+        out.extend_from_slice(from.get(at..at + literals)?);
+        at += literals;
+        if at == from.len() {
+            break;
+        }
+        let back = usize::from(u16::from_le_bytes([*from.get(at)?, *from.get(at + 1)?]));
+        at += 2;
+        let len = count(from, &mut at, token & 15)? + 4;
+        if back == 0 || back > out.len() || out.len() + len > bound {
+            return None;
+        }
+        for _ in 0..len {
+            out.push(out[out.len() - back]);
+        }
+    }
+    Some(out)
+}
+
+/// What a world weighs as its rows and packed, beside its bytes of today and those packed (`MATCH_STATE_COST`).
+fn weigh(world: &World, body: &[u8], tally: &mut Tally) {
+    let mut rows = Bytes(Vec::with_capacity(1 << 17));
+    for part in Part::ALL {
+        let from = rows.0.len();
+        world.tell_part(part, &mut rows);
+        // The number of a part's rows is the number of these bytes: a game's hash of its rows is the server's of an upload.
+        if match_state::told::of_bytes(&rows.0[from..]) != world.part_number(part) {
+            tally.number_of_bytes_other += 1;
+        }
+    }
+    let packed = pack(&rows.0);
+    let old_packed = pack(body);
+    if unpack(&packed, rows.0.len()).as_deref() != Some(&rows.0[..]) || unpack(&old_packed, body.len()).as_deref() != Some(body)
+    {
+        tally.unpacked_other += 1;
+    }
+    tally.sizes.push([world.places.get().count(), rows.0.len(), packed.len(), body.len(), old_packed.len()]);
+}
+
+/// Turns single bits of a world's bytes. What is still a world of the format, and one the writer writes (read and written
+/// back it is those bytes), is another world: its rows must have another number.
+fn turned_bits(
+    name: &str,
+    body: &[u8],
+    context: &Context<'_>,
+    number: u32,
+    other: &mut World,
+    room: &mut [u8],
+    tally: &mut Tally,
+) {
+    let mut changed = body.to_vec();
+    // Which bits: by the world's own bytes, so a run is the run before it.
+    let mut chance = match_state::crc32(body) | 1;
+    for _ in 0..TURNS {
+        chance ^= chance << 13;
+        chance ^= chance >> 17;
+        chance ^= chance << 5;
+        let bit = chance as usize % (8 * changed.len());
+        changed[bit / 8] ^= 1 << (bit % 8);
+        tally.turned[0] += 1;
+        let is_a_world = world::validate(&changed, context).is_ok()
+            && world::frame(&changed, context.places).is_ok_and(|frame| {
+                match_state::decode(&frame, context, other).is_ok()
+                    && match_state::encode(other, room).is_ok_and(|len| room[..len] == changed[..])
+            });
+        if is_a_world {
+            tally.turned[1] += 1;
+            if other.number() == number {
+                tally.turned[2] += 1;
+                if tally.examples.len() < 40 {
+                    tally.examples.push(format!("{name}: bit {bit} turned is another world of the same number"));
+                }
+            }
+        }
+        changed[bit / 8] ^= 1 << (bit % 8);
     }
 }
 
@@ -512,16 +750,33 @@ fn one_recording(path: &Path, parts: bool, cost: bool) -> Tally {
                 }
             }
         }
-        world_validation::with_contexts(upload.time, recording.places(), roster, |contexts| {
+        let number = world_validation::with_contexts(upload.time, recording.places(), roster, |contexts| {
             let mut first = None;
-            for context in contexts {
+            for (nth, context) in contexts.iter().enumerate() {
                 match world::validate(&upload.body, context) {
                     Ok(()) => {
                         one_world(
                             &name, &upload.body, context, &mut world, &mut other, &mut ring, &mut room, parts,
                             counter.as_mut(), &mut tally,
                         );
-                        return;
+                        let number = world.number();
+                        // The server does not know which of the match's contexts the uploading game has: another one
+                        // the bytes are a world of must read the same number.
+                        for later in &contexts[nth + 1..] {
+                            if world::validate(&upload.body, later).is_ok() {
+                                tally.contexts[0] += 1;
+                                let same = world::frame(&upload.body, later.places).is_ok_and(|frame| {
+                                    match_state::decode(&frame, later, &mut other).is_ok() && other.number() == number
+                                });
+                                if !same {
+                                    tally.contexts[1] += 1;
+                                    if tally.examples.len() < 40 {
+                                        tally.examples.push(format!("{name}: another context reads another number"));
+                                    }
+                                }
+                            }
+                        }
+                        return Some(number);
                     }
                     Err(refusal) => {
                         first.get_or_insert(refusal);
@@ -532,8 +787,22 @@ fn one_recording(path: &Path, parts: bool, cost: bool) -> Tally {
             // A reason without its numbers, to count by.
             let kind = reason.split([' ', '(', '{']).next().unwrap_or_default().to_string();
             *tally.refused.entry(kind).or_default() += 1;
+            None
         });
+        // The server's numbers of the upload are the CRC of its bytes and the number of the rows read here; of bytes
+        // that are no world of the match it has no number of rows.
+        let server = world_number::numbers(&upload.body, upload.time, recording.places(), roster);
+        if server.rows != number || server.bytes != match_state::crc32(&upload.body) {
+            tally.server_other += 1;
+            if tally.examples.len() < 40 {
+                tally.examples.push(format!("{name}: the server's numbers {server:08X?}, the rows' here {number:08X?}"));
+            }
+        }
     }
+    // One match's worlds of the same bytes are the same rows.
+    let mut by_bytes = tally.numbers.clone();
+    by_bytes.sort_unstable_by_key(|&(number, crc)| (crc, number));
+    tally.number_of_same_bytes = by_bytes.windows(2).filter(|pair| pair[0].1 == pair[1].1 && pair[0].0 != pair[1].0).count();
     tally
 }
 
@@ -646,6 +915,48 @@ fn every_recorded_world_reads_and_writes_back_the_same() {
             all.sum.map(|sum| format!("{:>8} {:>7}", sum / full, "")).join("")
         );
     }
+    // Two worlds of other bytes and one number: among n worlds about n * n / 2 / 2^32 pairs are expected by chance.
+    tally.numbers.sort_unstable();
+    tally.numbers.dedup();
+    let distinct = tally.numbers.len();
+    let collisions = tally.numbers.windows(2).filter(|pair| pair[0].0 == pair[1].0).count();
+    let by_chance = (distinct as f64).powi(2) / 2.0 / 4_294_967_296.0;
+    eprintln!(
+        "  the number over the rows: {distinct} worlds of different bytes, {collisions} pairs of them with one number ({by_chance:.4} expected by chance); read over another world {} differ; kept and restored {} differ; one match's same bytes with another number {}",
+        tally.number_reread, tally.number_restored, tally.number_of_same_bytes
+    );
+    eprintln!(
+        "  a bit turned: {} tried, {} still worlds the writer writes, {} of those with the number of the world they were made of",
+        tally.turned[0], tally.turned[1], tally.turned[2]
+    );
+    eprintln!(
+        "  fed value by value, {} worlds have another number than fed fast; the server's numbers of an upload: {} are not the bytes' CRC and these rows' number; read with a later context of its match too: {} readings, {} with another number",
+        tally.number_slowly_other, tally.server_other, tally.contexts[0], tally.contexts[1]
+    );
+    if tally.full > 0 {
+        eprintln!(
+            "  instructions a world of {FULL} places and more: the number over the rows {}, the format's check of the bytes {}",
+            tally.number_cost / tally.full as u64,
+            tally.check_cost / tally.full as u64
+        );
+    }
+    // What a world weighs, by its places: the median and the largest.
+    for places in [0, 16, 20] {
+        let mut of: Vec<[usize; 5]> = tally.sizes.iter().copied().filter(|size| places == 0 || size[0] == places).collect();
+        if of.is_empty() {
+            continue;
+        }
+        let mut line = format!("  weighed, {} worlds of {}:", of.len(), if places == 0 { "any places".to_string() } else { format!("{places} places") });
+        for (what, column) in [("rows", 1), ("rows packed", 2), ("today's bytes", 3), ("today's packed", 4)] {
+            of.sort_unstable_by_key(|size| size[column]);
+            line += &format!(" {what} {} (largest {});", of[of.len() / 2][column], of[of.len() - 1][column]);
+        }
+        eprintln!("{line}");
+    }
+    eprintln!(
+        "  parts whose rows' bytes hash to another number than the rows: {}; worlds that unpack to other bytes: {}",
+        tally.number_of_bytes_other, tally.unpacked_other
+    );
     for example in &tally.examples {
         eprintln!("  {example}");
     }
@@ -668,6 +979,22 @@ fn every_recorded_world_reads_and_writes_back_the_same() {
     assert_eq!(
         tally.hashed, tally.round_tripped,
         "a world's hash is not the CRC of its bytes"
+    );
+    assert_eq!(
+        (tally.number_reread, tally.number_restored, tally.number_of_same_bytes),
+        (0, 0, 0),
+        "the same world has two numbers over its rows"
+    );
+    assert_eq!(tally.number_of_bytes_other, 0, "a part's rows and the bytes they are fed as have two numbers");
+    assert_eq!(tally.unpacked_other, 0, "a packed world unpacks to other bytes");
+    assert_eq!(tally.number_slowly_other, 0, "rows fed as their bytes come to another number than their values fed one by one");
+    assert_eq!(tally.server_other, 0, "the server takes another number of an upload than its rows have");
+    assert_eq!(tally.contexts[1], 0, "a world's number over its rows hangs on which of its match's contexts reads it");
+    assert_eq!(tally.turned[2], 0, "another world has the same number over its rows");
+    assert!(tally.turned[1] > 0, "no turned bit left a world: the numbers of different worlds were not compared");
+    assert!(
+        collisions as f64 <= 2.0 + 10.0 * by_chance,
+        "recorded worlds share a number over their rows far more often than 32 bits do by chance"
     );
     // A game reports the CRC of the world it later uploads. A few uploads are of other bytes
     // than their game hashed for that tick (5 of 6,809 on 2026-12-30: each is printed above);

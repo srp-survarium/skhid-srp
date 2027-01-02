@@ -721,6 +721,15 @@ impl Columns<'_> {
         if wire::part::bullets(&frame, &context, &mut self.received).is_err() {
             return false;
         }
+        // The bytes are the kept room's: the rows read of them have the number of the rows they were written of, which
+        // flew and have their round's drag, their config and where they are; and fed value by value it is the same.
+        let kept = self.ring.part_of(room, Part::Bullets).expect("the room the bytes were written of");
+        assert_eq!(
+            kept.part_number(Part::Bullets),
+            self.received.part_number(Part::Bullets),
+            "a kept state and the rows read of its bytes have one number"
+        );
+        assert_eq!(kept.number(), kept.number_slowly(), "rows fed as bytes and value by value have one number");
         let time = GameTime(time);
         self.ring.keep_part(room, Part::Bullets, time, &mut self.received);
         self.ring.restore_part(room, Part::Bullets, &mut self.world).expect("kept just now");
@@ -730,7 +739,7 @@ impl Columns<'_> {
             assert!(list.config[at].is_none(), "a bullet of another game's bytes has no config yet");
             let (shooter, slot, rank) = (origin.shooter.wire(), origin.weapon.slot().wire(), origin.ammunition);
             list.config[at] = Some(config(shooter, slot, rank));
-            list.flight[at].drag = makes.of(shooter, slot, rank).round.drag;
+            list.flight[at].drag = match_state::told::Unsaid(makes.of(shooter, slot, rank).round.drag);
         }
         self.ring.keep_part(room, Part::Bullets, time, &mut self.world);
         self.load(room)

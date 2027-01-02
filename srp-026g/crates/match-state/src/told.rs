@@ -8,10 +8,287 @@
 //! world it hands on, so no game can pass a world off by choosing a number, and nothing is gained by finding two
 //! worlds with one.
 //!
+//! Why 32 bits are enough. The number has one reader, the server, and one question: is this game's world of a tick the
+//! world the other games have? A wrong yes needs two worlds that differ and have one number: one in 4.3 thousand
+//! million for a given pair, and a game that has gone another way is asked again at the next tick, 20 times a second,
+//! with a world that differs in more each time; its chance to stay unseen for a second is that number to the 20th
+//! power. A world handed on to another game is taken only when the server's own number of its bytes is the one most
+//! games reported, so a wrong world would need the same luck against the server. The corpus test counts how often two
+//! different recorded worlds have one number.
+//!
 //! What is fed: values, never memory as it happens to lie. An integer or a float is its bits, least byte first; a row
 //! whose every byte is said by its value is its bytes; a state whose variants carry data says its variant and that
 //! variant's values. A table says how many rows it has before them. So two games, and a game and the server, that
 //! hold the same world feed the same bytes.
+
+use engine_math::{GameTime, Vec3};
+
+mod others;
+
+/// The word of whoever made it that a `T` as it lies in memory is what it says: every one of its bytes is written by its
+/// value, the least byte of a number first, and none is left over between or behind its fields. Rows of such a type are
+/// fed as their bytes, all at once.
+pub struct Plain<T>(core::marker::PhantomData<T>);
+
+impl<T> Clone for Plain<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for Plain<T> {}
+
+impl<T> Plain<T> {
+    /// # Safety
+    /// Every byte of a `T` is written by its value: it has no padding, no variant smaller than another, and nothing in
+    /// it that is not a number kept least byte first (this crate is built for such machines alone, below).
+    pub const unsafe fn said() -> Plain<T> {
+        Plain(core::marker::PhantomData)
+    }
+
+    /// So many of them side by side are as plain: an array has nothing between its members.
+    pub const fn each<const N: usize>(self) -> Plain<[T; N]> {
+        Plain(core::marker::PhantomData)
+    }
+}
+
+/// What a value says of a world, for the world's number. Every type a world's rows are made of has it: a `row!` row from
+/// its fields (the macro), a table from its columns, an enum whose variants carry data from the variant and its values.
+pub trait Tells: Sized {
+    /// That the type is its bytes, where it is: a number, a yes or no, an id, an array or a `row!` row of such.
+    const BYTES: Option<Plain<Self>> = None;
+    /// The same of an `Option` of the type, whose none is nought in every byte: of an id, which is never nought.
+    const OPTION_BYTES: Option<Plain<Option<Self>>> = None;
+
+    fn tell<S: Sink>(&self, to: &mut S);
+}
+
+/// Feeds rows: their bytes at once where a row is its bytes, else each row's values.
+pub fn rows<T: Tells, S: Sink>(rows: &[T], to: &mut S) {
+    if T::BYTES.is_some() && to.takes_rows_whole() {
+        // SAFETY: a `Plain<T>` is there, made only by the word that every byte of a `T` is written by its value: the rows
+        // are that many bytes, all of them written.
+        to.bytes(unsafe { core::slice::from_raw_parts(rows.as_ptr().cast::<u8>(), size_of_val(rows)) });
+    } else {
+        rows.iter().for_each(|row| row.tell(to));
+    }
+}
+
+// A number's bytes are its value least byte first only where the machine keeps them so.
+const _: () = assert!(cfg!(target_endian = "little"), "a row's bytes are fed as they lie: least byte first");
+
+macro_rules! numbers {
+    ($($number:ty),+) => {$(
+        impl Tells for $number {
+            // SAFETY: a number is its bytes.
+            const BYTES: Option<Plain<Self>> = Some(unsafe { Plain::said() });
+
+            fn tell<S: Sink>(&self, to: &mut S) {
+                to.bytes(&self.to_le_bytes());
+            }
+        }
+    )+};
+}
+
+numbers!(u8, u16, u32, i8, i16, i32, f32);
+
+impl Tells for bool {
+    // SAFETY: a yes or no is one byte, 1 or 0.
+    const BYTES: Option<Plain<Self>> = Some(unsafe { Plain::said() });
+
+    fn tell<S: Sink>(&self, to: &mut S) {
+        to.byte(u8::from(*self));
+    }
+}
+
+impl<T: Tells, const N: usize> Tells for [T; N] {
+    const BYTES: Option<Plain<Self>> = match T::BYTES {
+        Some(plain) => Some(plain.each()),
+        None => None,
+    };
+
+    fn tell<S: Sink>(&self, to: &mut S) {
+        rows(self, to);
+    }
+}
+
+impl<T: Tells> Tells for Option<T> {
+    const BYTES: Option<Plain<Self>> = T::OPTION_BYTES;
+
+    fn tell<S: Sink>(&self, to: &mut S) {
+        if T::OPTION_BYTES.is_some() {
+            match self {
+                _ if to.takes_rows_whole() => rows(core::slice::from_ref(self), to),
+                // None of such a type is nought in every byte of it (`OPTION_BYTES`).
+                None => (0..size_of::<Self>()).for_each(|_| to.byte(0)),
+                Some(value) => value.tell(to),
+            }
+            return;
+        }
+        match self {
+            None => to.byte(0),
+            Some(value) => {
+                to.byte(1);
+                value.tell(to);
+            }
+        }
+    }
+}
+
+// A point's three numbers lie in their order with nothing between, and a time is its number.
+const _: () = {
+    assert!(size_of::<Vec3>() == 12);
+    assert!(core::mem::offset_of!(Vec3, x) == 0 && core::mem::offset_of!(Vec3, y) == 4 && core::mem::offset_of!(Vec3, z) == 8);
+    assert!(size_of::<GameTime>() == 4);
+};
+
+impl Tells for Vec3 {
+    // SAFETY: three floats of four bytes in twelve (above): nothing between them.
+    const BYTES: Option<Plain<Self>> = Some(unsafe { Plain::said() });
+
+    fn tell<S: Sink>(&self, to: &mut S) {
+        self.to_array().tell(to);
+    }
+}
+
+impl Tells for GameTime {
+    // SAFETY: one number of four bytes in four (above).
+    const BYTES: Option<Plain<Self>> = Some(unsafe { Plain::said() });
+
+    fn tell<S: Sink>(&self, to: &mut S) {
+        to.word(self.0);
+    }
+}
+
+macro_rules! nonzero {
+    ($($number:ty),+) => {$(
+        impl Tells for $number {
+            // SAFETY: a number that is never nought is its bytes.
+            const BYTES: Option<Plain<Self>> = Some(unsafe { Plain::said() });
+            // SAFETY: none of one is nought: all its bytes.
+            const OPTION_BYTES: Option<Plain<Option<Self>>> = Some(unsafe { Plain::said() });
+
+            fn tell<S: Sink>(&self, to: &mut S) {
+                self.get().tell(to);
+            }
+        }
+    )+};
+}
+
+nonzero!(core::num::NonZeroU8, core::num::NonZeroU16, core::num::NonZeroU32);
+
+/// A type that is one number and nothing else (`Name(Number)`) is that number's bytes; with `or none`, none of it is
+/// nought in every byte, as none of its number is.
+macro_rules! one_number {
+    ($name:ident($number:ty)) => {
+        const _: () = assert!(size_of::<$name>() == size_of::<$number>());
+
+        impl $crate::told::Tells for $name {
+            const BYTES: Option<$crate::told::Plain<Self>> = match <$number as $crate::told::Tells>::BYTES {
+                // SAFETY: its one field is the number, which is its bytes (the number's word, just asked), and the
+                // type is no larger than it (above): nothing of it but the number.
+                Some(_) => Some(unsafe { $crate::told::Plain::said() }),
+                None => None,
+            };
+
+            fn tell<S: $crate::told::Sink>(&self, to: &mut S) {
+                let number: &$number = &self.0;
+                $crate::told::Tells::tell(number, to);
+            }
+        }
+    };
+    ($name:ident($number:ty), or none) => {
+        const _: () = {
+            assert!(size_of::<$name>() == size_of::<$number>());
+            assert!(size_of::<Option<$name>>() == size_of::<$number>());
+        };
+
+        impl $crate::told::Tells for $name {
+            const BYTES: Option<$crate::told::Plain<Self>> = match <$number as $crate::told::Tells>::BYTES {
+                // SAFETY: as above.
+                Some(_) => Some(unsafe { $crate::told::Plain::said() }),
+                None => None,
+            };
+            const OPTION_BYTES: Option<$crate::told::Plain<Option<Self>>> =
+                match <$number as $crate::told::Tells>::OPTION_BYTES {
+                    // SAFETY: the type is the number and nothing else, and an `Option` of it is no larger (above): none
+                    // of it is the one value the number never is, which for such a number is nought in every byte
+                    // (the number's word, just asked).
+                    Some(_) => Some(unsafe { $crate::told::Plain::said() }),
+                    None => None,
+                };
+
+            fn tell<S: $crate::told::Sink>(&self, to: &mut S) {
+                let number: &$number = &self.0;
+                $crate::told::Tells::tell(number, to);
+            }
+        }
+    };
+}
+pub(crate) use one_number;
+
+/// A closed set without data, kept as one byte, is that byte: its member's number.
+macro_rules! a_set {
+    ($($set:ty),+ $(,)?) => {$(
+        const _: () = assert!(size_of::<$set>() == 1);
+
+        impl $crate::told::Tells for $set {
+            // SAFETY: only a set without data is cast to a number (below), and such a set of one byte is its member's
+            // number and nothing else: a byte that is always written.
+            const BYTES: Option<$crate::told::Plain<Self>> = Some(unsafe { $crate::told::Plain::said() });
+
+            fn tell<S: $crate::told::Sink>(&self, to: &mut S) {
+                to.byte(*self as u8);
+            }
+        }
+    )+};
+}
+pub(crate) use a_set;
+
+/// A value kept in a row beside a world's own that is no byte of a world (what a pass works out of the match's setup
+/// and keeps where it is read): it says nothing, and the row says its other fields one by one.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[repr(transparent)]
+pub struct Unsaid<T>(pub T);
+
+impl<T> Tells for Unsaid<T> {
+    fn tell<S: Sink>(&self, _: &mut S) {}
+}
+
+/// What a world's values are fed to: the hash's stream, or whatever takes the same bytes (a copy of them is the world
+/// as its rows lie on a wire).
+pub trait Sink {
+    /// Takes bytes as they are.
+    fn bytes(&mut self, bytes: &[u8]);
+
+    /// Whether rows that are their bytes are fed as their bytes.
+    fn takes_rows_whole(&self) -> bool {
+        true
+    }
+
+    /// A number of 32 bits, least byte first.
+    fn word(&mut self, word: u32) {
+        self.bytes(&word.to_le_bytes());
+    }
+
+    fn half(&mut self, half: u16) {
+        self.bytes(&half.to_le_bytes());
+    }
+
+    fn byte(&mut self, byte: u8) {
+        self.bytes(&[byte]);
+    }
+}
+
+impl Sink for Stream {
+    fn bytes(&mut self, bytes: &[u8]) {
+        Stream::bytes(self, bytes);
+    }
+
+    fn takes_rows_whole(&self) -> bool {
+        Stream::takes_rows_whole(self)
+    }
+}
 
 /// The function's five numbers.
 const PRIMES: [u32; 5] = [0x9E37_79B1, 0x85EB_CA77, 0xC2B2_AE3D, 0x27D4_EB2F, 0x1656_67B1];
@@ -44,6 +321,8 @@ pub struct Stream {
     striped: bool,
     held: [u8; 16],
     holds: u8,
+    /// Every value is fed by itself, no row as its bytes: the plain way, which the fast one is held to.
+    slowly: bool,
 }
 
 impl Stream {
@@ -54,7 +333,19 @@ impl Stream {
             striped: false,
             held: [0; 16],
             holds: 0,
+            slowly: false,
         }
+    }
+
+    /// A stream that takes every value by itself, field by field: it comes to the number [`Stream::new`]'s does, and
+    /// the tests hold the two to each other over every recorded world.
+    pub const fn slowly() -> Stream {
+        Stream { slowly: true, ..Stream::new() }
+    }
+
+    /// Whether rows that are their bytes are fed as their bytes.
+    pub const fn takes_rows_whole(&self) -> bool {
+        !self.slowly
     }
 
     /// Feeds bytes as they are.

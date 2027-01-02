@@ -87,6 +87,25 @@ macro_rules! row {
             const EMPTY: Self = Self { $($field: $empty,)+ };
         }
 
+        impl $crate::told::Tells for $name {
+            const BYTES: Option<$crate::told::Plain<Self>> =
+                if true $(&& <$ty as $crate::told::Tells>::BYTES.is_some())+ {
+                    // SAFETY: each of its fields is its bytes (their word, just asked), and the row has nothing
+                    // between or behind them: its size is the sum of theirs (below).
+                    Some(unsafe { $crate::told::Plain::said() })
+                } else {
+                    None
+                };
+
+            fn tell<S: $crate::told::Sink>(&self, to: &mut S) {
+                if <Self as $crate::told::Tells>::BYTES.is_some() && to.takes_rows_whole() {
+                    $crate::told::rows(core::slice::from_ref(self), to);
+                } else {
+                    $($crate::told::Tells::tell(&self.$field, to);)+
+                }
+            }
+        }
+
         const _: () = {
             assert!(size_of::<$name>() == $size, "the row's size is not the stated one");
             assert!(align_of::<$name>() == $align, "the row's alignment is not the stated one");
@@ -157,6 +176,10 @@ pub trait Keep {
 
     /// Whether a column was written since the last [`Keep::settle`].
     fn changed(&self) -> bool;
+
+    /// Feeds what this says of a world to its number ([`crate::told`]): a table's length, then every column's live
+    /// rows, in their order; a column that is no byte of a world (`derived`) says nothing.
+    fn tell<S: crate::told::Sink>(&self, to: &mut S);
 
     /// Marks every column unchanged.
     fn settle(&mut self);
@@ -568,6 +591,13 @@ impl<I: Index, T: Row, const N: usize> Column<I, T, N> {
     }
 }
 
+impl<I: Index, T: Row + crate::told::Tells, const N: usize> Column<I, T, N> {
+    /// Feeds the first `count` rows, the live ones, to a world's number.
+    pub fn tell<S: crate::told::Sink>(&self, to: &mut S, count: usize) {
+        crate::told::rows(self.first(count), to);
+    }
+}
+
 // An id is below its table's bound, and a column has a row for every id of the table
 // (`EMPTY`'s assert, the only way a column is made): these indexes are in range.
 impl<I: Index, T: Row, const N: usize> At<I> for Column<I, T, N> {
@@ -612,9 +642,13 @@ impl<T: Row> Cell<T> {
     }
 }
 
-impl<T: Row> Keep for Cell<T> {
+impl<T: Row + crate::told::Tells> Keep for Cell<T> {
     fn keep_from(&mut self, from: &Self) {
         self.row = from.row;
+    }
+
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        self.row.tell(to);
     }
 
     fn live_bytes(&self) -> usize {
@@ -712,6 +746,10 @@ impl<I: Index, T: Keep, const N: usize> Keep for Each<I, T, N> {
 
     fn changed(&self) -> bool {
         self.each.iter().any(Keep::changed)
+    }
+
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        self.each.iter().for_each(|each| each.tell(to));
     }
 
     fn settle(&mut self) {
@@ -877,6 +915,11 @@ macro_rules! columns {
 
             fn changed(&self) -> bool {
                 false $(|| self.$column.is_changed())+
+            }
+
+            fn tell<S: $crate::told::Sink>(&self, to: &mut S) {
+                to.word(u32::from(self.len));
+                $($crate::tell_column!($heat, self.$column, to, self.len());)+
             }
 
             fn settle(&mut self) {
@@ -1233,6 +1276,10 @@ macro_rules! fixed {
                 false $(|| self.$column.is_changed())+
             }
 
+            fn tell<S: $crate::told::Sink>(&self, to: &mut S) {
+                $($crate::tell_column!($heat, self.$column, to, $cap);)+
+            }
+
             fn settle(&mut self) {
                 $(self.$column.settle();)+
             }
@@ -1300,6 +1347,10 @@ macro_rules! group {
                 false $(|| $crate::column::Keep::changed(&self.$field))+
             }
 
+            fn tell<S: $crate::told::Sink>(&self, to: &mut S) {
+                $($crate::column::Keep::tell(&self.$field, to);)+
+            }
+
             fn settle(&mut self) {
                 $($crate::column::Keep::settle(&mut self.$field);)+
             }
@@ -1338,6 +1389,20 @@ macro_rules! heat {
     };
     (cold) => {
         $crate::column::Heat::Cold
+    };
+    // What a pass works out of the other columns and of the match's setup: no byte of a world, and read every tick.
+    (derived) => {
+        $crate::column::Heat::Hot
+    };
+}
+
+/// A column's live rows fed to a world's number, unless the column is no byte of a world.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! tell_column {
+    (derived, $column:expr, $to:expr, $count:expr) => {};
+    ($heat:ident, $column:expr, $to:expr, $count:expr) => {
+        $column.tell($to, $count)
     };
 }
 
@@ -1410,6 +1475,21 @@ impl<T: Row, const N: usize> List<T, N> {
 
     pub fn clear(&mut self) {
         self.len = 0;
+    }
+}
+
+// A list says how many things it has, then each of them: what lies past its length is no part of it.
+impl<T: Row + crate::told::Tells, const N: usize> crate::told::Tells for List<T, N> {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        to.byte(self.len);
+        crate::told::rows(self.as_slice(), to);
+    }
+}
+
+impl<I> crate::told::Tells for Range<I> {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        to.half(self.first);
+        to.half(self.count);
     }
 }
 

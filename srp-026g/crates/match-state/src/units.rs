@@ -13,6 +13,9 @@ use crate::column::Row;
 #[repr(transparent)]
 pub struct Moment(NonZeroU32);
 
+// Its one number, and never nought.
+crate::told::one_number!(Moment(NonZeroU32), or none);
+
 impl Moment {
     /// What the wire's u32 says: `None` for the game's "never".
     pub const fn of_wire(ms: u32) -> Option<Moment> {

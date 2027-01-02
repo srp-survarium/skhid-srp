@@ -635,3 +635,44 @@ pub(crate) fn encode(from: &State, place: Place, out: &mut Writer<'_>) -> Result
     wire::write_inventory_slots(out, artefacts, slot(hands.active_slot)?, slot(hands.grenade_slot)?)?;
     Ok(())
 }
+
+// What each of these says of a world, for its number (`crate::told`).
+
+crate::told::a_set!(Container, Strike, View);
+
+impl crate::told::Tells for BatteryAction {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            BatteryAction::Take { waits } => {
+                to.byte(0);
+                crate::told::Tells::tell(waits, to);
+            }
+            BatteryAction::Carry { next } => {
+                to.byte(1);
+                crate::told::Tells::tell(next, to);
+            }
+            BatteryAction::Put { waits } => {
+                to.byte(2);
+                crate::told::Tells::tell(waits, to);
+            }
+            BatteryAction::Swing { strike, waits } => {
+                to.byte(3);
+                crate::told::Tells::tell(strike, to);
+                crate::told::Tells::tell(waits, to);
+            }
+            BatteryAction::Recover { strike, waits } => {
+                to.byte(4);
+                crate::told::Tells::tell(strike, to);
+                crate::told::Tells::tell(waits, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for ArtefactSlots {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        crate::told::Tells::tell(&self.begin, to);
+        crate::told::Tells::tell(&self.first, to);
+        crate::told::Tells::tell(&self.more, to);
+    }
+}

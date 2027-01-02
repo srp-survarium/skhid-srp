@@ -88,6 +88,9 @@ impl Nth {
 #[repr(transparent)]
 pub struct Few(NonZeroU8);
 
+// Its one number, and none of it nought.
+crate::told::one_number!(Few(NonZeroU8), or none);
+
 impl Few {
     fn of<const W: usize>(number: Optional<W>) -> Option<Few> {
         NonZeroU8::new((number.get()? as u8).wrapping_add(1)).map(Few)
@@ -817,4 +820,16 @@ pub(crate) fn encode(trees: &Trees, place: Place, out: &mut [u8]) -> Result<Opti
     wire::write(&mut says, out)
         .map(Some)
         .map_err(EncodeFault::Tree)
+}
+
+// What each of these says of a world, for its number (`crate::told`).
+
+crate::told::a_set!(Nth, Settles);
+
+impl crate::told::Tells for Clip {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        crate::told::Tells::tell(&self.id, to);
+        crate::told::Tells::tell(&self.nth, to);
+        crate::told::Tells::tell(&self.spare, to);
+    }
 }

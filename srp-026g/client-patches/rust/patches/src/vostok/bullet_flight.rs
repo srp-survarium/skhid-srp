@@ -203,7 +203,7 @@ pub(super) unsafe fn publish(
         shell.now().write(now);
         shell.life().write(flight.life_time);
         shell.flown().write(flight.flown);
-        shell.drag().write(flight.drag);
+        shell.drag().write(flight.drag.0);
         shell.damage().write(power.damage);
         shell.pierce().write(power.pierce);
         shell.most_speed().write(power.max_damage_speed);
