@@ -2,7 +2,8 @@
 """Patch 473 (the Rust walk_step over crates/physics): a body's walk step, bullet_character_controller::updateAction
 0x7B730, whole, of the original exe and of the built one, on this machine's CPU (native_run_026g.py):
 
-    python check_walk_step_026g.py <original survarium.exe> [--patched <built exe>] [--bodies <n>] [--seed <n>] [--turns]
+    python check_walk_step_026g.py <original survarium.exe> [--patched <built exe>] [--bodies <n>] [--others <n>]
+                                   [--seed <n>] [--turns] [--settings]
 
 A body is a controller the game's own constructor (0x7B150) makes, in a yard: ground that is level, sloped, bumpy or
 missing, and on it boxes, stairs, walls and corners of them, ramps about the steepest slope a body stands on, low
@@ -11,16 +12,24 @@ object and things its group does not meet too. Faces answer that they are walked
 It lives 32 steps: it walks, runs, turns, stands, crouches, stands up, sprints, jumps, falls, lands, its ticks whole or
 cut in parts of 1 ms and up. Then it is ended.
 
+The game's console variables of a walk (cc_...) are set in both exes before a body is made, in the words the original's
+step reads them from: for --bodies bodies as the game's startup.cfg sets them, for --others more each to values of the
+body's own (OTHER). A step that took a setting from anywhere but its word parts from the original there.
+
 Compared after every step, bit for bit: the whole controller but for what its sweeps keep for themselves, the shape
 its object was given, the collision group the spotter reads, each landing its owner is told of (its speed, and the
-body as it is then). At the end we also compare the caller's registers, stack and floating-point modes. Unused
-fourth floats are skipped.
+body as it is then), and whether the body is on ground (on_ground 0x7EF90). At the end we also compare the caller's
+registers, stack and floating-point modes. Unused fourth floats are skipped.
 
 The built exe is compared with the original with the five changes its players already had, which patch 473 took in
 (CHANGES), and with a clean simplex solver (check_object_queries_026g.py says why).
 
 --turns checks the check: every conditional jump of the step's own code in the original (TURNED) is turned the other way,
-one at a time, and the check must tell that exe from the original."""
+one at a time, and the check must tell that exe from the original.
+
+--settings checks it too: for each console variable, the original is run on the --others bodies with that one variable as
+startup.cfg sets it, whatever the body asks for (a step that has the setting as a constant), and the check must tell it
+from the original."""
 import argparse
 import math
 import random
@@ -40,7 +49,7 @@ import native_run_026g as native
 import patch_026g as patch
 from check_object_queries_026g import DATA, FRAME, SSE2_FLAG
 
-UPDATE_ACTION, CONSTRUCTOR, DESTRUCTOR, START = 0x7B730, 0x7B150, 0x7B620, 0x7F310
+UPDATE_ACTION, CONSTRUCTOR, DESTRUCTOR, START, ON_GROUND = 0x7B730, 0x7B150, 0x7B620, 0x7F310, 0x7EF90
 PROLOGUE = bytes.fromhex("558bec83e4f0")
 #: the physics allocator
 ALLOCATOR = 0x1F1D384
@@ -55,21 +64,47 @@ ROOM, ROOM_SIZE = HEAP + HEAP_SIZE, 0x100000
 #: where a controller and its sweeps keep the world they are in (0x7F4A0)
 WORLDS = (0x14, 0x5288, 0xB3A8, 0x11438, 0x14498, 0x174F8, 0x1C560, 0x215E8, 0x26668, 0x2C6F8)
 
-#: the game's console variables of a walk, as its startup.cfg sets them (crates/physics, Settings::LIVE)
+#: the game's console variables of a walk, as its startup.cfg sets them: every word the controller's code reads
+#: (fields_026g.tsv, walk_settings and the rows after it)
 SETTINGS = {
-    0xA7AAF8: 0.03, 0xA7AAFC: 0.04, 0xA7AB00: 0.05, 0xA7AB08: 0.8, 0xA7AB0C: 2.0, 0xA7AB10: 4.0, 0xA7AB14: 0.5,
-    0xA7AB18: 0.05, 0xA7AB1C: 0.5, 0xA7AB20: 1.0, 0xA7AB24: 0.4, 0xA7AB34: 3.0, 0xA7AB38: 0.2, 0xA7D5D8: 0.08,
-    0x21E51D8: 0.57358, 0x21E51DC: 0.70711, 0x1F1D388: 0.0}
+    0xA7AAF8: 0.03, 0xA7AAFC: 0.04, 0xA7AB00: 0.05, 0xA7AB04: 0.8, 0xA7AB08: 0.8, 0xA7AB0C: 2.0, 0xA7AB10: 4.0,
+    0xA7AB14: 0.5, 0xA7AB18: 0.05, 0xA7AB1C: 0.5, 0xA7AB20: 1.0, 0xA7AB24: 0.4, 0xA7AB28: 0.5, 0xA7AB2C: 0.1,
+    0xA7AB30: 0.1, 0xA7AB34: 3.0, 0xA7AB38: 0.2, 0xA7D5D8: 0.08, 0x21E51D8: 0.57358, 0x21E51DC: 0.70711, 0x1F1D388: 0.0}
 FLAGS = {0xA71FA7: 1, 0xA7203E: 1, 0xA7203F: 1, 0xA7206D: 1, 0xA7206E: 1, 0xA7206F: 1, 0xA72106: 1, 0x1F1D335: 0}
+#: what a body of --others may have in a number's place; a switch is turned
+OTHER = {
+    0xA7AAF8: (0.01, 0.1), 0xA7AAFC: (0.02, 0.08), 0xA7AB00: (0.01, 0.2), 0xA7AB04: (0.2, 1.5), 0xA7AB08: (0.3, 0.6, 1.0),
+    0xA7AB0C: (0.5, 5.0), 0xA7AB10: (1.0, 8.0), 0xA7AB14: (0.2, 0.9), 0xA7AB18: (0.02, 0.2), 0xA7AB1C: (0.1, 0.9),
+    0xA7AB20: (0.5, 2.0), 0xA7AB24: (0.1, 0.8), 0xA7AB28: (0.2, 0.9), 0xA7AB2C: (0.03, 0.5), 0xA7AB30: (0.02, 0.5),
+    0xA7AB34: (1.0, 5.0), 0xA7AB38: (0.05, 0.6), 0xA7D5D8: (0.001, 0.3), 0x21E51D8: (0.64279, 0.42262),
+    0x21E51DC: (0.76604, 0.57358), 0x1F1D388: (0.05, 0.2)}
+assert OTHER.keys() == SETTINGS.keys() and not any(SETTINGS[at] in values for at, values in OTHER.items())
+NAMES = {
+    0xA7AAF8: "cc_wall_normal_via_ray_offset", 0xA7AAFC: "cc_move_step_margin", 0xA7AB00: "cc_ground_normal_via_ray_offset",
+    0xA7AB04: "cc_round_shapes_max_radius", 0xA7AB08: "cc_step_height", 0xA7AB0C: "cc_on_ground_max_vertical_speed",
+    0xA7AB10: "cc_max_vertical_speed_to_can_jump", 0xA7AB14: "cc_wall_full_slide_dot", 0xA7AB18: "cc_additional_down_speed",
+    0xA7AB1C: "cc_slope_slide_bouncing_factor", 0xA7AB20: "cc_slide_coefficient",
+    0xA7AB24: "cc_low_ceiling_slide_bouncing_factor", 0xA7AB28: "cc_blocking_ceiling_normal_max_dot",
+    0xA7AB2C: "cc_blocking_ceiling_slide_acceleration", 0xA7AB30: "cc_blocking_ceiling_slide_slowdown",
+    0xA7AB34: "cc_min_walk_speed", 0xA7AB38: "cc_already_sliding_on_slope_dp", 0xA7D5D8: "cc_wall_slide_bouncing_factor",
+    0x21E51D8: "cc_max_slope_angle_cos", 0x21E51DC: "cc_idle_max_slope_angle_cos",
+    0x1F1D388: "cc_impassable_slope_down_slide_offset", 0xA71FA7: "cc_wall_normal_via_ray",
+    0xA7203E: "cc_prevent_slope_acceleration", 0xA7203F: "cc_wall_slide", 0xA7206D: "cc_impassable_slope_side_slide",
+    0xA7206E: "cc_impassable_slope_down_slide", 0xA7206F: "cc_low_ceiling_slide", 0xA72106: "cc_stand_move_complex_test",
+    0x1F1D335: "cc_crouch_move_complex_test"}
+assert NAMES.keys() == SETTINGS.keys() | FLAGS.keys()
 
-#: a body's frame: its world, its sizes, whether it starts crouched, the words set in it at the start; its steps; and
-#: after each what it is, the landings told (how many, the last one's speed, the body then), the shape's settings counted
+#: a body's frame: its world, its sizes, whether it starts crouched, the words set in it at the start, the game's
+#: console variables of its walk (SETTINGS' floats, then FLAGS' bytes, a word each); its steps; and after each what it
+#: is, the landings told (how many, the last one's speed, the body then), the shape's settings counted, whether it is
+#: on ground
 STEPS, STEP_SIZE, POKES = 32, 0x34, 48
 WORLD, GRAVITY, PROXY, STANDING, CROUCHING, POKED = 0, 4, 0xC, 0x10, 0x18, 0x20
-STEP = POKED + POKES * 8
+CONSOLE = POKED + POKES * 8
+STEP = CONSOLE + 4 * (len(SETTINGS) + len(FLAGS))
 #: what is kept of a controller: from, bytes
 KEPT = ((0x20, 0x1F0), (0x2C700, 0x90))
-TOLD, TOLD_SIZE = sum(size for _, size in KEPT), 0x50
+TOLD, TOLD_SIZE = sum(size for _, size in KEPT), 0x54
 LEFT_SIZE = TOLD + TOLD_SIZE
 LEFT = STEP + STEPS * STEP_SIZE
 FRAME_SIZE = LEFT + STEPS * LEFT_SIZE
@@ -110,8 +145,8 @@ lives:
     mov dword [heap], {HEAP}
     mov dword [{ALLOCATOR}], allocator
     mov dword [left], {DATA + 0x10000}     ; before the first step nothing is kept
-{"".join(f"    mov dword [{at}], __float32__({value})" + chr(10) for at, value in SETTINGS.items())}
-{"".join(f"    mov byte [{at}], {value}" + chr(10) for at, value in FLAGS.items())}
+{"".join(f"    mov eax, [frame + {CONSOLE + 4 * n}]" + chr(10) + f"    mov [{at}], eax" + chr(10) for n, at in enumerate(SETTINGS))}
+{"".join(f"    mov al, [frame + {CONSOLE + 4 * (len(SETTINGS) + n)}]" + chr(10) + f"    mov [{at}], al" + chr(10) for n, at in enumerate(FLAGS))}
     mov edi, body
     mov ecx, {CONTROLLER_SIZE // 4}
     mov eax, {NOBODY_WROTE:#x}
@@ -192,6 +227,10 @@ lives:
     mov eax, [ecx]
     call [eax]                          ; get_collision_group, as the spotter asks it at 0x2D8832
     movzx eax, ax
+    mov [edi + {TOLD_SIZE - 8}], eax
+    mov eax, body
+    call {ON_GROUND}
+    movzx eax, al
     mov [edi + {TOLD_SIZE - 4}], eax
     add dword [step], {STEP_SIZE}
     add dword [left], {LEFT_SIZE}
@@ -583,7 +622,24 @@ def parts(rng, how):
     return out
 
 
-def body(rng, yards):
+def console(values=SETTINGS, flags=FLAGS):
+    """The console variables of a walk as a body's frame has them."""
+    return struct.pack(f"<{len(values)}f", *values.values()) + struct.pack(f"<{len(flags)}I", *flags.values())
+
+
+def other_console(rng):
+    """Console variables of a body's own: some of them, or all, are not startup.cfg's."""
+    values, flags = dict(SETTINGS), dict(FLAGS)
+    places = list(SETTINGS) + list(FLAGS)
+    for at in rng.sample(places, rng.choice((1, 1, 2, 4, len(places)))):
+        if at in flags:
+            flags[at] ^= 1
+        else:
+            values[at] = rng.choice(OTHER[at])
+    return console(values, flags)
+
+
+def body(rng, yards, walks_by=console()):
     around, f32 = rng.choice(yards), queries.f32
     standing = rng.choice(((0.76, 1.8), (0.76, 1.8), (0.7, 1.75), (0.5, 1.2)))
     crouching = (standing[0], rng.choice((1.1, 1.1, 0.9)))
@@ -631,7 +687,8 @@ def body(rng, yards):
     head = (struct.pack("<IfII", around.at, 9.8, 0, around.own) + struct.pack("<4f", *standing, *crouching)
             + b"".join(struct.pack("<2I", *p) for p in pokes.items()))
     assert len(pokes) < POKES
-    head += bytes(STEP - len(head))
+    head += bytes(CONSOLE - len(head)) + walks_by
+    assert len(head) == STEP
 
     speed, heading = rng.choice((0.0, 0.9, 1.4, 3.0, 4.5, 6.2)), angle + math.pi + rng.gauss(0, 0.4)
     how = rng.choice(("whole", "whole", "cut", "bits"))
@@ -670,7 +727,7 @@ def reference(original):
 
 
 PLACES = [at for start, size in KEPT for at in range(start, start + size, 4)] + ["landings told", "speed told"] \
-    + [f"told {at:X}" for at in HEARD] + ["shape set", "spot group"]
+    + [f"told {at:X}" for at in HEARD] + ["shape set", "spot group", "on ground"]
 assert len(PLACES) * 4 == LEFT_SIZE
 
 
@@ -704,16 +761,22 @@ def look(frame, n, places):
 GROUP = 250
 
 
-def make(seed, group):
+def make(seed, group, others=False):
+    """A group's bodies, and their job for an exe. `others`: each walks by console variables of its own."""
     rng, memory = random.Random(f"{seed} {group}"), queries.Memory(CODE, CODE_ROOM)
     assert (memory.put(b"", CONTROLLER_SIZE), memory.put(b"", HEAP_SIZE), memory.put(b"", ROOM_SIZE)) == (CONTROLLER, HEAP, ROOM)
     yards = [yard(rng, memory) for _ in range(25)]
-    bodies = [body(rng, yards) for _ in range(GROUP)]
-    return bodies, lambda exe: native.Job(DATA, (), DATA, memory.made(exe), FRAME, [b.frame for b in bodies])
+    if others:
+        own = random.Random(f"{seed} {group} console")
+        bodies = [body(rng, yards, other_console(own)) for _ in range(GROUP)]
+    else:
+        bodies = [body(rng, yards) for _ in range(GROUP)]
+    return bodies, lambda exe, frames=None: native.Job(DATA, (), DATA, memory.made(exe), FRAME,
+                                                       [b.frame for b in bodies] if frames is None else frames)
 
 
-def check(seed, group, original, built):
-    bodies, job = make(seed, group)
+def check(seed, group, others, original, built):
+    bodies, job = make(seed, group, others)
     runner, lines, fine = native.Runner(), [], True
     clean, ours = runner.run(reference(original), job(original)), runner.run(built, job(built))
     apart, seen = Counter(), Counter()
@@ -722,6 +785,7 @@ def check(seed, group, original, built):
             at = LEFT + step * LEFT_SIZE
             word = lambda place: struct.unpack_from("<I", a, at + 4 * PLACES.index(place))[0]
             seen["steps"] += 1
+            seen["on ground"] += word("on ground")
             seen["landings told"] += word("landings told")
             seen["steps skipped"] += not word("shape set")
             seen["crouched"] += word(0x200) >> 24 & 1
@@ -777,13 +841,37 @@ def turn(seed, group, original, sites):
     return told
 
 
+def as_startup_cfg(frame, place):
+    """A body's frame with one console variable as startup.cfg sets it."""
+    n = (list(SETTINGS) + list(FLAGS)).index(place)
+    at = CONSOLE + 4 * n
+    return frame[:at] + console()[4 * n:4 * n + 4] + frame[at + 4:]
+
+
+def constant(seed, group, original, places):
+    """For each of `places`, how many of this group's bodies tell a step that has that console variable as a constant (as
+    startup.cfg sets it) from the original, and how many ask for another value of it."""
+    bodies, job = make(seed, group, True)
+    runner, base = native.Runner(seconds=40), reference(original)
+    expected = runner.run(base, job(original))
+    out = {}
+    for place in places:
+        frames = [as_startup_cfg(b.frame, place) for b in bodies]
+        got = runner.run(base, job(original, frames))
+        out[place] = (sum(bool(first_difference(a, b)) for (a, _), (b, _) in zip(expected, got)),
+                      sum(frame != b.frame for frame, b in zip(frames, bodies)))
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("original", type=Path)
     parser.add_argument("--patched", type=Path)
     parser.add_argument("--bodies", type=int, default=8_000)
+    parser.add_argument("--others", type=int, default=2_000, help="more bodies, each with console variables of its own")
     parser.add_argument("--seed", type=int, default=473)
     parser.add_argument("--turns", action="store_true")
+    parser.add_argument("--settings", action="store_true")
     args = parser.parse_args()
     original = args.original.read_bytes()
     if args.patched:
@@ -795,8 +883,23 @@ def main():
     assert original[at:at + 6] == PROLOGUE and (built == original or built[at] == 0xE9), built[at:at + 6].hex()
     if built == original:                                                  # the check alone, before an exe is built
         built = reference(original)
-    groups = max(1, args.bodies // GROUP)
+    groups, others = max(1, args.bodies // GROUP), args.others // GROUP
     with ProcessPoolExecutor(4) as pool:
+        if args.settings:
+            places, told, asked = list(SETTINGS) + list(FLAGS), Counter(), Counter()
+            for some in pool.map(constant, *zip(*((args.seed, groups + g, original, places[k::4])
+                                                  for g in range(others) for k in range(4)))):
+                for place, (parted, asks) in some.items():
+                    told[place] += parted
+                    asked[place] += asks
+            for place in places:
+                print(f"{NAMES[place]} [{place:#X}]: {told[place]} of {asked[place]} bodies that ask for another value tell "
+                      "a constant from the original")
+            untold = [NAMES[place] for place in places if not told[place]]
+            if untold:
+                sys.exit(f"FAIL: a constant in place of {', '.join(untold)} is not told")
+            print(f"ok: each of the {len(places)} console variables, as a constant, is told from the original")
+            return
         if args.turns:
             sites, untold = jumps(original), None
             for group in range(groups):
@@ -806,9 +909,10 @@ def main():
                 print(f"group {group}: {len(untold)} of {len(sites)} turned jumps not told", flush=True)
             print("not told:", " ".join(f"{va:X}" for va in sorted(untold)))
             return
-        done = list(pool.map(check, *zip(*((args.seed, g, original, built) for g in range(groups)))))
+        done = list(pool.map(check, *zip(*((args.seed, g, g >= groups, original, built) for g in range(groups + others)))))
     seen, apart = sum((d[0] for d in done), Counter()), sum((d[1] for d in done), Counter())
-    print(f"{groups * GROUP} bodies: {dict(seen)}")
+    print(f"{groups * GROUP} bodies as startup.cfg sets the console variables of a walk and {others * GROUP} with their own: "
+          f"{dict(seen)}")
     for lines in [d[2] for d in done if d[2]][:8]:
         print("\n".join(lines))
     if not all(d[3] for d in done):
