@@ -794,7 +794,12 @@ and every tick played again (#5145).
   - What a patch of ours keeps in a section beside the section's owner (the lamps and the fire, behind the bullets) stays
     bytes in the state until it is rows too: written behind, read behind, and put behind the part's bytes where bytes are made.
 - **The shell.** What native code, or a patch that is not the part's own, still reads of a thing in place gets a record in
-  the game's layout that Rust writes before anything is called with it. Nothing a match computes is read back from a shell.
+  the game's layout that Rust writes before anything is called with it. Nothing a match computes is read back from a shell,
+  but what a call's own callee answers in the record it is handed: who takes a bullet's hit writes the most the bullet's
+  hits did to a body into it (`hit_impl` 0x2D9C84, `hit_body_part` 0x2E50EC: the one number of a bullet that another
+  part writes), and the flight takes that number into the bullet's rows when the call is back
+  (`bullet_flight::dealt`, `deals`). So a hit's receiver needs no bullet that "is the one that flies": any record
+  handed to it is its in and out.
   What goes through a function is a replaced call instead. For a bullet: one record for each bullet in the air (the whole
   8Ch bytes: who takes a hit, the statistics, our ray, mark and hit-marker patches read most of it); the tracer's number in
   it is the game's own and is only handed back to the game; a bullet keeps its shell, and so its tracer, over a load. The
@@ -842,6 +847,95 @@ and every tick played again (#5145).
     by hooks inside it, or move together. A player's object is the game's client object too, and the game's own code calls
     its methods and tick delegates: its shell stays an object, with far more read in place than a bullet has.
   - *Trees* are the nearest: part A6 already keeps a tree as a copy of its own.
+
+**What each part costs, and the order** (2027-01-02). In instructions, which no load of the machine changes; nothing here
+is a time.
+
+- *Before* (revision 118, a replay of 16 places seen from above, 244 loads and 96 saves a second, the game thread's
+  sampled stacks of 2026-12-31 on a quiet machine; issue #5145's harness). A part's share of a load and of a save is
+  measured (22,749 samples of the thread, 2,994 in loads, 615 in saves). Its instructions are an estimate: the thread's
+  counted 149.7e9 instructions of the same 45 s shared out by samples, as if every function ran at the thread's mean
+  instructions a cycle. A sample is a part's when the first frame below the world's load or save that names a part
+  names it.
+
+  | part | a load, thousand instructions (share) | a save (share) | what it is made of |
+  |---|---|---|---|
+  | rest | 643 (35.9 %) | 121 (13.0 %) | the head's bone after a load 263, the body parts 175, the controller put into the physics world 43, the turn samples 44 |
+  | items | 584 (32.6 %) | 312 (33.5 %) | the guns made active with their clips' listeners 227, the trees put back 83 (they hang under the inventory in the stacks), a gun and its states read 53, armour 44 |
+  | objects | 262 (14.6 %) | 120 (12.8 %) | every anomaly's sensor asked anew who is in it 191, the anomalies read 67 |
+  | heads | 69 (3.8 %) | 67 (7.2 %) | the profile's amounts 47 of a save |
+  | bullets | 62 (3.5 %) | 12 (1.3 %) | every tracer made again 41 (revision 118's: they are rows since) |
+  | rules | 60 (3.4 %) | 23 (2.4 %) | the batteries put where they were 30 |
+  | effects | 43 (2.4 %) | 8 (0.8 %) | |
+  | statistics | 34 (1.9 %) | 42 (4.6 %) | |
+  | trees | 1 | 3 | a block's copy since part A6 |
+  | nobody's, and stacks that were not rebuilt | 35 | 224 | |
+  | **all** | **1,792** | **932** | |
+
+- *The order*: the players' three (rest, items, heads: one save and one load of a player, so they move together), then
+  the objects, the rules, the statistics, the effects. The trees stay a block's copy until the animation reads columns:
+  a tree copied is 455 cycles and read of bytes 25,100 (part A6's numbers).
+- *What the table says.* Under half of a load reads bytes. The rest is worked out of the state again at every load, and
+  every drawn frame loads the newest kept state: the head's bone (263), the guns made active (227), the anomalies'
+  sensors (191), the trees put back (83), the controllers put (43): 807 of 1,792. A copy of rows takes the first half
+  away; the second half goes only where a load of a state that was loaded before does not do the work again.
+- *What a load makes of a state is kept with it* (`match_host::Derived`, 2027-01-02): a result
+  that is a function of the kept state alone is a row beside the state's, no byte of a world, good for exactly the state
+  it was made of. A state kept anew has none, nor has one that came of another game's bytes (its room is given it only
+  when its first part is restored). Where the work has effects in the game's own objects, the second choice is to do it
+  only where the state differs from what the objects have. Of the five:
+
+  | work at a load | which | why | what ends the kept result |
+  |---|---|---|---|
+  | the eye (`update_head_matrix` 0x2DA4B0: the head's bone by where the player stands, +44Ch) | **kept**: written (`player_kept::head`) | a function of the kept tree, the state's time and the skeleton; it writes 16 numbers and nothing else | the state kept anew; a state of another game's bytes has none |
+  | the guns made active (`weapon_core::activate`, the listeners of the player's clips) | not yet: a difference against what the objects have | it writes into the gun, the hands' solver and the lists of who hears the clips, whose order decides the order of what they are told | to be read: whether a gun whose state the load did not change hears the same in the same order |
+  | the anomalies' sensors asked anew (`post_deserialize_resolve` 0x31C0C0) | not yet: kept, as the list of who is in each sensor | a function of where everybody is in the state; the list is of the game's objects, which live as long as the match, but a thrown thing's does not | the state kept anew; an object of the list that is gone |
+  | the trees put back (patch 569) | not yet: a difference | the tree's block is the state's own copy already; what costs is the listeners disposed and sorted | to be read |
+  | the controller put (`walker::put_at`) | stays | a player who moved in the partial tick is put back: nearly every one, every frame | |
+
+  `SKHID_CHECK_KEPT=1` in the game's environment does the full work wherever a kept result is taken and stops the game
+  where the two differ: a replay played so is the proof, load by load.
+- *The players' three parts, staged* (2027-01-02). The rules of a player compute on the game's
+  object today, in some 35 modules. First the kept state becomes rows: a save gathers the object's fields straight into
+  the rows (no writer, no bytes), a load scatters them with the calls the load makes today, and bytes are made only for a
+  hash, an upload and another game's world (`match-state`'s writer and reader of the part, at `player_history_item`'s
+  0x33FDE0 and at `world_load.read`). Then the rules move to the rows group by group, each a commit that can be taken out
+  alone, and what a group computes on is no longer gathered. New modules stand beside the parts' own; a part's file
+  changes only at the call that takes or puts rows.
+- *After: the columns' own side*, counted (`crates/match-state/tests/corpus.rs` with `MATCH_STATE_COST=1`; the
+  processor's own count of the thread's instructions, 2027-01-02): every one of the 4,691 recorded worlds of 16 places
+  and more (of 9,089 worlds in 146 recordings; 7,167 pass the format's check and all read and write back as the same
+  bytes), this crate built for speed on the host. The mean of a world, and the dearest world's:
+
+  | part | kept bytes | bytes of a world | a keep | a restore | written as a world's bytes | their CRC | read of another game's bytes |
+  |---|---|---|---|---|---|---|---|
+  | heads | 4,756 | 3,903 | 1,596 (1,805) | 1,550 (1,759) | 56,583 (70,119) | 11,261 | 471,837 |
+  | items | 10,996 | 4,595 | 1,682 (1,728) | 1,657 (1,715) | 92,640 (101,190) | 13,250 | 623,852 |
+  | rest | 9,826 | 7,445 | 2,337 (2,467) | 2,286 (2,404) | 240,086 (321,651) | 21,443 | 614,889 |
+  | trees | 13,450 | 3,450 | 5,392 (6,970) | 5,195 (6,773) | 740,497 (1,482,554) | 9,959 | 569,466 |
+  | bullets | 848 | 467 | 415 (1,209) | 395 (1,189) | 5,465 (63,690) | 1,380 | 5,744 |
+  | statistics | 15,757 | 2,070 | 4,186 (4,400) | 4,103 (4,325) | 235,708 (261,089) | 5,991 | 294,440 |
+  | objects | 6,857 | 2,492 | 1,923 (2,218) | 1,879 (2,174) | 92,469 (109,043) | 7,205 | 382,438 |
+  | rules | 1,270 | 896 | 714 (838) | 684 (808) | 8,574 (15,120) | 2,618 | 14,944 |
+  | effects | 23 | 26 | 126 (128) | 114 (116) | 291 (864) | 119 | 268 |
+  | **all nine** | **63,788** | **25,348** | **18,375** | **17,868** | **1,472,318** | **73,229** | **2,977,883** |
+
+  A whole hash of such a world (written and its CRC taken) is 1,542,356 instructions.
+  - A keep and a restore of a whole world are 18 thousand instructions each, where revision 118's save is about 932
+    thousand and its load about 1,792 thousand (of which about 985 thousand read bytes and 807 thousand are the work a
+    load makes of the state again). A copy's instructions say little of its time: 64 KB are moved by a few instructions
+    that repeat, and what they cost is the memory's. The time is to be measured on a quiet machine.
+  - A hash gets dearer by the rows written as bytes: 1.5 million instructions 20 times a second, against a copy of
+    25 KB of bytes and their CRC today. The trees are half of it (their bits are packed one lexeme at a time), the
+    rest's parts and the statistics a sixth each. Against it stand 96 saves and 244 loads a second. The writers are
+    the place to work on when the parts are there: a tree's bytes change only when its lexemes do, and a part whose
+    columns were not written since its bytes were made last has the same bytes (the columns' marks say which).
+  - A read of another game's world is 3 million instructions: each of a player's three parts walks the player's state
+    from its start again. It happens at a join, a resync and a replay's key frame.
+- *The bullets, before and after*: a load 62 thousand instructions (estimated, revision 118, of which 41 thousand are
+  tracers made again) against a restore of 395 counted and a place pass; a save 12 thousand against a keep of 415; its
+  share of a hash about 5,465 + 1,380 instructions counted. What the game's side of them costs (the shells matched by
+  id, the manager's words) is counted when a replay plays on this exe.
   - *Items*: a gun's row of the setup (`Setup::guns`) has what the bullets read; the gun in the hands adds its spread, its
     sway and each round's load where the rows are written (`Setup::arm`, `Setup::load`). With the guns' state in columns a
     world's writer can name a bullet's gun by the slot it is in now, and the shell's pointers to gun and round go.
@@ -1504,6 +1598,7 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2h | More than 255 bullets at once | One way of ticking them, the original's for fewer | There is room for 192 | patch 496 |
 | 2h | A bullet in the air whose shooter's slot gets another gun or none (a pickup's swap, another kit) | It flies on by the gun and the round it was shot from: their rows of the match's setup, whose ids it holds since the shot. The original bound it anew at every load, to the gun the slot had then, and so does a game that reads the bullet of another game's world (a join, a resync, a replay's key frame), once: the bytes name a gun by place, slot and rank alone, as they were at the shot. A bullet read so whose slot holds no gun is over | Only a bullet that is in the air while its shooter's slot changes: it keeps its own flight, damage and piercing where the original gave it the new gun's from the next load on. Where it meets another game's read, that game's bullet is of the new gun and the two worlds differ in it until it lands (a resync can repeat for as long, a second or two); before the state was Rust's a load could leave such a bullet out, with the same result. What its hit reads of the round in the game's own records (how much it slows and tires, its icon) is that of a stack of its kind in its gun's list now, and the gun's blow's when the list has none of the kind any more | patch 496, the state in Rust; the owner, 2026-12-30 |
 | 2h | A bullet's tracer over a load | The bullet keeps it. The original took every tracer away and made it again at every load | The picture only | patch 496, the state in Rust |
+| 2h | A bullets' manager with no world of the game behind it (its engine none) | The game stops with a report where a bullet's shooter is asked of the world. The original flies its bullets and shows nothing of them | No client has one: a match's manager is made with the game's world | patch 496, the state in Rust |
 | 2h | The names of the values in a dump of a state (`-debug_hash_mismatch`), and a state older than the ring's 21 rooms there (it keeps 128) | The bullets' values have no names; a load or a dump of a state whose room went to a newer one stops the game | A developer's switch | patch 496, the state in Rust |
 | 2i | A world that ends inside a thing, a search that ends on an empty container, a kit's number above 2 | The game stops with a report. The original reads what is not there | A world is checked before it is loaded; nothing in the game makes one | patches 501 to 504 and 526 |
 | 2i | How long something is used or cools down, past 2^24 ms | May differ by the last bit | Four and a half hours; a match is shorter | patches 501 to 504 and 526 |
