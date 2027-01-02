@@ -14,7 +14,8 @@ Everything else is a fact written once in the raw tables and read here:
                       handler our own NASM calls, cdecl, aligned as a
                       lohook), the callee it uses (an
                       engine_026g.tsv row, for the kinds that call a game
-                      function), the span it covers, its named exits (a
+                      function; `bare` for a lohook whose entry keeps the
+                      registers and the flags only, below), the span it covers, its named exits (a
                       lohook's Flow targets; a code hook's jumps out of its
                       cave other than past the site, which the self-test
                       allows) and a short `what`. The kind follows from the site, so a
@@ -812,6 +813,91 @@ def x87_room(read, va):
     return _x87_walk(read, va)
 
 
+# ---- the bare entry ----
+#
+# A lohook at a function's start that stands in place of the whole function is entered by the game's calls. Where
+# every one of those calls goes through a table or a pointer (a virtual method, a delegate, a callback), whoever calls
+# knows nothing of the function and keeps the plain convention of x86: every xmm register and the x87 stack are the
+# callee's to use, and nothing in them is the caller's after the call. Such a site may say `bare` in its `callee`
+# column: its entry keeps the general registers and the flags, as every lohook's does, and nothing else (no area, no
+# save and no restore of xmm0..7, of the x87's words and of the MXCSR: 38 instructions less, the slow ones among
+# them). What a handler leaves in xmm0..7 and in the status words is what the caller finds, as after the game's own
+# function; the control words no Rust of ours changes.
+# A function that code which still runs calls or jumps to directly is refused (bare_refused): the game's compiler
+# made its whole program at once, and a direct caller may keep a value in an xmm register across a function that it
+# knew not to touch that register, or take an answer back in one. It does: of the original's about 143,000 direct
+# calls, some 270 are followed by a read of one of xmm1..7 before any write of it, after 48 different functions (a
+# count of 2027-01-02 over a plain reading of the code from its start; and some 410 by a read of xmm0, after 72
+# more). Whoever calls such a caller directly may rely on it in turn, so no look at the calls of the function alone
+# can clear it.
+# A handler at a bare site has no xmm registers: `Context`'s xmm accessors stop the game there.
+BARE = "bare"
+_BRANCHES = {}
+
+
+def _branches(read):
+    """{where it leads: [(where it stands, "call" or "jmp")]} of every direct call and jump of the original's code."""
+    if read not in _BRANCHES:
+        import patch_026g
+        data = read.data
+        out = {}
+        (_, rva, _, raw, size, _), = [s for s in patch_026g.Headers(data).sections(data) if bytes(s[0]).rstrip(b"\0") == b".text"]
+        start, text = rva + patch_026g.IMAGE_BASE, data[raw:raw + size]
+        for found in re.finditer(rb"[\xe8\xe9]", text):
+            at = found.start()
+            if at + 5 <= len(text):
+                target = start + at + 5 + struct.unpack_from("<i", text, at + 1)[0]
+                if start <= target < start + len(text):
+                    out.setdefault(target, []).append((start + at, "call" if text[at] == 0xE8 else "jmp"))
+        for found in re.finditer(rb"\x0f[\x80-\x8f]", text):
+            at = found.start()
+            if at + 6 <= len(text):
+                target = start + at + 6 + struct.unpack_from("<i", text, at + 2)[0]
+                if start <= target < start + len(text):
+                    out.setdefault(target, []).append((start + at, "jmp"))
+        _BRANCHES[read] = out, (start, text)
+    return _BRANCHES[read]
+
+
+def _begins(read, at):
+    """Whether an instruction begins at `at`, and not only bytes that look like a branch: read on from the start of its
+    function (the padding before one sets a reader right)."""
+    _, (start, text) = _branches(read)
+    begin = at & ~15
+    while begin > start and at - begin < 0x4000 and not (text[begin - start - 1] == 0xCC != text[begin - start]):
+        begin -= 16
+    va = begin
+    while va < at:
+        got = _instruction(read, va)
+        if got is None:
+            return False
+        va += got[0]
+    return va == at
+
+
+def _gone():
+    """[(from, to)] of gone_026g.tsv: code that never runs."""
+    if "gone" not in _BRANCHES:
+        path = HERE / "gone_026g.tsv"
+        _BRANCHES["gone"] = [(engine_026g.number(row["from"]), engine_026g.number(row["to"]))
+                             for row in engine_026g.read_tsv(path)] if path.is_file() else []
+    return _BRANCHES["gone"]
+
+
+def bare_refused(read, site):
+    """Why the function at `site`'s start may not have a bare entry; None where the original's code has no direct
+    call of it or jump to it that still runs (gone_026g.tsv), and its one exit is a `ret`."""
+    (_, out), = site["exits"]
+    if _pops(read, out) is None:
+        return f"its exit {out:#x} is no ret"
+    branches, _ = _branches(read)
+    for at, what in sorted(branches.get(site["va"], ())):
+        if site["va"] <= at < out or any(low <= at < high for low, high in _gone()) or not _begins(read, at):
+            continue
+        return f"{at:#x} {'calls it' if what == 'call' else 'jumps to it'} directly, and may keep what it has in xmm registers across it"
+    return None
+
+
 def lohook_hook(patch, row, sites, exe=None):
     """A `[[lohook]]`: a detour at the site's span (read from the exe,
     branch-free so Continue can replay it). The handler gets a Context and
@@ -827,13 +913,19 @@ def lohook_hook(patch, row, sites, exe=None):
         _branch_free(span, f"{name} lohook at {site['va']:#x}")
     elif len(site["exits"]) != 1 or any(key in row for key in ("order", "only", "gate", "filter", "install")):
         raise Bad(f"{name}: a lohook that replaces code has the site's one exit and nothing else")
+    bare = site["callee"] == BARE
+    if bare:
+        refused = "it does not stand in place of the function (`replaces = true`)" if not replaces \
+            else bare_refused(exe or default_exe(), site)
+        if refused:
+            raise Bad(f"{name}: site {site['site']} says `{BARE}`, and {refused}")
     full = x87_room(exe or default_exe(), site["va"])
     return {"patch": name, "patch_no": patch["patch"], "kind": "lohook", "site": site["va"],
             "site_name": site["site"], "original": span, "handler": row["handler"], "what": site["what"],
             "exits": site["exits"], "order": row.get("order"), "install": ("lohook", 0xE9),
             "entry": f"{name}_{row['handler']}", "shim": f"hook_{name}_{row['handler']}",
-            "replaces": replaces, "only": only_of(name, row,
-                                                  site), "save": SAVE if full is None else SAVE_FULL, "full_save_why": full}
+            "replaces": replaces, "bare": bare, "only": only_of(name, row,
+                                                                site), "save": SAVE if full is None else SAVE_FULL, "full_save_why": full}
 
 
 class Only(NamedTuple):
@@ -901,6 +993,10 @@ def lohook_entry(h):
     lines = [f"global {e}", f"extern {h['shim']}", f"{e}:"]
     if h.get("replaces"):                               # all up to the one exit
         (_, out), = h["exits"]
+        if h.get("bare"):                               # the registers and the flags; a Frame without xmm registers
+            return [*lines, "    lea esp, [esp - 4]", "    pushfd", "    pushad", "    cld", "    mov ebp, esp",
+                    "    and esp, -16", "    sub esp, 4", "    push 0", "    push ebp", "    push esp",
+                    f"    call {h['shim']}", *LEAVE, f"    jmp {out:#x}"]
         return [*lines, "    lea esp, [esp - 4]", "    pushfd", *saved(h["save"], h["shim"]), *LEAVE, f"    jmp {out:#x}"]
     if h.get("gate"):
         # The first byte of Gated<T> is the published state. MOV/LEA in
@@ -1668,7 +1764,7 @@ def asm_text(hs, tables=(), exe=None):
         if h["kind"] == "code":
             continue                                   # its own .asm source, not generated here
         if h["kind"] == "lohook":
-            why = f" (the full save: {h['full_save_why']})" if h["save"] == SAVE_FULL else ""
+            why = " (bare)" if h.get("bare") else f" (the full save: {h['full_save_why']})" if h["save"] == SAVE_FULL else ""
             lines += ["", f"; {h['site']:#x} {h['what']}: lohook -> {h['entry']}{why}"] + lohook_entry(h)
             continue
         if h["kind"] == "entry":

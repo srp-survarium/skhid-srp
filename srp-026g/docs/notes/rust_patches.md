@@ -264,7 +264,7 @@ handler = "on_spot"
 ```
 
 ```
-# sites_026g.tsv   -- site, va, kind, callee, span, exits, what
+# sites_026g.tsv   -- site, va, kind, callee (`bare` for a lohook with a bare entry), span, exits, what
 input_builder.spot_query   0x242196   call   engine_action_present   -   -   the input builder's last action query (spot)
 
 # engine_026g.tsv   -- the callee's row carries the typed signature
@@ -325,6 +325,18 @@ kept, the right bytes cleaned):
   the game's address: a function whose exit is no `ret` of the row's cleanup, a
   site that holds a register the row does not give or the word of its return
   address, an answer in ST0;
+- a bare entry: a lohook's site whose `callee` column says `bare` is a
+  function's start that stands in place of the whole function and that no code
+  which still runs calls or jumps to directly (the generator refuses any other:
+  `bare_refused`). Whoever calls through a table or a pointer keeps the plain
+  convention, in which the xmm registers and the x87 stack are the callee's, so
+  the entry keeps the general registers and the flags, as every lohook's, and
+  nothing of the floating-point machine: 18 instructions around the shim where
+  the full entry has 56. Its handler has no xmm registers (`Context`'s
+  accessors stop the game). A direct caller may keep a value in an xmm register
+  across a call, or take an answer back in one: the game was compiled whole,
+  and of its about 143,000 direct calls some 270 are followed by a read of one
+  of xmm1..7 before any write of it (counted 2027-01-02);
 - `code`: a hand-written cave the site jumps to, linked into `patches.code`
   with a byte limit (the escape hatch for what no typed kind fits);
 - `lohook`: a detour jumped to from a span (>= 5 bytes, branch-free so
