@@ -57,7 +57,10 @@ One difference came out of the new rows, now in the plan's table: with another `
 original's move cylinder has Bullet's first margin on a body's first sweep (10 of 2,000 bodies parted there). The check
 gives the original's cylinder the console's margin when a body is made.
 
-`crates/physics` 48 tests and `mapdata`'s `controller::` 49 tests pass. `built-keys.tsv` is recorded again (SRC_GRID
+`crates/physics` 48 tests pass. Of `mapdata`'s 452 library tests the first 301 passed before the run was stopped at
+40 minutes on a loaded machine (`controller::` 49 and the `grid::` modules this touches among them); `grid::wall_give_back`
+4 and `motion::` 27 passed on their own; the rest of `grid::tests` and what follows it were not run. Clippy with
+`-D warnings` is clean on `physics` and `mapdata`, all targets. `built-keys.tsv` is recorded again (SRC_GRID
 `9fadc434...` to `063c99a0...`, no `*_ALGO` moved): the same numbers reach the same code.
 
 The server has no game and its game data no `startup.cfg` (its size and sum alone), so the bots keep the file's numbers
