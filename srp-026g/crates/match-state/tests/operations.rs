@@ -1024,12 +1024,21 @@ fn trees_laid_anew_and_lexemes_taken_out() {
                 let lexemes: Lexemes = (0..random.below(9))
                     .map(|_| {
                         let mark = random.next() as f32;
-                        let operands = (0..random.below(7))
-                            .map(|_| Operand::Weight {
-                                fade: Fade::Slow,
-                                weight: random.next() as f32,
-                            })
-                            .collect();
+                        // Up to three operands at the top; one in three is a change, with what it changes from and
+                        // to behind it, and one in three of those is a change again.
+                        let mut operands = Vec::new();
+                        for _ in 0..random.below(4) {
+                            let mut to_come = 1;
+                            while to_come > 0 {
+                                to_come -= 1;
+                                if operands.len() < 12 && random.below(3) == 0 {
+                                    operands.push(Operand::WeightChange { fade: Fade::Slow, starts: random.next() });
+                                    to_come += 2;
+                                } else {
+                                    operands.push(Operand::Weight { fade: Fade::Slow, weight: random.next() as f32 });
+                                }
+                            }
+                        }
                         (mark, operands)
                     })
                     .collect();
@@ -1083,7 +1092,10 @@ fn trees_laid_anew_and_lexemes_taken_out() {
             assert_eq!(trees.operands_of(place(at)).first(), all);
             for (id, (mark, operands)) in tree.lexemes.ids().zip(expected) {
                 assert_eq!(tree.lexemes.playing[id].seconds, *mark);
-                assert_eq!(usize::from(tree.lexemes.shape[id].operand_count), operands.len());
+                // What a world's bits say: the operands at the top, not the records.
+                assert_eq!(Some(tree.lexemes.shape[id].operand_count), anim::top_operands(operands));
+                assert!(tree.lexemes.shape[id].operand_count <= anim::TOP_OPERANDS);
+                assert_eq!(usize::from(tree.lexemes.operands[id].count), operands.len());
                 let own = trees.operands_of_lexeme(place(at), id);
                 assert_eq!(
                     trees.operands.operand.live().of(own),
