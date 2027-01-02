@@ -9731,3 +9731,27 @@ va	name	location	role	basis
 0x001af330	survarium::match_time_vi_spawn_rule_core::on_victory_item_spawned	ECX	the rule, unread: the core does nothing (vtable 0xA15CAC slot +54h)	observed
 0x00011140	boost::function_base::clear	ESI	event: a boost function	observed
 0x001af330	an empty member function (a folded `ret`)	ECX	carried: the item, in a slot of an inventory (one of its class's virtuals, +1Ch to +70h)	observed
+0x00279fa0	survarium::match_client::set_on_packet_received	ECX	the match client	observed
+0x00279fa0	survarium::match_client::set_on_packet_received	entry ESP+4	the boost::function<void (u8, buffer_reader &)> to copy	observed
+0x0027a260	survarium::match_client::disconnect	ECX	the match client	observed
+0x0027a270	survarium::match_client::set_connection_ports	ECX	the match client	observed
+0x0027a270	survarium::match_client::set_connection_ports	entry ESP+4	the port probe's message id (D9h)	observed
+0x0027a270	survarium::match_client::set_connection_ports	entry ESP+8	the session	observed
+0x0027a270	survarium::match_client::set_connection_ports	entry ESP+12	the first port of the server's range	observed
+0x0027a270	survarium::match_client::set_connection_ports	entry ESP+16	the last port of the server's range	observed
+0x00279ff0	survarium::match_client::is_connected	ECX	the match client	observed
+0x0027a040	survarium::match_client::stats	ECX	the match client	observed
+0x0027a060	survarium::match_client::last_receive_time_in_ms	ECX	the match client	observed
+0x0027a2e0	survarium::match_client::set_players_count	ECX	the match client	observed
+0x0027a2e0	survarium::match_client::set_players_count	entry ESP+4	the roster's size, a byte	observed
+0x00379870	vostok::network::match_client::on_packet_received_impl	ECX	the engine's match client	observed
+0x00379870	vostok::network::match_client::on_packet_received_impl	entry ESP+4	the message's id	observed
+0x00379870	vostok::network::match_client::on_packet_received_impl	entry ESP+8	the reader over the message's payload: {begin, cursor, size}	observed
+0x0004d370	boost::function2<void,unsigned char,vostok::network_core::buffer_reader &>::operator()	EAX	the function	observed
+0x0004d370	boost::function2<void,unsigned char,vostok::network_core::buffer_reader &>::operator()	entry ESP+4	the first argument, the message's id	observed
+0x0004d370	boost::function2<void,unsigned char,vostok::network_core::buffer_reader &>::operator()	entry ESP+8	the second argument, the reader	observed
+0x00219470	boost::function::operator= [descriptive]	EDI	to: the function assigned to, 20h bytes	observed
+0x00219470	boost::function::operator= [descriptive]	ECX	from: the function copied	observed
+0x00278de0	vostok::network_core::udp_match_packet::~udp_match_packet	EAX	the packet	observed
+0x00279d40	vostok::network_core::delete_udp_match_packet	EDI	the place of the packet's pointer, zeroed	observed
+0x00279d40	vostok::network_core::delete_udp_match_packet	entry ESP+4	the pool the packet came from	observed

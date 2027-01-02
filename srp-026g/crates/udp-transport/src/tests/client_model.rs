@@ -194,6 +194,18 @@ impl ClientModel {
         }
     }
 
+    /// Takes `seq` for the last number sent, for a model that only reads beside a client which
+    /// sends: the server echoes that client's numbers, and the reader drops an echo of a number
+    /// past its own last (§2.3 step 3).
+    pub fn set_last_sent(&mut self, seq: u8) {
+        self.last_sent_seq = seq;
+    }
+
+    /// The newest datagram number taken and the window before it (bit 127 the newest).
+    pub fn received(&self) -> (u8, u128) {
+        (self.received.newest, self.received.bits)
+    }
+
     /// Messages queued or waiting for their ack.
     pub fn backlog(&self) -> usize {
         self.queue.len() + self.unacked.len()

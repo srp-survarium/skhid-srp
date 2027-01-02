@@ -55,6 +55,11 @@ pub mod table;
 mod transport;
 pub mod wire;
 
+/// The model of the game's own connection (`--features model`): for this crate's tests, and for
+/// the tests of a client's transport written anew, which has to take what the game's takes.
+#[cfg(any(test, feature = "model"))]
+#[path = "tests/client_model.rs"]
+pub mod client_model;
 #[cfg(test)]
 mod tests;
 

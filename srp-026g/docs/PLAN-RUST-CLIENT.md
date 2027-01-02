@@ -312,10 +312,13 @@ in the December 9 work log.
 
 ## Work packages and status
 
-Code status, checked 2026-12-23: the T1 to T3 crates and hooks described here as installed
-(`client-runtime`, `net-protocol`, the `pp_rust_*` entries) are **not on main**. They are in the
-snapshot commit `50defd1f46`, and a later subset on `feat/direct-paths-exe`. Bringing them back
-is stage 0 of [the engine plan](PLAN-RUST-ENGINE.md), which also covers everything after T8.
+Code status, 2027-01-02, on `feat/net-rust` (not on main): the crates `net-protocol` and
+`client-runtime` are back in the workspace and the servers read the wire with `net-protocol`
+(stage 0 of [the engine plan](PLAN-RUST-ENGINE.md)). What the sections below describe as
+installed in the exe (the `pp_rust_*` entries, `vostok::runtime`, the C peer sources) was not
+brought: the arena framework replaced that way in, and the direct paths' pull requests were
+closed. Where each piece is and why it was or was not taken is in the
+[work log](RUST-CLIENT-WORK.md), 2027-01-02.
 
 Separate startup fix (2026-11-03): the Rust `startup_memory` hook retries
 failed resource reservations through the native allocator. Implemented,
@@ -327,10 +330,10 @@ and the startup-memory entry in the work log.
 | ID | State | Dependencies | Ownership after completion | Next action |
 |---|---|---|---|---|
 | T0 | baseline recorded | none | unchanged baseline | Archive reconstructed byte-for-byte; real-game acceptance remains later |
-| T1 | in progress | T0 | runtime lifetime and effects | Thread gate and bounded lifecycle replacement integrated with peers; next general event/storage limits and world-lifetime proofs |
-| T2 | in progress | T1 | peer protocol and prediction state | Rust networking and projection drivers installed; next integration/retirement audit and playable acceptance |
-| T3 | in progress | T0 | shared protocol definitions | Time/input codecs extracted; native-code probe passes; next control and snapshot/static-info envelopes |
-| T4 | planned | T1, T3 | match socket and transport | Implement client-direction reliable UDP |
+| T1 | the pure owner on the branch; nothing in the exe | T0 | runtime lifetime and effects | `client-runtime::owner` is back with its tests. Its exe part (`vostok::runtime`) was not brought: the match transport keeps its state behind `vostok`'s own lock |
+| T2 | the pure crates on the branch; nothing in the exe or the servers | T1 | peer protocol and prediction state | Shelved with the direct paths' pull requests (closed 2026-12-13). The peer machine, the rendezvous and their C oracles build and pass |
+| T3 | on the branch, the servers use it | T0 | shared protocol definitions | ACK, framing, tables, time and input codecs are `net-protocol`; next the control and snapshot/static-info envelopes, with T5 |
+| T4 | written and tested on the branch (patch 612); see the work log for what was run | T3 | match socket and transport | The owner's play; then the lobby's link with T8 |
 | T5 | planned | T4 | match protocol and synchronization | Replace native match dispatch/lifecycle |
 | T6 | planned | T1, T2, T5 | input/history/rollback decisions | Prove stepping seam, then transfer timeline |
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
@@ -599,6 +602,13 @@ connection's socket and queues; native transport is bypassed.
 
 Exit: real clients complete matches with the existing server; loss, duplication,
 reorder, sequence wrap, resource exhaustion and teardown checks pass.
+
+The transport is `client_runtime::link` and the exe's part is patch 612
+([match-link.md](notes/match-link.md): the boundary, the threads, the bounds, what
+differs from the original). It is cut in at the game's match client, the engine's own
+abstract class for the match's link, so the lobby's link stays the engine's until T8.
+T1's owner is not used: the logic thread owns the link outright, and what it shows the
+network thread is one block of plain words.
 
 ### T5 Match synchronization
 

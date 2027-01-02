@@ -43,7 +43,7 @@ use upload::{Chunk, ChunkError};
 use super::lzma2;
 
 /// The simulation's tick: every time on the wire but 0xE5's is a tick.
-pub const TICK_MS: u32 = 50;
+pub use net_protocol::time::TICK_MS;
 /// `player_profile[20]` in the match options.
 pub const MAX_PLAYERS: usize = 20;
 
@@ -162,28 +162,7 @@ pub fn player_inputs_len(head: usize, roster: u8, bytes: &[u8]) -> Option<usize>
     udp_transport::table::player_inputs_len(head, mask_bytes(roster), bytes)
 }
 
-/// The signed distance from `b` to `a` in 8-bit sequence arithmetic
-/// (0x20FF90): within −128..=127.
-pub fn sdiff8(a: u8, b: u8) -> i32 {
-    i32::from(a.wrapping_sub(b) as i8)
-}
-
-/// The tick byte of a time: `time / 50`, low 8 bits
-/// (`serialize_local_fixed_time` 0x3185F0).
-pub fn tick_byte(time_ms: u32) -> u8 {
-    (time_ms / TICK_MS) as u8
-}
-
-/// The time a tick byte means to a receiver whose clock is at `clock_ms`
-/// (reader 0x318416): the tick within ±127 of the clock's own. A sender
-/// more than 6.35 s away from the receiver's clock is read as another tick,
-/// with no error. `None`: before time 0 (the client's unsigned arithmetic
-/// would wrap there).
-pub fn tick_time(byte: u8, clock_ms: u32) -> Option<u32> {
-    let current = i64::from(clock_ms / TICK_MS);
-    let tick = current + i64::from(sdiff8(byte, current as u8));
-    u32::try_from(tick * i64::from(TICK_MS)).ok()
-}
+pub use net_protocol::time::{sdiff8, tick_byte, tick_time};
 
 /// A time as a message carries it: the tick, and for the "precise" ids the
 /// milliseconds into it (`serialize_local_time` 0x318620).
@@ -236,11 +215,6 @@ pub struct PlayerInput {
     pub actions: u32,
 }
 
-/// A half float's exponent field.
-const HALF_EXPONENT: u16 = 0x7C00;
-/// The exponent of 1024.0: a rotation of 163 turns in one input.
-const HALF_EXPONENT_1024: u16 = 25 << 10;
-
 impl PlayerInput {
     /// Whether the rotation is one a client's mouse can make: both halves
     /// numbers, and each under 1024 radians.
@@ -259,9 +233,11 @@ impl PlayerInput {
     /// the rotations of two inputs it merges into one node, as halves
     /// (0x2C5B60 → 0x2C6640 → 0xF67B0), and a half ends at 65 504.
     pub fn rotation_is_sane(&self) -> bool {
-        self.rotation.as_chunks::<2>().0.iter().all(|&half| {
-            u16::from_le_bytes(half) & HALF_EXPONENT < HALF_EXPONENT_1024
-        })
+        net_protocol::input::Value {
+            rotation: self.rotation,
+            actions: self.actions,
+        }
+        .rotation_is_sane()
     }
 }
 
@@ -333,12 +309,26 @@ fn u32_at(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
 }
 
-fn milliseconds(ms: u8) -> Result<u8, ParseError> {
-    if u32::from(ms) < TICK_MS {
-        Ok(ms)
+/// Convert the validated shared input into the server's compatibility type.
+fn shared_input(id: u8, payload: &[u8]) -> Result<PlayerInput, ParseError> {
+    use net_protocol::input::{InputError, InputKind, decode_client};
+    let kind = if id == id::INPUT {
+        InputKind::Grid
     } else {
-        Err(ParseError::Milliseconds(ms))
-    }
+        InputKind::Precise
+    };
+    let input = decode_client(kind, payload).map_err(|error| match error {
+        InputError::Length { expected, got } => ParseError::Length { id, expected, got },
+        InputError::Milliseconds(ms) => ParseError::Milliseconds(ms),
+    })?;
+    Ok(PlayerInput {
+        time: WireTime {
+            tick: input.time.tick().get(),
+            ms: input.time.offset().map(|ms| ms.get()),
+        },
+        rotation: input.value.rotation,
+        actions: input.value.actions,
+    })
 }
 
 /// Reads one client message. `payload` is what the transport delivered
@@ -372,22 +362,7 @@ pub fn parse_client(id: u8, payload: &[u8]) -> Result<ClientMessage<'_>, ParseEr
             stamp: u16_at(payload, 2),
             client_ms: u16_at(payload, 4),
         }),
-        id::INPUT => ClientMessage::Input(PlayerInput {
-            time: WireTime {
-                tick: payload[0],
-                ms: None,
-            },
-            rotation: [payload[1], payload[2], payload[3], payload[4]],
-            actions: u32_at(payload, 5),
-        }),
-        id::INPUT_PRECISE => ClientMessage::Input(PlayerInput {
-            time: WireTime {
-                tick: payload[0],
-                ms: Some(milliseconds(payload[1])?),
-            },
-            rotation: [payload[2], payload[3], payload[4], payload[5]],
-            actions: u32_at(payload, 6),
-        }),
+        id::INPUT | id::INPUT_PRECISE => ClientMessage::Input(shared_input(id, payload)?),
         id::PROFILE_INPUT => ClientMessage::ProfileInput {
             tick: payload[0],
             value: payload[1],
@@ -641,8 +616,13 @@ impl ServerMessage {
             Self::InputRelay { player, input } => {
                 input.time.write(input.time.ms.is_some(), &mut out);
                 out.push(*player);
-                out.extend(input.rotation);
-                out.extend(input.actions.to_le_bytes());
+                out.extend(
+                    net_protocol::input::Value {
+                        rotation: input.rotation,
+                        actions: input.actions,
+                    }
+                    .encode(),
+                );
             }
             Self::InputsRelay {
                 time,

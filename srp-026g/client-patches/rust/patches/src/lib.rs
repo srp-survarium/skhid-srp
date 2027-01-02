@@ -221,6 +221,8 @@ pub mod smoke_pattern;
 
 pub mod message_check;
 pub mod packet_recovery;
+// The match connection in Rust (patch 612).
+pub mod match_link;
 pub mod module_report;
 mod input_report;
 mod system_report;

@@ -294,6 +294,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "client-runtime"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "net-protocol",
+ "sha2",
+ "udp-transport",
+]
+
+[[package]]
 name = "colorchoice"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -625,6 +635,13 @@ checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
 dependencies = [
  "adler2",
  "simd-adler32",
+]
+
+[[package]]
+name = "net-protocol"
+version = "0.1.0"
+dependencies = [
+ "srp-validate",
 ]
 
 [[package]]
@@ -991,6 +1008,7 @@ dependencies = [
  "encoding_rs",
  "log",
  "lzma-rust2",
+ "net-protocol",
  "quick-order",
  "range-desk",
  "recoil",
@@ -1058,6 +1076,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "log",
+ "net-protocol",
  "srp-validate",
 ]
 

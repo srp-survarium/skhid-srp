@@ -35,6 +35,8 @@ members = [
   "crates/voice-abi",
   "client-voice",
   "crates/survarium",
+  "crates/net-protocol",
+  "crates/client-runtime",
   "crates/udp-transport",
   "crates/vostok",
   "crates/weapon-kit",
@@ -116,6 +118,8 @@ sign-in-cipher = { path = "crates/sign-in-cipher" }
 session = { path = "crates/session" }
 srp-validate = { path = "crates/srp-validate" }
 survarium = { path = "crates/survarium" }
+net-protocol = { path = "crates/net-protocol" }
+client-runtime = { path = "crates/client-runtime" }
 udp-transport = { path = "crates/udp-transport" }
 vostok = { path = "crates/vostok" }
 world-frame = { path = "crates/world-frame" }

@@ -3,6 +3,163 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2027-01-02 — Networking back on main (stage 0), then the match transport (T4)
+
+Branch `feat/net-rust`, from main at 35201781f6 (revision 118).
+
+### What existed of T0 to T3, and where
+
+None of the old branches is on the remote: every commit named here is a local one of the machine the work was done on.
+
+| Package | Code | Where | State today |
+|---|---|---|---|
+| T0 | this plan and log | main | current |
+| T0 | `scripts/rust-client-transition/` (`check.py`, `capture_game.py`, `check_arena.py`, five `check_*_native.py`, `arena-probe/`) | 50defd1f46 | not brought: it builds and runs the C `peer_prediction_*` sources and the `pp_rust_*` entries, which main does not have. Its evidence folders of 2026-11-03 are gone |
+| T1 | `client-runtime::owner` (`Owner<T>`, epochs, one pending replacement) | 50defd1f46, the same bytes at cee30ecb4a | brought |
+| T1 | `vostok/runtime.rs` (thread gate), `vostok/platform_cache.rs` | 50defd1f46 | not brought: written over the old generated imports; main's `vostok` has `GameCell`, `Lock` and `YieldingLock` |
+| T2 | `client-runtime::{peer, peer_bank, rendezvous, connection, projection}` with the C oracles under `tests/` | 50defd1f46; later with `login` at cee30ecb4a (`feat/direct-paths-exe`) | brought from cee30ecb4a |
+| T2 | the exe's part, first way: `peer_prediction_*.c/.asm`, `pp_rust_*`, `vostok/{peer_connection, native_projection, crypto, peer_runtime, peer_socket}` | 50defd1f46 | not brought: the arena framework replaced it |
+| T2 | the exe's part, second way: patch `peer_prediction` (`.rs`, `.toml`), eight `vostok/peer*.rs` files, `check_peer_prediction_026g.py` (written, never run) | cee30ecb4a | not brought: it changes the exe, and its pull requests (#3548, #3549, #3557) were closed on 2026-12-13 |
+| T2 | the servers' part: `match-server/src/v026g/prediction.rs`, `session/src/prediction_credentials.rs` | 50defd1f46; 35c3feaca6 and 0cf641eab3 of the closed #3557 | not brought |
+| T3 | `net-protocol` (`seq`, `table`, `ack`, `wire`, `time`, `input`) | 50defd1f46 | brought, with what main changed in the server's codec since |
+| T3 | the servers' use of it: `udp-transport::{seq, table, ack, wire}` as facades, `survarium::v026g::match_msgs` reading inputs and times with it | 001f0abb42 (the tracked changes of that checkout on 2026-11-16; 50defd1f46 holds only its untracked files) | brought, three-way against 8a72cd9da5, the commit it was written on |
+| T3 | `udp-transport/tests/protocol_migration.rs` and the frozen codec beside it, `survarium/tests/input_protocol.rs` | 50defd1f46 | brought; the frozen codec is main's of today |
+| T5, T6 | `crates/sync-core` (clock, confirm, land, pacing; 2,338 lines) and `client-patches/rust/netcode` | e0e44e199c (`netcode-client-dev`, 2026-10-26) | not brought: a first design of T5 and T6, to be read when they start |
+| T5, T6 | the server's side of the same | 4dd498bcd0 (`netcode-069-server`) | not brought |
+| T6 | rollback pacing, patch 325 | 2b1cd44842 (`perf/rollback-pacing`) | not brought: declined on 2026-12-17 |
+| T3 | message and world envelopes | 66e40695d4 (`fix/transport-envelope`) | on main since, as `srp-validate` |
+
+### Stage 0: the crates on main's tree
+
+No behaviour of the game or of a server changes: the exe's arena does not link these crates yet, and the servers read and
+write the same bytes.
+
+- `crates/net-protocol` and `crates/client-runtime` are members of the workspace.
+- Main's changes to the server's codec since 8a72cd9da5 are in `net-protocol` now: the world receipt's prefix, the
+  lengths of a client report's and an executable upload's carrier (from `srp-validate`, which `net-protocol` depends on
+  for them), a world of up to 0xF000 bytes, and one mask byte for an empty roster.
+- `udp-transport`'s `seq` and `table` are re-exports; `ack::encode` and `wire::parse` keep their signatures over the
+  shared code. `srp-validate` is a dependency of its tests only.
+- `survarium::v026g::match_msgs` takes `TICK_MS`, `sdiff8`, `tick_byte`, `tick_time`, the 0xDC and 0xDD readers and a
+  relay's value bytes from `net-protocol`.
+- The frozen codec that `protocol_migration.rs` compares with is main's `ack.rs` and `wire.rs` of 35201781f6, so the
+  comparison is with what the servers ran the day before.
+
+Checks on this tree (host, `cargo test`): `net-protocol` 14 and its doctest; `client-runtime` 37 (the peer machine and
+the rendezvous against their C oracles) and 2 doctests; `udp-transport` 101 (the 5 of `seq` and `table` run in
+`net-protocol` now), its `srp-relay` 6, and the 4 of `protocol_migration`, which compare the shared codec with main's
+frozen one over every id and fragment shape, 65,536 length prefixes and 65,536 made-up and mutated datagrams a table and
+direction; `survarium` `v026g::match_msgs` 150 and `input_protocol` 4. Not run: `cargo:match-server` and the other
+crates that depend on these, the i686 build of the two crates, the exe's link (nothing of the exe changed).
+
+Where the old code falls short of what new hot code has to meet, and what was done:
+
+| Where | What | Client's path? |
+|---|---|---|
+| `udp-transport::wire::parse` | a `MessageBuffer` (6 KB on x86-64) made and a `Vec<Message>` collected for every datagram | no: the servers'. Left |
+| `udp-transport::ack::encode` | the tail as a `Vec<u8>` | no. Left |
+| `udp-transport::Transport` | `Vec`, `VecDeque` and `HashMap` per connection, a `Vec<u8>` per message and per datagram, `Event::Message { payload: Vec<u8> }` | no. Left; the client's transport shares none of it |
+| `net-protocol::wire::MessageBuffer` | 252 descriptors of 16 bytes (i686), filled per datagram | yes: one buffer lives in the connection and is used again; its size is asserted in the transport's tests |
+| `net-protocol::ack::encode` | builds its bytes bit by bit (`group`, `bit`) | yes: measured with the transport's benchmark, see T4 |
+| `client-runtime::{peer, rendezvous}` | fixed arrays, no allocation; states are enums | not on the match transport's path |
+
+### T4: the match transport (patch 612)
+
+Written: `client_runtime::link` (the link, `link/outbox.rs`, `link/inbox.rs`, `link/mail.rs`), the exe's side
+`rust/patches/src/vostok/match_link.rs` with patch 612's ten hooks (`match_link.toml`), the note
+[match-link.md](notes/match-link.md), fifteen names and their ABI rows in the re-kit, the check
+`check_match_link_026g.py`. Not played: no game was started with it (see "Not run").
+
+Where it is cut in: the engine has an abstract class for the match's link, `survarium::base_match_client` (vtable
+0xA0839C); the live one, `survarium::match_client` (0xA08864), wraps the engine's `vostok::network::match_client`, which
+the lobby's link is too. The link takes the wrappers' calls and the engine client's three entries that only the match
+calls (`connect` 0x379090, `disconnect` 0x379230, `set_connection_ports` 0x379320). Messages are still built by the
+game in its own packets and handed to its own handlers through the boost functions it set.
+
+Threads: the logic thread owns the link, the socket and what came; the network thread only reads a stamp and, when the
+logic thread has been away 300 ms, sends a copy of the link's last datagram. No lock is waited on. The longest the
+logic thread can be held up by the link is its own work (below) and the socket's calls.
+
+What the link's tests found, each fixed in the link:
+
+- A message that came before the server's greeting: the game's own client drops it (0x385D50), and the test's model of
+  the reader does not have that layer. The link has a state for it (`Greeting`).
+- On a bad line (20 % lost, half late by up to 70 ms) the first way of sending, all that the window of 127 allows at
+  once as the original does, closed the link as lost at seed 102: a late copy of a datagram came 129 or more numbers
+  behind the newest and the server's reader took it for a new one. The link now paces as the server does (48 at once,
+  one a millisecond). It is a Difference.
+- A datagram of the server's that names one of ours more than 127 back is dropped whole by the original and by the
+  link alike; the test first took the model's note of it for a fault.
+- The game's leave: the original queues its 0xFA in `disconnect` itself (0x3FE17F), so it goes with the next send; the
+  link first waited for the idle time. Found reading the hooks' check against the exe; the link sends it at once now.
+
+The link's tests (host, `cargo test -p client-runtime`), all passing:
+
+- 17 of its own (`--lib link`): the sizes of the hot types; every state's answer to every event; a time reached across
+  the clock's wrap; the first datagram, byte for byte the game's (`00 FF 00 D8 78 56 34 12 00`); which messages share a
+  datagram; a message sent once and one sent for a time; the pace, the window of 127 and the close at 256 messages;
+  silence; the server's leave and its kick; the game's leave; a split message whole once in any order of its parts; a
+  fifth split message under way; how far back the ACKs reach; the greeting.
+- 5 against the server's own transport (`--test link`: `udp_transport::Transport`, the code the match server runs),
+  with the model of the game's own reader (`udp_transport::client_model`, which the server's tests already had) reading
+  every datagram of the server's beside the link. A generated match of 12 s: the connect and the greeting, inputs a
+  tick, answers, kept and short-lived messages up, a world up in 128 chunks; relays, pings, orders, unique messages of
+  up to 300 bytes and two worlds of 20 to 50 KB in parts down; then the leave. Some 6,000 datagrams, so the numbers
+  wrap more than four times each way. The line loses, doubles and delays by a plan made from a seed: a clean line,
+  12 seeds of a poor one (5 % lost, 5 % doubled, 30 % late by up to 40 ms) and 12 of a bad one (20 %, 10 %, 50 % late
+  by up to 70 ms). Held for every one: the link hands on the same messages in the same order as the model, and names
+  the same datagrams; the server refuses no datagram; every kept message arrives, a unique one once; every slot is
+  given back once; the leave is heard and confirmed. Also: the server's leave, its kick, a server that falls silent
+  (closed after 5 s), a server that takes nothing (closed as lost at 256 messages).
+- Whether that proof can fail: a difference planted in the run (the reader is said to have handed on one message more
+  for each datagram the line lost) is found and the failing plan of 600 fates is made one loss small
+  (`a_planted_difference_is_found_and_made_small`). And five faults were put into the link itself, one at a
+  time, the tests run and the source put back: a datagram taken twice (2 of the 5 tests against the server fail; the
+  link's own 17 do not see it), a unique message taken twice (1 of the 17, 1 of the 5), no window of 127 (1 and 1),
+  nothing sent again (2 and 2), 127 datagrams at once as the original sends them (1 of the 17, and the bad lines
+  of the 5).
+
+What the link costs the thread that runs it, in instructions (`cargo run --release -p client-runtime --example
+link_bench`; a count does not move with the machine's load). It is a full match's traffic against the server's
+transport, 60 frames a second for 20 s: 400 relays a second down (20 players, 20 ticks), a ping a second, a world of
+40 KB in parts; an input a tick, two answers a second and once a world of 128 chunks up. A frame is what the exe's
+host does in one: take what came, hand the messages on, send the queue.
+
+| Load | Datagrams a second in | A frame, mean | 99 % | Worst | A datagram taken | A message queued |
+|---|---|---|---|---|---|---|
+| The server as it is (a relay waits 15 ms for others to share its datagram) | 70 | 3,861 | 7,338 | 43,418 | 2,656 | 132 (worst 189) |
+| Every message at once, the server asked 220 times a second | 222 | 5,865 | 10,560 | 42,126 | 1,364 | 132 (worst 189) |
+
+Of a mean frame at 70: taking what came 3,116, handing it on 262, sending the queue 482; a message taken costs some 310
+with its share of its datagram. The worst frame is the one a world's parts arrive in (8 datagrams, 92 messages); the
+worst send of the queue, 24,556 to 28,254, is the frame that sends 48 chunks of a world. A frame nothing came in: 445.
+What the counts are not: the build counted is the host's (x86-64, `opt-level=3`), the exe's is i686 at `opt-level=s`;
+a count sees no cache miss and no system call, and the socket's calls (one `recvfrom` a datagram and one more a frame,
+one `sendto` a datagram) are not in it; the original's own transport was not counted beside it. Time is measured in a
+game, when one is run.
+
+The exe's side: the branch's exe links (the arena's own rustc build of the patches crate with the link inside it).
+Its first link failed on `__udivdi3`: the clock's milliseconds were a 64-bit division, which the arena does not have;
+they come from the processor's own division of 64 bits by 32 now. `check_match_link_026g.py` runs the ten hooks of
+that exe under Unicorn on a made-up match client with ws2_32 a stub, and passes: before a connect, and for a connection
+without `SKHID_MATCH_LINK=rust` (the default), every hook runs the game's own code with its registers as they came; a connect opens
+the socket as the game's own does and keeps the caller's function; the first datagram is the game's byte for byte; the
+greeting is handed on as the engine does it and its ACK gives the first message's packet back to the pool; a datagram
+from another address or port is not the server's; the ports' probe; the network thread sends the last datagram again
+after 300 ms without the logic thread and not before, once in 300 ms; the server's kick reaches the disconnect function
+with the engine's reason 4 and the socket is closed only after a later look of the network thread; the game's leave
+says 0xFA and closes at 0xFB. The check failed once before it passed: its own made-up ACK took back a datagram it had
+acked before, which the link refuses as the game does. Clippy of `net-protocol`, `client-runtime` and `udp-transport`
+(all targets) and the patches crate's `cargo check` give no warning.
+
+Not run, and why: a game with the link (live matches wait for a quiet machine: the owner, 2027-01-02). What is to be
+run then, with the rig kept ready, is listed for the owner's machine beside this work; it covers a bot match to its
+end against the released server with the server's log compared with the control's (messages sent again, time-outs,
+resyncs, inputs' lateness), the switch, the frame thread's cost in time with the socket's calls, a logic thread that
+is held up, a world's upload at the new pace, and both ways round a release. Also not run: the original's reader
+beside the link under Unicorn (the model of it, written from the disassembly, stands in), `cargo:match-server` and the
+other dependants of `udp-transport`, the i686 tests of the two crates, and the exe's other checks (`selftest`).
+
 ## Physics and collision in #5104
 
 2026-12-29. Integrated the eight parts of the Rust physics world with

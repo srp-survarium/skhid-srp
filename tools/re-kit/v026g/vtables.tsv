@@ -604,3 +604,13 @@ vtable	slot	va	class	base	basis
 0x00a1d150	0x04	0x00344620	survarium::fwd_animation_interval_end_time_calculator	vostok::animation::animation_states_dumper	observed: RTTI; told the tree's time before its clips
 0x00a1d150	0x08	0x001af330	survarium::fwd_animation_interval_end_time_calculator	vostok::animation::animation_states_dumper	observed: RTTI; told that the clips are over: nothing
 0x00a1d150	0x0c	0x00344640	survarium::fwd_animation_interval_end_time_calculator	vostok::animation::animation_states_dumper	observed: RTTI; told of one clip that plays: how much of a step of the sprint is left, and how fast it goes
+0x00a08864	0x04	0x0027a1b0	survarium::match_client	vostok::network::match_client	observed: concrete table slot; connect(host, port, session, time, callback): builds the 0xD8 and calls match_client::connect 0x379090 on its engine client (+578B0h)
+0x00a08864	0x08	0x0027a260	survarium::match_client	vostok::network::match_client	observed: concrete table slot; disconnect, to 0x379230
+0x00a08864	0x0c	0x0027a270	survarium::match_client	vostok::network::match_client	observed: concrete table slot; set_connection_ports(id, session, first, last), to 0x379320; the 0xE3 handler calls it (0x27B86A)
+0x00a08864	0x10	0x00279fa0	survarium::match_client	vostok::network::match_client	observed: concrete table slot; set_on_packet_received: the function messages are handed to, kept at +578D8h
+0x00a08864	0x14	0x00279fc0	survarium::match_client	vostok::network::match_client	observed: concrete table slot; set_on_disconnect: the function told a disconnect's reason, kept at +57918h (network_client gives on_match_disconnected 0x21BE50 at 0x21C02A)
+0x00a08864	0x24	0x00279ff0	survarium::match_client	vostok::network::match_client	observed: concrete table slot; is_connected
+0x00a08864	0x28	0x0027a020	survarium::match_client	vostok::network::match_client	observed: concrete table slot; is_disconnected
+0x00a08864	0x2c	0x0027a040	survarium::match_client	vostok::network::match_client	observed: concrete table slot; the link's statistics, for register_message_in_stats (0x27C21D)
+0x00a08864	0x30	0x0027a060	survarium::match_client	vostok::network::match_client	observed: concrete table slot; the time of the last datagram
+0x00a08864	0x34	0x0027a2e0	survarium::match_client	vostok::network::match_client	observed: concrete table slot; set_players_count: the size of the player mask of 0xED and 0xEE

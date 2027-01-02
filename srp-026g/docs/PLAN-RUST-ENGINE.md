@@ -52,7 +52,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | A8 | Animation: how skeletons, clips and tracks come into memory | **built**, not played (patches 573, 575, more of 562); patch 574 leaves out two cooks nobody asks |
 | A9 | Animation: scenes of clips, which windmills, fans and strips of cloth on maps play | **built**, not played (patches 576, 577) |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
-| 3 | Networking and rollback | open, first part on an old branch |
+| 3 | Networking and rollback | **in work** on `feat/net-rust`: the protocol crates are back on main's tree and the servers use them; the match transport (T4) is **built** there as patch 612, not played. T5 (the match's protocol) and T6 (the timeline) are open |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
 | 5 | First person: weapon in hands, camera, sounds, particles | open |
 | 6 | Renderer on wgpu | open, shaders recovered on `feat/shader-sources` |
@@ -924,6 +924,11 @@ until its simulation passes the same replays.
 | 2026-12-30 | A native function that walks what Rust makes, through the methods of what it walks, is ported with the last native maker of those things, or before it: the tables' methods go with the maker, and nothing that works out what is gone sees a call through a table. Found on the walk of the clips that play (0x39EDE0) | mine |
 | 2026-12-30 | Who looks at a tree gives no resolver: the built exe stops at one who does. The player, its one caller (0x2D78D5), has a tree with its clips | mine |
 | 2026-12-29 | Rooms are laid out by what one pass reads, on 64-byte lines, and the host lends them: an engine crate never allocates | mine |
+| 2027-01-02 | The match connection is written anew (`client_runtime::link`), not ported: what it takes from the server is the same to the message, how it sends is its own (FIFO, every ACK counts, ACK bytes by what the server knows) | mine; the class "free" is the plan's |
+| 2027-01-02 | The link is cut in at the game's match client, the engine's own seam (`base_match_client`): the lobby's link stays the engine's until T8 | mine |
+| 2027-01-02 | The logic thread owns the link and its socket; the network thread only says "alive" for it with a copy of its last datagram. No lock is waited on anywhere | the owner's rule (data has one owner); the way is mine |
+| 2027-01-02 | A message before the server's greeting (0xE3) is dropped, as the original drops it ("connection forbidden") | mine: kept as it is |
+| 2027-01-02 | The engine's own transport is the default until the link has carried a played match; `SKHID_MATCH_LINK=rust` gives a connection to the link, read at each connect. The commit that records a played match makes the link the default | mine |
 
 ## Open decisions
 
@@ -1048,3 +1053,12 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | A3 | A curve whose control points go back in time | The game stops with a report when the clip's file was read. The original counts its spans as if they did not | None of the 2,613 clips has one | patch 562 |
 | A3 | A clip of more than 65,535 cubics in channels that have more than one | The game stops with a report when the clip is loaded | The largest has 50,020 | patch 562 |
 | A3 | A cubic asked at a moment that is no number | A channel that never changes gives its number; the original gives none | A clip's time is a number, kept within the clip (0x39FFD0) | patch 560 |
+| T4 | The order of the messages a game sends in one flush | As the game queued them. The original sorts a flush's messages by size and sends the largest first | A server never needs that order, and the game's own order is the one its code means | patch 612 |
+| T4 | Which ACK frees a message the game sent | An ACK of any datagram the message went in. The original keeps a message's last eight datagrams only, so a message sent a ninth time is not freed by an ACK of its first copy and goes once more | The server had it; the original's limit is the size of a ring | patch 612 |
+| T4 | How many ACK bytes a datagram of the game carries | As many as name every datagram of the server's that the server does not know the game has: known by the server's own ACK of a datagram of ours that named them. The original keeps an estimate ("depth") that is 0 whenever its newest datagram is acked | Fewer bytes on a quiet line, and no datagram of the server's left unnamed on a busy one (the original left about one in two unnamed at a 45 ms round trip while it waited, transport.md 2.2) | patch 612 |
+| T4 | How many datagrams a game sends at once | 48, then one more for each millisecond (the server's own pace for its datagrams). The original sends up to 127 in one flush, a world's upload among them | A datagram that comes 129 or more numbers late is taken for a new one by its reader; with 127 in one go a copy that is 80 ms late can be that. Found by the link's generated test on a bad line: the original's way closed the link as lost | patch 612 |
+| T4 | When a datagram of the game goes, and when one of the server's is read | In the game's send of its queue, and at the logic thread's hand-over. The original does both on its network thread, a turn of that thread's loop later or earlier | One owner of the link; nothing handed between threads | patch 612 |
+| T4 | ACKs while the logic thread is held up (a level that loads, a hang) | None until it is back: the network thread sends a copy of the link's last datagram every 300 ms, which keeps the server from giving the game up. The original's network thread acks what came | The network thread does not touch the link. The server then sends its kept messages again, up to its window of 100 datagrams, which wait in the socket | patch 612 |
+| T4 | A leave the server never confirms | Given up five seconds after the server's last datagram. The original says 0xFA whenever something comes from the server, for ever | A bound on everything | patch 612 |
+| T4 | A fifth split message under way at once, a part that does not fit its message | The message furthest behind is dropped; the part is refused. The original keeps any number, each holding a packet of its pool, and joins whatever parts it has | Fixed room. A match server sends one split message at a time | patch 612 |
+| T4 | The transport's own statistics (`udp_match_stats`) | Not counted for the match connection | Nothing of the game reads them without a developer's console switch | patch 612 |

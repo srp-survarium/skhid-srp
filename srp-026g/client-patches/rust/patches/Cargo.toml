@@ -23,6 +23,8 @@ engine-math = { path = "../../../crates/engine-math" }
 animation = { path = "../../../crates/animation" }
 # patch 470: the game's physics, which the bots walk by too
 physics = { path = "../../../crates/physics" }
+# patch 612: the match connection, which a program of our own is to run too
+client-runtime = { path = "../../../crates/client-runtime" }
 # patch 116: the reasons and the answer srp's login server tells a ban by
 ban-reason = { path = "../../../crates/ban-reason" }
 # patch 139: the sign-in cipher, the game's side of what srp's login server speaks
