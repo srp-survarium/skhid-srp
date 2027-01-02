@@ -505,9 +505,9 @@ impl Link {
         self.core.outbox.push(message).ok_or(SendError::Full)
     }
 
-    /// The game leaves (its `disconnect`, 0x3FE000): what waits is dropped, and 0xFA goes until the
-    /// server confirms or nothing came from it for the timeout. With the send window shut nothing can
-    /// go, and the link closes at once.
+    /// The game leaves (its `disconnect`, 0x3FE000): what waits is dropped, and 0xFA goes at the next
+    /// send and then at the idle pace until the server confirms or nothing came from it for the
+    /// timeout. With the send window shut nothing can go, and the link closes at once.
     pub fn leave(&mut self, host: &mut impl Host) {
         if !self.is_connected() {
             return;
@@ -520,6 +520,9 @@ impl Link {
         };
         core.outbox.clear(host);
         core.turn(event, host);
+        if core.state == State::Leaving {
+            core.urgent = Some(low_level::INITIATE_DISCONNECTION);
+        }
     }
 
     /// Drops the connection where it stands, without a word to the server: every slot is given back

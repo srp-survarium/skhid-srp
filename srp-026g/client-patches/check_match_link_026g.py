@@ -399,12 +399,15 @@ def check(game):
     game.reset()
     at, _, popped = game.run(DISCONNECT, (TRANSPORT,))
     assert (at, popped) == (RETURN, 4)
-    assert game.sent == [] and ("packet free", PACKETS, POOL) in game.calls, (game.sent, game.calls)
+    assert game.sent == [(SERVER, PORT, bytes.fromhex("01 ff 00 fa"))], game.sent
+    assert ("packet free", PACKETS, POOL) in game.calls, game.calls
     assert game.run(IS_CONNECTED, ecx=HOLDER)[:2] == (RETURN, 0)
     game.reset()
-    game.ms(100)
+    game.ms(50)
+    assert game.run(DISPATCH)[0] == DISPATCH_ON and not game.sent, "within the idle time"
+    game.ms(50)
     assert game.run(DISPATCH)[0] == DISPATCH_ON
-    assert game.sent == [(SERVER, PORT, bytes.fromhex("01 ff 00 fa"))], game.sent
+    assert game.sent == [(SERVER, PORT, bytes.fromhex("02 ff 00 fa"))], game.sent
     game.reset()
     game.ms(16)
     game.arriving = [(SERVER, PORT, server_datagram(0, 1, b"\xfb"))]

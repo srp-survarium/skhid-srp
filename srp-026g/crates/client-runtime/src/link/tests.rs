@@ -317,13 +317,18 @@ fn a_game_that_leaves_says_so_until_the_server_confirms() {
     link.flush(Millis::new(0), &mut host);
     link.leave(&mut host);
     assert_eq!((link.state(), link.backlog()), (State::Leaving, 0));
+    // At once, as the game's own queues it in its disconnect; then at the idle pace.
     link.flush(Millis::new(20), &mut host);
-    assert_eq!(host.datagrams.len(), 1, "within the idle time of the last send");
-    link.flush(Millis::new(100), &mut host);
-    link.flush(Millis::new(200), &mut host);
+    assert_eq!(host.datagrams.len(), 2);
     assert_eq!(host.datagrams[1].1[3], 0xFA);
+    link.flush(Millis::new(100), &mut host);
+    assert_eq!(host.datagrams.len(), 2, "within the idle time of the last send");
+    link.flush(Millis::new(120), &mut host);
+    link.flush(Millis::new(220), &mut host);
+    assert_eq!(host.datagrams.len(), 4);
     assert_eq!(host.datagrams[2].1[3], 0xFA);
-    link.receive(Millis::new(210), &server(0, 2, false, &[0xFB]), &mut host);
+    assert_eq!(host.datagrams[3].1[3], 0xFA);
+    link.receive(Millis::new(230), &server(0, 2, false, &[0xFB]), &mut host);
     assert_eq!(link.state(), State::Closed(Closed::Left));
     // A server that never confirms is given up five seconds after its last datagram.
     let (mut silent, mut other) = open(0);
