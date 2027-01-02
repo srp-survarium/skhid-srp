@@ -932,6 +932,52 @@ is a time.
     columns were not written since its bytes were made last has the same bytes (the columns' marks say which).
   - A read of another game's world is 3 million instructions: each of a player's three parts walks the player's state
     from its start again. It happens at a join, a resync and a replay's key frame.
+- *The hash of a world is to be taken over its rows* (the owner, 2027-01-02: it need not be a CRC of the world's bytes).
+  Who uses the number, read in the server: the games of a match report it for every tick (0xDF) and the server holds the
+  reports of one tick against each other (`game.rs`, `majority`, `trusted_crc`); and the server makes the same number of
+  every uploaded world's bytes itself (`snapshot::crc`): an upload counts as its game's report, becomes the world that
+  joining and resynced games start from only when its number is the majority's of its tick with enough who vouch, and
+  the worlds it saves for a look are named by it. The server's bots report nothing. Recordings hold each game's reports
+  and uploads. So the number must be the same in every game, and the server must be able to make it of an upload.
+  - *Why*: written as bytes for a hash the rows cost 1.47 million instructions, and the marks save little, for the
+    trees (a playing lexeme's seconds), the rest, the heads, the statistics (patch 165's milliseconds), the bullets'
+    and the rules' clocks are written every tick: about 1.1 million a tick with them. The rows a world keeps are 63.8 KB:
+    hashed a word at a time that is 60 to 80 thousand instructions for all of them.
+  - *One definition*, in `match-state`, for the game and the server: a part's hash is of the values its rows say of a
+    world, column by column and row by row in the tables' order, each table's length first; integers and floats by
+    their bits, least byte first. A row whose every byte is said by its value (numbers, yes-or-no, a closed set without
+    data, an id or none of one) is taken as its bytes; a row of a state whose variants carry data is taken value by
+    value, never its unused bytes; what another crate defines with bytes of its own in a world (a pickup record, the
+    second sights, a rule's state) is taken as those bytes. Rows that are no byte of a world stay out: a bullet's place,
+    its config and its round's drag (which so becomes a column of its own), and what a load keeps of a state. The nine
+    parts' hashes, the world's places and nothing else are combined in the order of `Part`.
+  - *The function*: XXH32, word by word in four lanes (its published test values hold the plain version; an SSE2
+    version stands behind the same function with the plain one as its oracle). 32 bits are reported as today. Telling
+    two different worlds apart is its only task: the server makes the number itself of the bytes it hands on, so a game
+    cannot pass a world off by choosing a number.
+  - *Made again only when written*: a kept world's part has its hash beside it once it was asked; a part kept while its
+    columns were not written since the keep or the load before says which room it is the same as, and takes that
+    room's.
+  - *The server* reads an uploaded world into rows (it has the context) and takes the same hash; an upload that does
+    not read is refused, as its check refuses it today. Until the switch it makes both numbers and compares the CRC.
+  - *The guard*: over every recorded world, the hash of the rows read of its bytes is the hash of the rows read of
+    those rows written again; a bit turned in the bytes that leaves a world the format takes turns the hash; how
+    often two different recorded worlds have the same 32 bits is counted.
+  - *The switch* is one commit when the ninth part is rows: what the game reports and what the server compares, with
+    its words in the `next` row of `simulation_changes.tsv` and its row in the Differences. Until then the game reports
+    the CRC of the bytes, whose writers are not made faster than the columns' marks make them.
+  - Not built yet.
+- *The head's second stage* (the next exe's): the head's rows are the kept state. (1) The check's context gets each
+  place's profile (how many items) where a world of another game is read, so `wire::part::heads` reads one
+  (`world_check::Match::context`; the kits and the map's objects come with the items and the objects). (2) A save
+  gathers the head always (`player_rows`), and the save's own writers of the head's values are not called: the kits
+  (`world_state::save_players`), the pickup record (`weapon_pickup::on_save`), the head's part of
+  `player_state::everything`, `stamina::write`, and the inventory's header in `Supplies::save`; the items and the rest
+  go on into the state's bytes. (3) A load takes the same values from the rows where it read them
+  (`player_state::Reading::life`, `kit`, `Supplies::load`'s header, `stamina::take`, `weapon_pickup::on_load`), in the
+  order it has. (4) `player_history_item::serialize` (0x33FDE0) is handed the head's bytes made of the kept rows before
+  the state's own (as `world_bytes.bullets` does). (5) `Heads` into `OURS`; a carried battery's rows are gathered with
+  the battery's part's help first (`engine_battery_serialize`'s values). The shadow check stays as the proof of (2).
 - *The statistics, when their turn comes* (after the players: under a hash of the rows about 14 million instructions a
   second at 16 places, and the most code in other parts' files). On #5148's exe a save with statistics is 85,461
   instructions and a load 46,516, against 4,126 and 6,332 without (a stand-in match of 16 places, counted under
