@@ -561,7 +561,133 @@ SAID equ {SAID}
 %%what: db %2, "."
 %endmacro
 """
+#: how what was told is said, for a check whose things are where the original has them (check_blast_026g.py): with what
+#: the thing of the case is after each call
 LOG = f"""
+told:                                   ; (what each word is) of its caller's
+    pushad
+    mov ebx, [esp + 36]
+    lea edi, [esp + 44]
+    movzx eax, byte [ebx]
+    call say
+.next:
+    inc ebx
+    mov al, [ebx]
+    cmp al, '.'
+    je .end
+    cmp al, 'a'
+    je .eax
+    cmp al, 'c'
+    je .ecx
+    cmp al, 'e'
+    je .at_eax
+    cmp al, 'm'
+    je .in_air
+    mov esi, [edi]
+    add edi, 4
+    cmp al, '-'
+    je .next
+    cmp al, 'v'
+    je .vector
+    cmp al, 'h'
+    je .hit
+    cmp al, 's'
+    je .text
+    cmp al, 'b'
+    je .a_bullet
+    mov eax, esi
+    call say
+    jmp .next
+.eax:
+    mov eax, [esp + 28]
+    call say
+    jmp .next
+.ecx:
+    mov eax, [esp + 24]
+    call say
+    jmp .next
+.a_bullet:                              ; and its manager for .in_air
+    mov eax, esi
+    call say
+    mov eax, [esi + 44h]
+    mov [air], eax
+    jmp .next
+.in_air:                                ; how many bullets have their rooms, and which are listed
+    mov edx, [air]
+    mov eax, [edx + 70h]
+    call say
+    mov esi, [edx + 8]
+.listed:
+    cmp esi, [edx + 0Ch]
+    je .next
+    lodsd
+    call say
+    jmp .listed
+.at_eax:
+    mov esi, [esp + 28]
+.vector:
+    mov ecx, 3
+    call words
+    jmp .next
+.hit:
+    mov ecx, 9
+    call words
+    movzx eax, byte [esi]
+    call say
+    jmp .next
+.text:
+    call says_text
+    jmp .next
+.end:                                   ; and what the bullet is then
+    mov esi, [whose]
+    mov ecx, {BULLET // 4}
+    xor edx, edx
+.bullet:
+    lodsd
+    rol edx, 5
+    xor edx, eax
+    loop .bullet
+    mov eax, edx
+    call say
+    popad
+    ret
+says_text:
+    movzx eax, byte [esi]
+    inc esi
+    test al, al
+    jz .end
+    call say
+    jmp says_text
+.end:
+    ret
+words:
+    lodsd
+    call say
+    loop words
+    ret
+say:
+    push ecx
+    mov ecx, [SAID - 8]
+    cmp ecx, SAYS
+    jnc .full
+    mov [SAID + ecx * 4], eax
+.full:
+    inc dword [SAID - 8]
+    mov ecx, [SAID - 4]
+    rol ecx, 5
+    xor ecx, eax
+    imul ecx, 01000193h
+    mov [SAID - 4], ecx
+    pop ecx
+    ret
+align 4
+next: dd 0
+whose: dd 0
+air: dd 0
+"""
+#: the same for a match's bullets, which are not at an address of the original's: a bullet is said by its id and the record
+#: that who is called with it is handed
+HANDED = f"""
 told:                                   ; (what each word is) of its caller's
     pushad
     mov ebx, [esp + 36]
@@ -875,7 +1001,7 @@ line:                                   ; the text it comes to
 .end:
     popad
     ret 8
-""" + LOG,
+""" + HANDED,
     # patches 173 and 175: a bullet's piercing does not fall with the way it flew, and every wall costs it something, 1 - q^3 (2 - q) of
     # it, q the wall's armour over it; patch 420: a player costs it no less than nothing.
     # patch 85's record: its quiet byte always, and no ordinal past the gun's rounds
