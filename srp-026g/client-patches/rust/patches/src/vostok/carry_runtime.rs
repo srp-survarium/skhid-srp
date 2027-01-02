@@ -108,6 +108,11 @@ pub fn constructed(ctx: &Context<'_>) -> u32 {
 }
 
 pub(super) fn write_bytes(writer: raw::BufferWriter, bytes: &[u8]) {
+    // SAFETY: a serialize's live writer. All of them at once at its packet's end, as the writer of a byte leaves them; a byte
+    // at a call of that where the packet has to grow, or the writers' switches are on.
+    if unsafe { super::saving::append(writer, bytes) } {
+        return;
+    }
     for &byte in bytes {
         // SAFETY: a serialize's live writer, same native write helper as
         // the adjacent fields. It grows the packet as necessary.

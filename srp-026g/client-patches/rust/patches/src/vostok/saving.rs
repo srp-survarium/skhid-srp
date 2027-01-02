@@ -38,6 +38,29 @@ pub(super) unsafe fn keep(world: raw::CoreWorld, thing: raw::Serializable) {
     }
 }
 
+/// Bytes at the end of a writer's packet, which is that much longer: if neither of the writers' switches is on and the packet
+/// has room for them. Else nothing is written, and the game's writer is to write them.
+///
+/// # Safety
+/// `writer` is the live writer of the world the thread saves: its packet has as many bytes from its beginning as it says it
+/// has room for, of which the first `count` are written.
+#[inline]
+pub(super) unsafe fn append(writer: raw::BufferWriter, bytes: &[u8]) -> bool {
+    // SAFETY: the caller's. The switches are three bytes of the game's own, and a fourth beside them.
+    unsafe {
+        if read(raw::image::writer_switches().all()) & NAMED_OR_LOGGED != 0 {
+            return false;
+        }
+        let Some(packet) = writer.packet_buffer() else { return false };
+        let count = read(packet.count());
+        let end = u32::try_from(bytes.len()).ok().and_then(|size| count.checked_add(size));
+        let Some(end) = end.filter(|&end| end <= read(packet.capacity())) else { return false };
+        packet.count().write(end);
+        core::ptr::copy_nonoverlapping(bytes.as_ptr(), packet.begin().add(count as usize), bytes.len());
+        true
+    }
+}
+
 /// A world being written.
 pub struct Saving<'t> {
     writer: raw::BufferWriter,
@@ -58,21 +81,10 @@ impl<'t> Saving<'t> {
     /// `stored` at the end of the packet, which is that much longer; or `given` to the game's writer, which stores the same.
     #[inline]
     fn write<const N: usize>(&self, write: Write, name: &'static CStr, stored: [u8; N], given: [u8; N]) {
-        // SAFETY: `of`'s contract: the writer's packet has as many bytes from its beginning as it says it has room for, of
-        // which the first `count` are written. The switches are three bytes of the game's own, and a fourth beside them.
-        unsafe {
-            if read(raw::image::writer_switches().all()) & NAMED_OR_LOGGED == 0
-                && let Some(packet) = self.writer.packet_buffer()
-            {
-                let count = read(packet.count());
-                if let Some(end) = count.checked_add(N as u32).filter(|&end| end <= read(packet.capacity())) {
-                    packet.count().write(end);
-                    packet.begin().add(count as usize).cast::<[u8; N]>().write_unaligned(stored);
-                    return;
-                }
-            }
+        // SAFETY: `of`'s contract.
+        if !unsafe { append(self.writer, &stored) } {
+            self.named(write, name, given.as_ptr().cast());
         }
-        self.named(write, name, given.as_ptr().cast());
     }
 
     /// The game's writer of the value's kind: with the dump or the log on, or when the packet has to grow.

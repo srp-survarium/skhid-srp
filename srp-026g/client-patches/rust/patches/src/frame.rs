@@ -35,16 +35,13 @@ pub fn to_game(place: &Transform) -> GameMatrix {
 
 /// A thing's place that is `first` in something that is at `second` itself (multiply_affine 0xEE700).
 pub fn then(first: &GameMatrix, second: &GameMatrix) -> GameMatrix {
-    let mut out = [0.0; 16];
-    for row in 0..4 {
-        for of in 0..3 {
-            let [x, y, z] = [0, 1, 2].map(|part| first[4 * row + part] * second[4 * part + of]);
-            let turned = x + y + z;
-            out[4 * row + of] = if row == 3 { turned + second[12 + of] } else { turned };
-        }
-    }
-    out[15] = 1.0;
-    out
+    let [f00, f01, f02, _, f10, f11, f12, _, f20, f21, f22, _, f30, f31, f32, _] = *first;
+    let [s00, s01, s02, _, s10, s11, s12, _, s20, s21, s22, _, s30, s31, s32, _] = *second;
+    // A row of the first turned by the second: its three products summed from the left, as the loop over them did.
+    let turned = |x: f32, y: f32, z: f32| [x * s00 + y * s10 + z * s20, x * s01 + y * s11 + z * s21, x * s02 + y * s12 + z * s22];
+    let [[a, b, c], [d, e, f], [g, h, i], [x, y, z]] =
+        [turned(f00, f01, f02), turned(f10, f11, f12), turned(f20, f21, f22), turned(f30, f31, f32)];
+    [a, b, c, 0.0, d, e, f, 0.0, g, h, i, 0.0, x + s30, y + s31, z + s32, 1.0]
 }
 
 /// Not turned, so far away.
