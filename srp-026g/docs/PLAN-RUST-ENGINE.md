@@ -966,7 +966,18 @@ is a time.
   - *The switch* is one commit when the ninth part is rows: what the game reports and what the server compares, with
     its words in the `next` row of `simulation_changes.tsv` and its row in the Differences. Until then the game reports
     the CRC of the bytes, whose writers are not made faster than the columns' marks make them.
-  - Not built yet.
+  - Built so far: the function and the stream values are fed through (`match_state::told`, held to the function's
+    published values and, fed in pieces of any lengths, to a plain version). Not built: the rows' own part. Its shape:
+    a trait every row type has (whether the row is of a world at all; whether its bytes are its value; its values fed
+    in order), given to the 79 `row!` rows by the macro from their fields, so that the compiler names every field type
+    that lacks it; `Keep` gets the feeding of a table (its length, then each column's live rows) from the macros that
+    make tables. By hand or generated from their definitions: the crate's 44 enums and 21 plain structs, and what other
+    crates define (`game_core`'s `Affect`, `Leap`, `Side`; `weapon_pickup::Record`; `artefact_carry::carry`;
+    `second_sight::Record`; the rules' own states of `artefact_hunt_rule`, `catch_battery_rule`, `range_desk`; the
+    Sponge's machine; `world_frame::animation`'s head, operands and fades; the wire's `LastSpawns` and `DictId`): those
+    with private fields through the bytes they already write of themselves. `engine_math::Vec3` and `GameTime` need
+    `repr(C)` and `repr(transparent)` to be taken as bytes. Then the ring's hash beside a kept part, the server's read
+    of an upload into rows with both numbers, and the guard over the corpus.
 - *The head's second stage* (the next exe's): the head's rows are the kept state. (1) The check's context gets each
   place's profile (how many items) where a world of another game is read, so `wire::part::heads` reads one
   (`world_check::Match::context`; the kits and the map's objects come with the items and the objects). (2) A save

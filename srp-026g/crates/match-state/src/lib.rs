@@ -148,6 +148,10 @@
 //! encoded once a tick, 20 times a second, when it reaches the horizon (and that encoding is
 //! the upload's too): never for a frame's load, a tick played again or a keep.
 //!
+//! The number is to become one taken over the rows themselves, a part at a time ([`told`]: the function and the stream
+//! a part's values are fed through; the plan's "The hash of a world is to be taken over its rows"), so that a world
+//! is written as bytes only for an upload. Until every part of a game's world is rows, a game reports the CRC.
+//!
 //! [`hash()`] does both: it writes the world and takes the CRC-32 of the bytes ([`mod`]: the
 //! common one, polynomial 04C11DB7h reflected, begun and ended with all ones), eight bytes a
 //! step from tables, with nothing of the processor in it. `tests/corpus.rs` holds it to the
@@ -174,6 +178,7 @@ pub mod ring;
 pub mod rules;
 pub mod setup;
 pub mod statistics;
+pub mod told;
 pub mod units;
 pub mod wire;
 pub mod world;
