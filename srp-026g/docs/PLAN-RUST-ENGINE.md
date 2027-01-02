@@ -1367,7 +1367,7 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2o | A battery is put down by somebody who had nothing in hand before | Their hands stay empty. The original takes what is behind the last slot for an item | It is only so before their first choice | patch 517 |
 | 2o | A kit whose skills add up to less than no artefact | It takes none. The original gives them every pocket that is free | No skill takes a slot away | patch 517 |
 | 2p | A bullet whose shooter has no player any more hits somebody | No mark is made. The original stops with a fault | Nobody is there to see it | patch 521 |
-| 2p | A kill's record of the killer's own last hit (+73Ch), and the unused numbers beside a death in the statistics | Not written, not computed | Nobody reads them | patch 521 |
+| 2p | The unused numbers beside a death in the statistics | Not computed | Nobody reads them | patch 521 |
 | 2p | The word before the memory of a loaded world's clips (FFBDDDDDh) | Not written | It marks an array for a debugger | patch 520 |
 | 2q | A game started with `-dump_game_states_start_time` or `-dump_all_game_states_occurances` | No file of a step's state is written (tick_events 0x2D2357..0x2D242A called dump_game_state 0x3285D0) | Two debug keys nobody starts a game with: a tick's world is written by `SKHID_WORLD_DUMP`, and `-dump_hashes` says each stop's hash as before | patch 522 |
 | A1 | A bone's turn, and its scale | A sine, a cosine, an arc tangent, an arc cosine or a power in a million may differ by its last bit; in 40,000 trees of clips none did | Our own functions, the same on every player's machine | patch 560 |
