@@ -715,8 +715,20 @@ pub(super) fn regenerate(thread: &Thread, player: raw::Player, tick: &mut game_c
 pub(super) unsafe fn speed(at: raw::Player, thread: &Thread) -> (f32, f32) {
     let player = Player::new(thread, at);
     let skills = player.skills();
-    let drug = if skills.has_fleet_foot() { skills.speed_bonus(player.antitoxin()) } else { 0.0 };
-    (drug, skills.hurt_speed(player.health()))
+    (drug_speed_of(player, &skills), skills.hurt_speed(player.health()))
+}
+
+/// The first of `speed`'s two alone: who asks only for what a drug adds does not look up the health for it.
+///
+/// # Safety
+/// As `speed`'s.
+pub(super) unsafe fn drug_speed(at: raw::Player, thread: &Thread) -> f32 {
+    let player = Player::new(thread, at);
+    drug_speed_of(player, &player.skills())
+}
+
+fn drug_speed_of(player: Player<'_>, skills: &Skills) -> f32 {
+    if skills.has_fleet_foot() { skills.speed_bonus(player.antitoxin()) } else { 0.0 }
 }
 
 pub(super) fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
