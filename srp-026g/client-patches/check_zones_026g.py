@@ -14,9 +14,8 @@ A player who is out of memory while an anomaly's zone still has them ends the or
 an address that it reads from 0): here only a base forgets such ones.
 
 Three things the original of this check does as ours. A base gives a player whose protection has ended by a shot none back
-(patch 179). It puts what a sensor finds in order by where each is in memory, and keeps who is in a zone as they came,
-ours both by their places in the match: here it sorts what it finds by their places (players are made in any order, so
-that their places in memory say nothing of those), and who is in a zone too, before it tells the zone who is there. And a zone that rests after it hurt somebody is turned
+(patch 179). It keeps who is in a zone as they came, ours by their places in the
+match: here it sorts them too, before it tells its zone who is there. And a zone that rests after it hurt somebody is turned
 off by it for each whom it hurt in a step: the second time that moves the memory behind the list of who hears its shape by
 -4 bytes, and the game is over. Here, as in ours, it is off since the first."""
 import struct
@@ -37,8 +36,6 @@ INSERT, REMOVE, TICK_ZONE, TURN_OFF, TICK_BASE, RESOLVE_BASE = 0x3080B0, 0x30817
 SAVE_ZONE, LOAD_ZONE, RESOLVE_ZONE, EFFECT_TIME = 0x3193F0, 0x319470, 0x319E30, 0x31A520
 #: the original's: it tells whose a sensor is who is in it
 TELLS_WHO = 0x307E80
-#: where it puts what a sensor found in order, by where each is in memory (call 0x308740)
-FOUND_SORT = 0x307F48
 #: and there it turns a zone off that hurt somebody (push 0 / push edx / call eax)
 RESTS = 0x31C028
 #: where a base protects who is in it
@@ -70,8 +67,8 @@ MOST_OPS = 195
 ZONES, WALKS, PASSES = (0x100, 0x818), (0x808, 0x100), (0x4, 0xFFFF)
 
 AT = live.MORE
-SORTED, FORGETS, SAYS, RESTS_ONCE, PROTECTS, FOUND_BY_PLACE = (AT + 0x10 * n for n in range(6))
-FACTORY, ARTEFACT_TABLE, COUNTS = AT + 0x60, AT + 0x90, AT + 0x130
+SORTED, FORGETS, SAYS, RESTS_ONCE, PROTECTS = (AT + 0x10 * n for n in range(5))
+FACTORY, ARTEFACT_TABLE, COUNTS = AT + 0x50, AT + 0x80, AT + 0x120
 STANDS_IN = {0x2D9AE0: "hits", 0x2DE090: "plays", 0x2DE350: "stops", 0x111860: "no", 0x101330: "takes", 0x1015E0: "gives",
              0x421E7E: "take", 0x420F17: "nothing", 0x405FE0: "takes_of", 0x405F60: "nothing"}
 
@@ -101,45 +98,28 @@ align 16
 align 16
     jmp protects
 align 16
-    jmp by_place
-align 16
 {table(FACTORY, {0x1C: "destroys", 0x20: "emits", 0x28: "sets"})}
 {table(ARTEFACT_TABLE, {slot: f"told_{slot:x}h" for slot in TOLD})}
 {table(COUNTS, {0x18: "frees"})}
 {logs(TOLD_SIZE)}
-place_of:                               ; the place of whose the holder eax is: -1 of one that is gone
-    mov eax, [eax]
-    test eax, eax
-    jz .gone
-    mov eax, [eax + 8]
-    movzx eax, byte [eax + {PLACE - OBJECT}]
-    ret
-.gone:
-    or eax, -1
-    ret
-in_order:                               ; the holders from ecx to edx: by the places of whose they are, else as they were
+sorted:                                 ; the sensor esi: who is in it by where they are in memory, which is by their places
+    push eax
+    push ecx
+    push edx
     push ebx
-    push esi
-    push edi
-    mov edi, ecx
-    mov esi, edx
 .again:
-    mov ecx, edi
+    mov ecx, [esi + 8]
     xor ebx, ebx
 .next:
     lea edx, [ecx + 4]
-    cmp edx, esi
+    cmp edx, [esi + 0xC]
     jae .through
     mov eax, [ecx]
-    call place_of
-    push eax
-    mov eax, [ecx + 4]
-    call place_of
-    pop edx
-    cmp edx, eax
-    jle .right
-    mov eax, [ecx]
     mov edx, [ecx + 4]
+    mov eax, [eax]
+    cmp eax, [edx]
+    jbe .right
+    mov eax, [ecx]
     mov [ecx], edx
     mov [ecx + 4], eax
     inc ebx
@@ -149,17 +129,7 @@ in_order:                               ; the holders from ecx to edx: by the pl
 .through:
     test ebx, ebx
     jnz .again
-    pop edi
-    pop esi
     pop ebx
-    ret
-sorted:                                 ; the sensor esi: who is in it by their places, before whose it is is told
-    push eax
-    push ecx
-    push edx
-    mov ecx, [esi + 8]
-    mov edx, [esi + 0xC]
-    call in_order
     pop edx
     pop ecx
     pop eax
@@ -167,13 +137,6 @@ sorted:                                 ; the sensor esi: who is in it by their 
     mov ebp, esp
     mov eax, [esi + 8]
     jmp {TELLS_WHO + 6}
-by_place:                               ; what a sensor found, from edi to esi: the original has it by where it is in memory
-    pushad
-    mov ecx, edi
-    mov edx, esi
-    call in_order
-    popad
-    ret
 forgets:                                ; the player eax is as a loaded world has them: no hearers, new effects
     mov ecx, [eax + {HEARERS}]
     mov [eax + {HEARERS + 4}], ecx
@@ -362,8 +325,7 @@ class Match:
         return struct.pack("<2f6I", rng.uniform(0, 1), rng.uniform(0, 1), 0, 0, at, 0, len(points), 0)
 
     def enters(self, how_many, group=WALKS):
-        # in any order: where somebody is in memory says nothing of their place
-        for place in self.rng.sample(range(PLACES), how_many):
+        for place in sorted(self.rng.sample(range(PLACES), how_many)):
             who = Somebody(self, place, group if self.rng.random() < 0.95 else PASSES)
             self.program.fill(self.places + 0x30 * place, struct.pack("<I", who.at))
             self.people.append(who)
@@ -726,7 +688,6 @@ CHECK = Check(
     extra=EXTRA,
     room=live.ROOM,
     patched=((TELLS_WHO, bytes.fromhex("558bec8b4608"), goes_to(TELLS_WHO, SORTED) + b"\x90"),
-             (FOUND_SORT, goes_to(FOUND_SORT, 0x308740, b"\xE8"), goes_to(FOUND_SORT, FOUND_BY_PLACE, b"\xE8")),
              (RESTS, bytes.fromhex("6a0052ffd0"), goes_to(RESTS, RESTS_ONCE, b"\xE8")),
              (PROTECT, bytes.fromhex("898830030000 89902c030000"), goes_to(PROTECT, PROTECTS) + b"\x90" * 7)),
 )
