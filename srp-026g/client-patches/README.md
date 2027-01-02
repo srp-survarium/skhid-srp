@@ -11035,3 +11035,20 @@ The artefacts are those the kit's slots hold, then those patch 109's Courier wou
 the filter its move takes them by, now one function (`Inventory::kit_artefact`; the move itself is
 unchanged). Only reads. Checked with `check_artefact_courier_026g.py` (the preview of each kit, then the
 spawn in it: the same artefacts); not run in a game. `../docs/notes/kit-panel.md`.
+
+## The statistics' word of the players in the match starts at 0 (patch 579, unreleased)
+
+The last word of the statistics in a world, `m_active_in_match_players_mask` (shared statistics +31C4h), has a bit
+for each place in the match. The Team Deathmatch rule writes it at each entry and leave, and a world's load writes
+the world's. Neither the statistics' constructor nor their reset between matches sets it, and the statistics live as
+long as the game's network client: a match began with the word the game's last Team Deathmatch had ended with, and
+in every other mode kept it to its end. Every game of a match takes the first world's word, so the games agreed;
+the bytes of a match's worlds hung on what its first game had played before.
+
+`statistics_start.rs`, one lohook at `statistics.match_start` (0x26D95A, in the handler's start_match, where the
+winner gets its 3): the word is 0. start_match runs once a match, before the game writes its first world, and it is
+what gives the world its way to the statistics, so nothing can have been loaded before it. A world loaded later
+brings its own word as before (a late joiner, a resync, a rollback), and the Team Deathmatch rule writes its mask
+as before. Nothing a match decides reads the word: `simulation_changes.tsv` has no row. Checked with
+`check_statistics_start_026g.py` (Unicorn; `tools/check statistics-start`). Not run in a game.
+`../docs/notes/client_patch.md` section 3.162, `../docs/notes/snapshot_rules.md` section 3.3.

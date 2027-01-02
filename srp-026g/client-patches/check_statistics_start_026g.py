@@ -39,7 +39,7 @@ LOADED = 0x000A5A5A                      # a running match's word, in a world
 
 
 def word(run, at):
-    return struct.unpack("<I", run.read(at, 4))[0]
+    return run.read(at)
 
 
 def start(run):
