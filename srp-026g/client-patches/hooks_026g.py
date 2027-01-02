@@ -1405,23 +1405,24 @@ def direct_text(direct):
                       f"        let asked = unsafe {{ (this as usize as *const *const u32).read().byte_add({f['virtual'][1]:#x}).read() }};"]
         elif how == "pointer":
             lines.append("        let asked = function.as_ptr() as usize as u32;")
-        lines += [f"        let mut stack: [u32; {room}] = [{stack}];",
-                  "        let mut regs = Regs::of_call(&mut stack);"]
-        lines += [f"        regs.{a.lower()} = {words[a]};" for a in f["args"] if not a.startswith("ESP+")]
-        lines.append("        let mut xmm = Xmm::ZERO;")
+        # which of ours it is, before anything is laid out: what is not ours costs a look and no more
         if how == "address":
             (va, h), = found
             lines += [f"        if !leads({va:#x}, {h['entry']}) {{",
                       "            // SAFETY: the caller's; something else stands at the address now: the game's way to it.",
                       f"            return unsafe {{ {native} }};",
                       "        }",
-                      f"        at_{h['entry']}(&mut regs, &mut xmm);"]
+                      f"        let ours = at_{h['entry']};"]
         else:
-            lines.append("        match asked {")
-            lines += [f"            {va:#x} if leads({va:#x}, {h['entry']}) => at_{h['entry']}(&mut regs, &mut xmm)," for va, h in found]
+            lines.append("        let ours: fn(&mut Regs, &mut Xmm) = match asked {")
+            lines += [f"            {va:#x} if leads({va:#x}, {h['entry']}) => at_{h['entry']}," for va, h in found]
             lines += ["            // SAFETY: the caller's; none of ours, or one that something else stands at now: the game's way.",
                       f"            _ => return unsafe {{ {native} }},",
-                      "        }"]
+                      "        };"]
+        lines += [f"        let mut stack: [u32; {room}] = [{stack}];",
+                  "        let mut regs = Regs::of_call(&mut stack);"]
+        lines += [f"        regs.{a.lower()} = {words[a]};" for a in f["args"] if not a.startswith("ESP+")]
+        lines += ["        let mut xmm = Xmm::ZERO;", "        ours(&mut regs, &mut xmm);"]
         answer = _answer(ret, f["result"])
         if answer:
             lines.append(f"        {answer}")
