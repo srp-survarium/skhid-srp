@@ -313,15 +313,27 @@ Today a full server's world is 25,348 bytes (the largest recorded 30,768); its k
 11, the per-place tables of the head, the items and the rest a fifth less at 16 of 20 places, spare bytes and copies
 gone: about 55 KB at 16 places and 70 KB at 20, the largest near 90.
 
-That is over today's bounds, which are the old format's: the body's 0xF000 (61,440) is the stack buffer the native
-hash writes the world into, and goes with that hash; the upload's chunk header has a `u16` offset and total (65,535),
-128 chunks of 480 bytes; the download holds 126,734 bytes, packed only up to the game's 0xF000 unpack buffer. So the
-switch changes the upload's header (a chunk's number and the count of chunks), sends some 190 chunks for the largest
-world where it sends 64 today (the game's pool of 256 packets is the net lane's to size), and unpacks in Rust. The
-bound of a world becomes what its tables' bounds sum to for the match's places, which the frame's check holds.
+Decided (2027-01-02): the rows keep their full width and the wire is the rows; nothing is narrowed to fit an old
+bound. The bound of a world is what its tables' bounds sum to for the match's places, which the frame's check holds.
+Today's bounds are the old format's and go with it: the body's 0xF000 (61,440) is the stack buffer the native hash
+writes the world into; the upload's chunk header has a `u16` offset and total (65,535), 128 chunks of 480 bytes; the
+download holds 126,734 bytes, packed only up to the game's 0xF000 unpack buffer.
 
-If the size must stay under today's bounds instead, the rows can be narrowed where a value has fewer bits than its
-type (angles and weights as `u16`), which keeps the copy; bit-packing would not, and is not proposed.
+**What travels is packed.** Most of a world is noughts and values that change slowly, so a world is packed for the
+upload, for the download and at rest in a recording, and unpacked before anything else:
+
+- The packing is an LZ4 block: byte-wise, no entropy coding, a decoder of some forty lines that allocates nothing and
+  writes into a buffer of the world's bound. Written here, in Rust, for the game and the server alike. (Today a
+  download is packed with LZMA2 and unpacked by the game's native code into its 0xF000 buffer.)
+- Unpacking is total: a block that is none, or that would unpack past the bound, is refused before the check sees a
+  byte. Then the check, then the copy. The hash is of the unpacked bytes, so packing touches neither the hash nor the
+  check.
+- The upload's chunks carry the packed bytes, under a header that numbers the chunks (the net lane's part of the
+  switch, with the unpacking in Rust on both sides).
+- A recording keeps uploads packed; the tools read both.
+- What a world weighs packed is measured by the corpus test over the recorded worlds as today's rows (`weighed`, with
+  `MATCH_STATE_COST=1`: the rows' bytes and those packed, by places, the median and the largest, beside today's bytes):
+  the numbers come with its next run, and with them the count of chunks.
 
 ## 6. What it costs, and how it is staged
 
@@ -355,9 +367,10 @@ The switch, one change:
 - The old format's definition (`srp-validate::world`, `world-frame`) stays for the tools that read old recordings, and
   leaves the game and the server.
 
-## 7. Open, for a decision
+## 7. Decided, and open
 
-1. The size: worlds of 55 to 90 KB with a new upload header, or narrowed rows under today's 61,440.
-2. Whether values that follow from others (carried weight, the speed modifiers, a point's inside counts) leave the
-   rows: each needs its reader in the exe read first, and leaving them out changes what a load computes from.
-3. Whether a recording keeps uploads as they come or packed: the disk.
+- The size: full-width rows, packed for transport and at rest (above).
+- Values that follow from others (carried weight and its flag, the two speed modifiers, a respawn point's inside
+  counts, the stagger) leave the rows only after their readers in the exe are read, one by one. Until then each stays a
+  row, and the check holds it to what it follows from where that is cheap.
+- Open: the packed sizes (measured next), and with them the upload's chunk count and the game's packet pool.
