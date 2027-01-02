@@ -2,7 +2,7 @@
 """Patch 143 (the Rust patch battery_hit, rust/patches/src/battery_hit.rs):
 a battery's carrier hits with it (docs/notes/battery-hit.md).
 
-    python check_battery_hit_026g.py <original survarium.exe>
+    python check_battery_hit_026g.py <original survarium.exe> [--patched <built exe>]
 
 Requires Python `unicorn`. check_hide_ui_026g.py's harness (the exe's
 sections and the arena loaded as they are), the original beside the build.
@@ -124,7 +124,8 @@ MELEE_DAMAGE_READ = 0x2E1D00
 DEACTIVATE = 0x300F40        # victory_item_core::deactivate (ECX, a bool; ret 4)
 PUT_AWAY = 0x301270          # victory_item_core::is_ready_to_be_deactivated (ECX the battery)
 SERIALIZE, DESERIALIZE = 0x301470, 0x301660    # ECX the battery; the writer, the effects'; ret 8 / the reader, the effects', a word; ret 0Ch
-WRITERS = {0x1F3DE0: 1, 0x80FA0: 1, 0x81A70: 12, 0x301DE0: 64, 0x1F48A0: 4}  # w<u8>, w<bool>, w<float3>, w<float4x4>, w<u32>
+# w<u8>, w<bool>, w<float3>, w<float4x4>, w<u32>; and w<float> and w<u16>, by which ours writes what has several of them
+WRITERS = {0x1F3DE0: 1, 0x80FA0: 1, 0x81A70: 12, 0x301DE0: 64, 0x1F48A0: 4, 0x804E0: 4, 0x2F5DA0: 2}
 STUBS = DATA + 0xF0000           # get_transform / set_transform of the battery: ret 4
 SIZE = 0x100000
 ALLOCATOR, AI_ALLOCATOR = DATA + 0xE8000, DATA + 0xE9000   # the slots 0x1F1D9C4, 0x1F1DA44 (run-time in the game)
@@ -390,6 +391,7 @@ class Run(hide.Run):
             self.floats(gun + 0x578, [1.7 if gun == GUN7 else 1.5])
             self.word(INVENTORY + 0x10C + 4 * slot, gun + 0x10)
             self.word(gun + 0x10 + 0x250, INVENTORY)  # its item's inventory, as the kit's build sets it
+            self.word(gun + 0x10 + 0x25C, gun + 0x2000)  # and its dictionary entry, as every item has one
         sp = hide.STACK + 0x9000
         self.word(sp, hide.SENTINEL)
         for i, value in enumerate((CLIPS, struct.unpack("<I", struct.pack("<f", 0.5))[0], CLIPS + 0x18, CLIPS + 0x30,
@@ -442,11 +444,14 @@ def check(ok, what):
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 4) or sys.argv[2:3] not in ([], ["--patched"]):
         sys.exit(__doc__)
     original = open(sys.argv[1], "rb").read()
-    built, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None,
-                          open(base.late_join_bin(), "rb").read())
+    if len(sys.argv) == 4:
+        built = open(sys.argv[3], "rb").read()
+    else:
+        built, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None,
+                              open(base.late_join_bin(), "rb").read())
     old, new = Run(original), Run(bytes(built))
 
     print("the cook's site (battery.logic 0x2FA7E9)")
@@ -779,7 +784,8 @@ def main():
         new.site()
         reader = DATA + 0xE3000
         new.emu.mem_write(DATA + 0xE4000, stream)
-        new.word(reader + 4, DATA + 0xE4000)
+        # a reader as the game's: where its bytes begin, where it is in them, and how many they are
+        new.emu.mem_write(reader, struct.pack("<3I", DATA + 0xE4000, DATA + 0xE4000, len(stream)))
         new.call(DESERIALIZE, BATTERY, (reader, 0, 0))
         loaded = new.read(BATTERY + 0x178)
         check(loaded == new.states()[index] and new.read(reader + 4) == DATA + 0xE4000 + len(stream) and layout(loaded) == fields,

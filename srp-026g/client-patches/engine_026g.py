@@ -695,9 +695,15 @@ def rust_type(kind):
     return out
 
 
-def rust_functions(fs, tags=()):
+#: what a function is called that our own Rust stands in place of, where nothing asks whether it does (`direct`)
+NATIVE = "_native"
+
+
+def rust_functions(fs, tags=(), direct=frozenset()):
     """The extern declarations of every function (a thunk's cdecl, or the function's own convention) and
-    the imports, a pointer to a struct of `tags` its handle (raw_type)."""
+    the imports, a pointer to a struct of `tags` its handle (raw_type). One of `direct` (symbols) is
+    declared as `<symbol>_native`: the crate has a function of that symbol's name which calls our own code
+    where that stands in the game's place (hooks_026g.py, direct_calls)."""
     lines = []
 
     def signature(f):
@@ -711,7 +717,11 @@ def rust_functions(fs, tags=()):
             lines += ["", "#[allow(dead_code)]", f'unsafe extern "{abi}" {{']
             for f in group:
                 params, ret = signature(f)
-                lines += [f"    /// {describe(f)}", f"    pub fn {f['symbol']}({params}){ret};"]
+                lines.append(f"    /// {describe(f)}")
+                if f["symbol"] in direct:
+                    lines += [f'    #[link_name = "{f["symbol"]}"]', f"    pub fn {f['symbol']}{NATIVE}({params}){ret};"]
+                else:
+                    lines.append(f"    pub fn {f['symbol']}({params}){ret};")
             lines.append("}")
     for f in (f for f in fs if f["call"] in GIVEN):
         params, ret = signature(f)
@@ -722,7 +732,8 @@ def rust_functions(fs, tags=()):
                   # the arguments are the Windows function's own (CreateFileW has seven), and the function
                   "#[allow(dead_code, clippy::too_many_arguments)]" if len(f["params"]) >= 7 else "#[allow(dead_code)]",
                   "#[inline(always)]",
-                  f"pub unsafe fn {f['symbol']}(function: NonNull<c_void>{', ' if params else ''}{params}){ret} {{",
+                  f"pub unsafe fn {f['symbol']}{NATIVE if f['symbol'] in direct else ''}"
+                  f"(function: NonNull<c_void>{', ' if params else ''}{params}){ret} {{",
                   f'    let function = unsafe {{ core::mem::transmute::<*mut c_void, unsafe extern "{GIVEN[f["call"]][0]}" fn({types}){ret}>(function.as_ptr()) }};',
                   f"    unsafe {{ function({names}) }}", "}"]
     imports = [f for f in fs if f["call"] == "import"]
@@ -833,9 +844,10 @@ def raw_kind(k, kinds_):
     return lines
 
 
-def raw_text(fs, fields_, sites=None):
+def raw_text(fs, fields_, sites=None, direct=frozenset()):
     """The Rust patches' `raw` layer: a handle per kind (fields_026g.tsv) with its fields, the functions
-    typed by those handles, the image's data, and what each lohook site's registers hold."""
+    typed by those handles, the image's data, and what each lohook site's registers hold. The functions
+    of `direct` are the crate's own of the same names (rust_functions)."""
     kinds_ = kinds(fields_)
     holds = site_holds(kinds_, sites)
     lines = [f"// The Rust patches' `raw` layer ({GENERATED}; fields_026g.tsv and",
@@ -854,7 +866,12 @@ def raw_text(fs, fields_, sites=None):
              "use core::ffi::c_void;",
              "#[allow(unused_imports)]",
              "use core::ptr::NonNull;"]
-    lines += rust_functions(fs, set(kinds_))
+    lines += rust_functions(fs, set(kinds_), direct)
+    if direct:
+        lines += ["", "// The game's functions that our own code stands in place of: a call of ours goes to that code, and to the",
+                  "// game's address only where it is not there (a method of another class, a function that a list keeps).",
+                  "#[allow(unused_imports)]",
+                  "pub use crate::vostok::direct::{" + ", ".join(sorted(direct)) + "};"]
     for module in kinds_:
         lines += raw_kind(kinds_[module], kinds_)
     images = [x for x in fields_ if x["module"] == "image"]
@@ -915,11 +932,12 @@ def assemble(text, va=0x10000000, tools=None):
     return linked.va, linker.block_bytes(linked, "engine.code"), linked.symbols
 
 
-def outputs(spec=None, abi=None, inputs=None, vtables=None):
-    """{path: bytes} of the five files."""
+def outputs(spec=None, abi=None, inputs=None, vtables=None, direct=frozenset()):
+    """{path: bytes} of the five files. `direct`: the symbols our own Rust calls without the game's address
+    (hooks_026g.py, direct_symbols)."""
     fs = every_function(spec, abi, inputs, vtables)
     return {HEADER: header_text(fs).encode(), INCLUDE: include_text(fs).encode(), ASM: asm_text(fs).encode(),
-            RUST: rust_text(fs).encode(), RAW: raw_text(fs, fields()).encode()}
+            RUST: rust_text(fs).encode(), RAW: raw_text(fs, fields(), direct=direct).encode()}
 
 
 if __name__ == "__main__":

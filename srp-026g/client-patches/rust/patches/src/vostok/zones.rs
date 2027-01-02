@@ -18,7 +18,7 @@ use super::log::{Piece::{Dec, Text}, line};
 use super::medical;
 use super::protection::Protection;
 use super::saving::Saving;
-use super::sensors::{Sensor, Thing, Things, Watcher};
+use super::sensors::{Reach, Seen, Sensor, Thing, Things, Watcher};
 use super::world::{floats, read};
 use crate::raw::{self, site};
 
@@ -101,10 +101,12 @@ impl<'t> Zone<'t> {
         self.sensor().turn_off();
         // SAFETY: `of`'s contract.
         unsafe { self.raw.set_physics(None) };
-        let heard = self.heard().take();
         if !loading && self.group().is_some() {
-            heard.iter().filter_map(Thing::player).for_each(|player| self.hear_no_more(player));
+            let mut heard = Seen::new();
+            self.heard().see(&mut heard);
+            heard.things().iter().filter_map(Thing::player).for_each(|player| self.hear_no_more(player));
         }
+        self.heard().clear();
     }
 
     pub fn tick(self, elapsed: u32, now: GameTime, blame: Option<Blame>) {
@@ -114,12 +116,13 @@ impl<'t> Zone<'t> {
         unsafe { self.raw.hitting().write(shows.into()) };
     }
 
-    /// What of its hit reaches a player where they are.
-    fn share(self, player: raw::Player) -> f32 {
+    /// What of its hit reaches a player where they are. `reach`: its shapes, where they were read for all who are in it.
+    fn share(self, player: raw::Player, reach: Option<&Reach>) -> f32 {
         // SAFETY: `of`'s contract; the player lives.
         unsafe {
             let feet = Vec3::from_array(floats(player.feet()));
-            rule::share(keys(self.raw.by_place()), keys(self.raw.by_speed()), self.sensor().out(feet), read(player.speed()))
+            let out = reach.map_or_else(|| self.sensor().out(feet), |reach| reach.out(feet));
+            rule::share(keys(self.raw.by_place()), keys(self.raw.by_speed()), out, read(player.speed()))
         }
     }
 
@@ -128,8 +131,9 @@ impl<'t> Zone<'t> {
         if !hurts.is_due(self.last_hit(), now) {
             return;
         }
+        let reach = self.sensor().reach();
         for thing in who {
-            self.hit(thing.player().expect("zones: a player"), hurts, elapsed, now, blame);
+            self.hit(thing.player().expect("zones: a player"), reach.as_ref(), hurts, elapsed, now, blame);
             if let Some(group) = self.group() {
                 group.has_hurt(self, now);
             }
@@ -138,8 +142,8 @@ impl<'t> Zone<'t> {
         unsafe { self.raw.last_hit().write(now.0) };
     }
 
-    fn hit(self, victim: raw::Player, hurts: Hurts, elapsed: u32, now: GameTime, blame: Option<Blame>) {
-        let share = self.share(victim);
+    fn hit(self, victim: raw::Player, reach: Option<&Reach>, hurts: Hurts, elapsed: u32, now: GameTime, blame: Option<Blame>) {
+        let share = self.share(victim, reach);
         // SAFETY: `of`'s contract; the victim lives, and a hit reads its part only while it is dealt.
         unsafe {
             let damage = hurts.damage(read(self.raw.damage()) * share, elapsed) * blame.map_or(1.0, |blame| blame.charge);
@@ -166,7 +170,7 @@ impl<'t> Zone<'t> {
             Hearers(player.hearers()).add(self.raw);
             *player.damage_zones() = read(player.damage_zones()).wrapping_add(1);
         }
-        self.heard().push(thing.clone());
+        self.heard().push(thing);
     }
 
     fn hear_no_more(self, player: raw::Player) {
@@ -186,7 +190,7 @@ impl<'t> Zone<'t> {
             unsafe { (read(player.place()), read(player.kit()), read(player.time()), read(player.damage_zones())) };
         line(&[
             Text("zones: "), Text(what), Text(": place "), Dec(place.into()), Text(" kit "), Dec(kit.into()), Text(" at "), Dec(time),
-            Text(" ms, zones "), Dec(zones.into()), Text(", inside "), Dec(self.sensor().who().len() as u32),
+            Text(" ms, zones "), Dec(zones.into()), Text(", inside "), Dec(self.sensor().count() as u32),
         ]);
     }
 
@@ -268,12 +272,15 @@ impl<'t> Zone<'t> {
 
     /// The players of the world that was loaded are there now: who is in it, and what they see of it.
     pub fn resolve(self, world: raw::CoreWorld) {
-        let were = self.sensor().who();
+        // Who was in it is kept by a count of their own over the new look, which has the list forget them.
+        let (mut were, mut are) = (Seen::new(), Seen::new());
+        self.sensor().see(&mut were);
+        were.keep();
         self.sensor().ask_anew(&Hearing { zone: self, blame: None });
-        let are = self.sensor().who();
+        self.sensor().see(&mut are);
         if self.group().is_some() {
-            self.heard().take();
-            are.iter().for_each(|thing| self.hear(thing));
+            self.heard().clear();
+            are.things().iter().for_each(|thing| self.hear(thing));
         }
         let at = |place: u8| medical::Player::in_core(self.thread, Some(world), place);
         for place in 0..PLACES {
@@ -282,20 +289,22 @@ impl<'t> Zone<'t> {
                 unsafe { raw::engine_effect_ref_resolve(Some(player.get().get().effects()), Some(self.shown(place))) };
             }
         }
-        if !self.has_effect() {
-            return;
-        }
-        // SAFETY: the world is live.
-        let now = GameTime(unsafe { read(world.time()) });
-        were.iter().filter(|thing| !are.contains(thing)).filter_map(Thing::player).for_each(|player| self.hide(player));
-        are.iter().filter(|thing| !were.contains(thing)).filter_map(Thing::player).for_each(|player| self.show(player, now));
-        for place in 0..PLACES {
-            // SAFETY: `of`'s contract.
-            let showed = unsafe { self.shown(place).resource().is_some() };
-            if let Some(player) = at(place).filter(|_| showed) {
-                self.show(player.get().get(), now);
+        if self.has_effect() {
+            // SAFETY: the world is live.
+            let now = GameTime(unsafe { read(world.time()) });
+            let (were, are) = (were.things(), are.things());
+            were.iter().filter(|thing| !are.contains(thing)).filter_map(Thing::player).for_each(|player| self.hide(player));
+            are.iter().filter(|thing| !were.contains(thing)).filter_map(Thing::player).for_each(|player| self.show(player, now));
+            for place in 0..PLACES {
+                // SAFETY: `of`'s contract.
+                let showed = unsafe { self.shown(place).resource().is_some() };
+                if let Some(player) = at(place).filter(|_| showed) {
+                    self.show(player.get().get(), now);
+                }
             }
         }
+        // SAFETY: the counts taken above.
+        unsafe { were.release() };
     }
 }
 
@@ -324,7 +333,7 @@ impl Watcher for Hearing<'_> {
         if self.zone.group().is_some() {
             for (thing, player) in who.iter().zip(players()) {
                 self.zone.hear_no_more(player);
-                if self.zone.heard().let_go(|heard| heard == thing).is_empty() {
+                if self.zone.heard().let_go(|heard| heard == thing) == 0 {
                     self.zone.missed("who leaves a zone is none of those it hears", player);
                 }
             }
@@ -538,7 +547,8 @@ pub fn effect_time(ctx: &mut Context<'_>) {
             let span = first.expect("zones: an effect's spans").at(at);
             (read(span.from()), read(span.lasts()))
         });
-        let (span, into) = rule::moment(all, Zone::of(zone, ctx.thread()).share(player));
+        let zone = Zone::of(zone, ctx.thread());
+        let (span, into) = rule::moment(all, zone.share(player, zone.sensor().reach().as_ref()));
         let answer = told.answer().expect("zones: calculate's answer");
         *answer.interval() = span as u32;
         *answer.time() = into;

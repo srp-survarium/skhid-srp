@@ -44,6 +44,34 @@ pub struct Regs {
 
 const _: () = assert!(size_of::<Regs>() == 36);
 
+impl Regs {
+    /// The registers of a call of ours to a function that is ours (the generated `direct`): nothing in them yet, and
+    /// the stack as a hook's entry leaves it, so that the function's own is 8 above: `stack`'s first word is where the
+    /// return address would be, its arguments follow.
+    pub fn of_call(stack: &mut [u32]) -> Regs {
+        let esp = (stack.as_mut_ptr() as usize as u32).wrapping_sub(8);
+        Regs { edi: 0, esi: 0, ebp: 0, esp, ebx: 0, edx: 0, ecx: 0, eax: 0, eflags: 0 }
+    }
+}
+
+/// xmm0..7 of a call of ours to a function that is ours, as a hook's entry saves them: 16 bytes each.
+#[repr(C, align(16))]
+pub struct Xmm([u32; 32]);
+
+impl Xmm {
+    pub const ZERO: Xmm = Xmm([0; 32]);
+
+    /// Where a [`Context`](super::Context) reads and writes them.
+    pub fn registers(&mut self) -> *mut u8 {
+        self.0.as_mut_ptr().cast()
+    }
+
+    /// What a function answers in xmm0.
+    pub fn low_f32(&self) -> f32 {
+        f32::from_bits(self.0[0])
+    }
+}
+
 /// The thread the game entered a hook on, while it waits for the hook to
 /// return. A handle borrows it, so a patch cannot keep a handle past the
 /// hook (the borrow ends with the call) nor make one on another thread.
