@@ -11,6 +11,8 @@ What is checked, in the built exe under Unicorn:
   then the message function with the id and a reader over the payload; its ACK gives the first message's
   packet back to the pool;
 - a datagram from another address is not the server's; the ports' probe goes to the port named;
+- the lobby's link, which calls the same engine connect and disconnect with its own engine client, is left to the
+  game's own code, before a match and while a match is on the link;
 - a logic thread that is away 300 ms: the network thread sends the last datagram again, and not before;
 - the server's kick reaches the disconnect function with the engine's reason 4, and the socket is closed
   only after a later look of the network thread; the game's own leave says 0xFA and closes at 0xFB.
@@ -27,6 +29,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDI, U
 import patch_026g as base
 
 # The sites (sites_026g.tsv), each with the instruction its replayed bytes go on to and its exit's ret.
+CONNECTING, CONNECTING_ON = 0x27A1D8, 0x27A1DD
 CONNECT, CONNECT_ON, CONNECT_RET = 0x379090, 0x379096, 0x37922C
 DISCONNECT, DISCONNECT_ON, DISCONNECT_RET = 0x379230, 0x379236, 0x37930F
 PORTS, PORTS_ON, PORTS_RET = 0x379320, 0x379326, 0x379476
@@ -56,6 +59,7 @@ WINSOCK = ("socket", "bind", "closesocket", "ioctlsocket", "setsockopt", "sendto
 
 STACK, STUBS, HEAP, HOLDER, POOL, PACKETS, SCRATCH = 0x42000000, 0x43000000, 0x50000000, 0x44000000, 0x44400000, 0x44500000, 0x44600000
 TRANSPORT = HOLDER + 0x578B0
+LOBBY = SCRATCH + 0x400           # the lobby's engine client: another object
 RETURN = STUBS + 0xF00            # where a hooked function returns to
 WS2_32 = 0x71000000               # the module handle
 SOCKET = 0x144
@@ -100,7 +104,7 @@ class Game:
             self.names[address] = name
         for address in self.names:
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=address, end=address)
-        self.stops = (RETURN, CONNECT_ON, DISCONNECT_ON, PORTS_ON, ENQUEUE_ON, FLUSH_ON, IS_CONNECTED_ON,
+        self.stops = (RETURN, CONNECTING_ON, CONNECT_ON, DISCONNECT_ON, PORTS_ON, ENQUEUE_ON, FLUSH_ON, IS_CONNECTED_ON,
                       IS_DISCONNECTED_ON, LAST_RECEIVED_ON, DISPATCH_ON, NETWORK_TICK_ON)
         for address in self.stops:
             emu.hook_add(UC_HOOK_CODE, self.stop, begin=address, end=address)
@@ -228,7 +232,7 @@ class Game:
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
 
-    def run(self, site, arguments=(), ecx=0, thread=1):
+    def run(self, site, arguments=(), ecx=0, thread=1, esi=KEPT):
         """Enters a hooked function at `site` as its caller does: the return address, then its stack arguments.
         Where it stopped (RETURN: it returned; a site's ON address: the game's own code goes on), EAX, and how
         many bytes of arguments were popped."""
@@ -239,7 +243,7 @@ class Game:
             self.word(sp + 4 + 4 * index, value)
         self.emu.reg_write(UC_X86_REG_ESP, sp)
         self.emu.reg_write(UC_X86_REG_ECX, ecx)
-        self.emu.reg_write(UC_X86_REG_ESI, KEPT)
+        self.emu.reg_write(UC_X86_REG_ESI, esi)
         try:
             self.emu.emu_start(site, 0, count=40_000_000)
         except UcError as error:
@@ -272,8 +276,15 @@ def server_datagram(seq, echo, body, bits=0):
 
 
 def check(game):
-    connect = lambda: game.run(CONNECT, (TRANSPORT, SCRATCH, PORT, 1000, game.packet(0, first, 0xFFFFFFFF, 500)),
-                               ecx=SCRATCH + 0x200)
+    def connect():
+        """The game's match client connects: its own connect passes the site inside it (ESI the match client), then
+        calls the engine client's connect."""
+        assert game.run(CONNECTING, esi=HOLDER)[0] == CONNECTING_ON and not game.calls
+        return game.run(CONNECT, (TRANSPORT, SCRATCH, PORT, 1000, game.packet(0, first, 0xFFFFFFFF, 500)),
+                        ecx=SCRATCH + 0x200)
+    # The lobby's link is another engine client; it calls the same connect and disconnect.
+    lobby_connects = lambda: game.run(CONNECT, (LOBBY, SCRATCH, PORT + 3, 1000, PACKETS + 0x3C00), ecx=SCRATCH + 0x200)
+    game.word(HOLDER, SCRATCH + 0x300)           # the match client's vtable: the site's own instructions read it
     first = bytes.fromhex("d8 78 56 34 12 00")
     game.emu.mem_write(SCRATCH, b"10.1.2.3\0")
     game.function(SCRATCH + 0x200, "callers")
@@ -297,6 +308,9 @@ def check(game):
         assert game.run(ENQUEUE, (PACKETS,), ecx=HOLDER)[0] == ENQUEUE_ON
         assert game.run(FLUSH, (5,), ecx=HOLDER)[0] == FLUSH_ON and not game.sent
     game.environment = b"rust"
+
+    # The lobby's link connects, with the link switched on and before the match client ever connected: the game's own.
+    assert lobby_connects()[0] == CONNECT_ON and not game.calls and not game.sent
 
     # The connect: a socket as the game's own, the caller's function kept, the game's own connect not run.
     at, _, popped = connect()
@@ -328,6 +342,12 @@ def check(game):
     assert not game.sent, "nothing to send within the idle time"
     game.reset()
     assert game.run(LAST_RECEIVED, ecx=HOLDER)[:2] == (RETURN, 1032), "the game time of the greeting"
+
+    # The lobby's link connects anew and leaves while the match is on the link: both are the game's own, and the
+    # match's connection is not touched.
+    assert lobby_connects()[0] == CONNECT_ON and not game.calls and not game.sent
+    assert game.run(DISCONNECT, (LOBBY,))[0] == DISCONNECT_ON and not game.calls and not game.sent
+    assert game.run(IS_CONNECTED, ecx=HOLDER)[:2] == (RETURN, 1)
 
     # The ports the server named: a probe to the port, kept until acked; and a message of the game's, joined
     # with nothing (the probe goes its own way).

@@ -56,6 +56,25 @@ const SEEN_ENDING: u32 = 2;
 /// stands, whatever the game did in the handler before it.
 static EPOCH: AtomicU32 = AtomicU32::new(0);
 
+/// The engine client inside the game's match client, known from the game's match client's own
+/// connect. The lobby's link is another engine client that calls the same `connect` and
+/// `disconnect` (0x26F886, 0x26F94E): it is never the link's. 0: the match client has not connected yet.
+static MATCH_CLIENT: AtomicU32 = AtomicU32::new(0);
+
+/// `match_link.connecting`: the game's match client is in its connect.
+pub(crate) fn connecting(ctx: &Context<'_>) {
+    // SAFETY: the context is this site's: ESI the game's match client, alive with the game.
+    let client = unsafe { raw::site::match_link_connecting::holder(ctx).map(|holder| holder.transport()) };
+    if let Some(client) = client {
+        MATCH_CLIENT.store(client.address(), Relaxed);
+    }
+}
+
+/// Whether an engine client is the match's.
+fn of_the_match(client: raw::MatchClient) -> bool {
+    MATCH_CLIENT.load(Relaxed) == client.address()
+}
+
 /// ws2_32's functions, by GetProcAddress (the exe imports them by ordinal for its own sockets).
 #[derive(Clone, Copy)]
 struct Winsock {
@@ -687,8 +706,9 @@ fn wanted(thread: &Thread) -> bool {
     super::memory_profile::environment(thread, b"SKHID_MATCH_LINK\0", &mut value) == Some(&b"rust"[..])
 }
 
-/// `match_link.connect`: the game's match client connects. True: the link took the connection
-/// (the game's own connect is not run); false: the game's own transport has it.
+/// `match_link.connect`: an engine client connects. True: it is the match's and the link took the
+/// connection (the game's own connect is not run); false: the game's own transport has it (the
+/// lobby's link always).
 pub(crate) fn connect(ctx: &Context<'_>) -> bool {
     let thread = ctx.thread();
     // SAFETY: the context is this site's: match_client::connect's arguments at its start, the
@@ -700,14 +720,16 @@ pub(crate) fn connect(ctx: &Context<'_>) -> bool {
             Some((frame.client()?, c_string(frame.host(), 0x100)?, *frame.port(), frame.packet(), callback))
         })
     };
+    // The lobby's link: nothing of the match's connection is touched.
+    let Some(arguments) = arguments.filter(|(client, ..)| of_the_match(*client)) else { return false };
     let now = now(thread);
-    // Whoever had the connection before: a link of ours still open or leaving is dropped.
+    // Whoever had the match's connection before: a link of ours still open or leaving is dropped.
     with_live(thread, |live| {
         live.work(|link, hands| link.abandon(hands));
         live.retire(now);
         live.settle(thread, now);
     });
-    let opened = arguments.filter(|_| wanted(thread)).and_then(|(client, host, port, packet, callback)| {
+    let opened = Some(arguments).filter(|_| wanted(thread)).and_then(|(client, host, port, packet, callback)| {
         let api = Winsock::get()?;
         let ip = resolve(&api, host)?;
         let socket = Socket::open(api)?;
@@ -832,9 +854,15 @@ pub(crate) fn flush(ctx: &Context<'_>) -> bool {
     true
 }
 
-/// `match_link.disconnect`: the game leaves. False: the connection is the game's own.
+/// `match_link.disconnect`: an engine client leaves. False: it is not the link's connection (the
+/// game's own transport has the match, or it is the lobby's link that leaves).
 pub(crate) fn disconnect(ctx: &Context<'_>) -> bool {
     if RUN_BY.load(Relaxed) != OURS {
+        return false;
+    }
+    // SAFETY: the context is this site's: disconnect's argument at its start.
+    let client = unsafe { raw::site::match_link_disconnect::frame(ctx).and_then(|frame| frame.client()) };
+    if !client.is_some_and(of_the_match) {
         return false;
     }
     let thread = ctx.thread();

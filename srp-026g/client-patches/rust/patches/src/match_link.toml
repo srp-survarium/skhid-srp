@@ -5,6 +5,11 @@ patch = 612
 # disconnect, the ports, enqueue and the queue's send) and reads its state at three. Each is the
 # link's while the connection is (docs/notes/match-link.md); for a connection the game's own
 # transport runs (the default; SKHID_MATCH_LINK=rust is the link) each goes on as the game's own code.
+# the game's match client is in its connect: which engine client is the match's (the lobby's link is another)
+[[hook]]
+site = "match_link.connecting"
+handler = "on_connecting"
+
 [[hook]]
 site = "match_link.connect"
 handler = "on_connect"

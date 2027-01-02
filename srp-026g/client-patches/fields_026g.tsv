@@ -5197,6 +5197,7 @@ vostok::network::match_client	on_message	0x28	obj<vostok::network::callback>	the
 vostok::network::match_client	on_disconnect	0x68	obj<vostok::network::callback>	the function told a disconnect's reason (survarium::match_client::set_on_disconnect 0x279FC1: client+57918h)
 vostok::network::callback	manager	0x0	u32	a boost::function's table of {manager, invoker}, its lowest bit a flag; 0 for an empty one
 vostok::network::callback	buffer	0x8	u8	the first byte of its functor's buffer, which its invoker takes first
+survarium::match_options_holder	transport	0x578B0	obj<vostok::network::match_client>	the engine's match client inside the game's (lea ebp,[esi+578B0h] at 0x27A1BE): what the engine's connect and disconnect are given for the match
 survarium::match_options_holder	queued	0x4	u8	1 from an enqueue until the next send of the queue (0x27A2A4, 0x27A2C7)
 survarium::match_options_holder	flushed_at	0x8	u32	the game time of the last send of the queue (0x27A2C4)
 survarium::match_options_holder	mask_bytes	0x23CE80	u8	the size of the player mask of 0xED and 0xEE, set from the roster (set_players_count 0x27A2F1)

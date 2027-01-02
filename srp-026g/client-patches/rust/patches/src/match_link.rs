@@ -14,6 +14,11 @@ use crate::vostok::{
     NoExit, Reg,
 };
 
+pub fn on_connecting(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    match_link::connecting(ctx);
+    Flow::Continue
+}
+
 pub fn on_connect(ctx: &mut Context<'_>) -> Flow<MatchLinkOnConnectExit> {
     if match_link::connect(ctx) { Flow::Exit(MatchLinkOnConnectExit::Returned) } else { Flow::Continue }
 }

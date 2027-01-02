@@ -13,15 +13,34 @@ Status: see the newest entry of [RUST-CLIENT-WORK.md](../RUST-CLIENT-WORK.md).
 | | |
 |---|---|
 | Cut line | `survarium::base_match_client` is an abstract class (vtable 0xA0839C, thirteen pure virtuals). A live match's implementation is `survarium::match_client` (vtable 0xA08864; one object, made by the network client's constructor at 0x219C45, `network_client+1F1C48h`); a replay has another (`vostok::journaling::match_client`). Its methods are wrappers around the engine's `vostok::network::match_client` inside it (+578B0h), which the lobby's link is too. The link takes the wrappers' calls, which are the match's alone |
-| Functions the link stands in for, for this connection | `vostok::network::match_client::connect` 0x379090, `disconnect` 0x379230, `set_connection_ports` 0x379320 (each called by the match client alone: 0x27A247, 0x27A267, 0x27A28B); the match client's own `enqueue` 0x27A2A0, `send_queued_packets` 0x27A2C0, `is_connected` 0x279FF0, `is_disconnected` 0x27A020, `last_receive_time_in_ms` 0x27A060. Below them, unused for the match: `match_client_impl` (0x385910 on), `udp_match_client` and `udp_match_connection` (0x3F1C90 to 0x3FF800) |
+| Functions the link stands in for, for this connection | `vostok::network::match_client::connect` 0x379090, `disconnect` 0x379230, `set_connection_ports` 0x379320, each for the match's engine client alone (the lobby's link calls the first two as well: "Who calls what is hooked" below); the match client's own `enqueue` 0x27A2A0, `send_queued_packets` 0x27A2C0, `is_connected` 0x279FF0, `is_disconnected` 0x27A020, `last_receive_time_in_ms` 0x27A060. Below them, unused for the match: `match_client_impl` (0x385910 on), `udp_match_client` and `udp_match_connection` (0x3F1C90 to 0x3FF800) |
 | Stays native | `new_packet` 0x279FE0 and the game's message writers (a message is built in a packet of the game's pool of 256); the handlers (`network_client::on_match_packet_received` 0x27A300 and below, `on_connected_to_match` 0x219FF0, `on_match_disconnected` 0x21BE50), called through the boost functions the game set (+28h, +8, +68h of the engine client); `stats` 0x27A040; `set_players_count` 0x27A2E0 (the link reads the byte it writes) |
 | Reads and writes of the game's memory | Reads: a packet's bytes (+29Ch, +2A4h), lifetime (+88h), resend time (+8Ch), its "may be joined" flag (+98h bit 6); the mask size (`match_client+23CE80h`). Writes: the match client's queued byte (+4) and send time (+8), as the wrappers do; the connected function (+8 of the engine client, a copy of the caller's, as `connect` makes it). Packets go back to their pool by the engine's own two functions (0x278DE0, 0x279D40) |
 | Our hooks inside | One: `match_client.connect` at 0x27A1B0 (voice, and the lobby's looks). It is the wrapper's start and still runs: the link hooks the call the wrapper makes |
 | Effects, in order | At the greeting (the server's 0xE3): the connected function with (0, 0, 0, 80h), then the message. A message before the greeting: the connected function with (0, 0, 0, 81h), and the message is dropped (`match_client_impl::on_packet_received` 0x385D50). A message: the message function with its id and a reader over its payload. A close not by the game's leave: the disconnect function with the engine's reason (0 timeout, 1 lost, 2 the server left, 4 closed by the server at once). All on the logic thread, from `network_world::dispatch_callbacks` (0x110E10), where the engine's own come from |
 | Not unreachable yet | The engine's transport stays whole: the lobby's link runs on it, and every connection without `SKHID_MATCH_LINK=rust` too. Nothing is trapped by this part |
 
-The hooks are ten lohooks (`rust/patches/src/match_link.toml`); each leaves by the function's own
+The hooks are eleven lohooks (`rust/patches/src/match_link.toml`); each leaves by the function's own
 `ret` when the link answered and runs the game's own code otherwise.
+
+### Who calls what is hooked
+
+Every caller of each hooked function (direct calls and table slots, from the exe's references), and what the hook
+does for a caller that is not the match's. The first game with the link showed why this table has to be whole: the
+lobby's link calls the engine's `connect` and `disconnect` too, and the link took the lobby's connection.
+
+| Site | In | Callers | A caller that is not the match's |
+|---|---|---|---|
+| `match_link.connecting` 0x27A1D8 | `survarium::match_client::connect` 0x27A1B0 | the match client's vtable 0xA08864 +4 alone. The table is written by one constructor (0x27A070), which one place calls: the network client's constructor (0x219C45). One object | none. The site records which engine client is the match's (the one inside the game's match client, +578B0h) |
+| `match_link.connect` 0x379090 | `vostok::network::match_client::connect` | 0x27A247 (the game's match client) and 0x26F886 (the lobby's link) | the lobby's engine client is not the one recorded: the game's own code runs, and nothing of the match's connection is touched |
+| `match_link.disconnect` 0x379230 | `vostok::network::match_client::disconnect` | 0x27A267 (the game's match client) and 0x26F94E (the lobby's link) | the same: the game's own code |
+| `match_link.ports` 0x379320 | `vostok::network::match_client::set_connection_ports` | 0x27A28B (the game's match client) alone | none |
+| `match_link.enqueue` 0x27A2A0, `.flush` 0x27A2C0, `.is_connected` 0x279FF0, `.is_disconnected` 0x27A020, `.last_received` 0x27A060 | the game's match client's own methods | the vtable 0xA08864 alone (+1Ch, +20h, +24h, +28h, +30h); no direct call | none: the lobby's link has no such object, and a replay's match client is another class with its own functions |
+| `match_link.dispatch` 0x110E18 | `network_world::dispatch_callbacks` 0x110E10 | the network world's table (0x9EA93C) alone | not a connection's function: the logic thread's turn. The link's work is done when a connection is the link's, and the engine's own hand-over (the lobby's messages among it) always runs |
+| `match_link.network_tick` 0x110B80 | `network_world::tick` | the network world's table (0x9EA934) alone | the same, on the network thread |
+
+The hooks' check (`check_match_link_026g.py`) drives the lobby's connect and disconnect as well, before a match
+and while a match is on the link.
 
 ## The crate
 

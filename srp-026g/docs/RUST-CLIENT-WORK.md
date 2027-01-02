@@ -72,8 +72,8 @@ Written: `client_runtime::link` (the link, `link/outbox.rs`, `link/inbox.rs`, `l
 
 Where it is cut in: the engine has an abstract class for the match's link, `survarium::base_match_client` (vtable
 0xA0839C); the live one, `survarium::match_client` (0xA08864), wraps the engine's `vostok::network::match_client`, which
-the lobby's link is too. The link takes the wrappers' calls and the engine client's three entries that only the match
-calls (`connect` 0x379090, `disconnect` 0x379230, `set_connection_ports` 0x379320). Messages are still built by the
+the lobby's link is too. The link takes the wrappers' calls and three entries of the engine client (`connect` 0x379090,
+`disconnect` 0x379230, `set_connection_ports` 0x379320), for the match's engine client alone. Messages are still built by the
 game in its own packets and handed to its own handlers through the boost functions it set.
 
 Threads: the logic thread owns the link, the socket and what came; the network thread only reads a stamp and, when the
@@ -95,10 +95,10 @@ What the link's tests found, each fixed in the link:
 
 The link's tests (host, `cargo test -p client-runtime`), all passing:
 
-- 17 of its own (`--lib link`): the sizes of the hot types; every state's answer to every event; a time reached across
+- 18 of its own (`--lib link`): the sizes of the hot types; every state's answer to every event; a time reached across
   the clock's wrap; the first datagram, byte for byte the game's (`00 FF 00 D8 78 56 34 12 00`); which messages share a
   datagram; a message sent once and one sent for a time; the pace, the window of 127 and the close at 256 messages;
-  silence; the server's leave and its kick; the game's leave; a split message whole once in any order of its parts; a
+  a datagram that comes again; silence; the server's leave and its kick; the game's leave; a split message whole once in any order of its parts; a
   fifth split message under way; how far back the ACKs reach; the greeting.
 - 5 against the server's own transport (`--test link`: `udp_transport::Transport`, the code the match server runs),
   with the model of the game's own reader (`udp_transport::client_model`, which the server's tests already had) reading
@@ -115,9 +115,9 @@ The link's tests (host, `cargo test -p client-runtime`), all passing:
   for each datagram the line lost) is found and the failing plan of 600 fates is made one loss small
   (`a_planted_difference_is_found_and_made_small`). And five faults were put into the link itself, one at a
   time, the tests run and the source put back: a datagram taken twice (2 of the 5 tests against the server fail; the
-  link's own 17 do not see it), a unique message taken twice (1 of the 17, 1 of the 5), no window of 127 (1 and 1),
-  nothing sent again (2 and 2), 127 datagrams at once as the original sends them (1 of the 17, and the bad lines
-  of the 5).
+  link's own tests did not see it then, and one was added that does), a unique message taken twice (1 of the link's
+  own, 1 of the 5), no window of 127 (1 and 1), nothing sent again (2 and 2), 127 datagrams at once as the original
+  sends them (1 of the link's own, and the bad lines of the 5).
 
 What the link costs the thread that runs it, in instructions (`cargo run --release -p client-runtime --example
 link_bench`; a count does not move with the machine's load). It is a full match's traffic against the server's
@@ -151,6 +151,17 @@ with the engine's reason 4 and the socket is closed only after a later look of t
 says 0xFA and closes at 0xFB. The check failed once before it passed: its own made-up ACK took back a datagram it had
 acked before, which the link refuses as the game does. Clippy of `net-protocol`, `client-runtime` and `udp-transport`
 (all targets) and the patches crate's `cargo check` give no warning.
+
+The first game with the link (a headless match against the released server, 2027-01-02) found what the tests could
+not: the engine's `connect` and `disconnect` are called by the lobby's link too (0x26F886, 0x26F94E), not by the match
+client alone as the boundary said, and with the switch on the link took the lobby's connection ("match link:
+connected" to the lobby's port; the game never reached the lobby). The link now knows the match's engine client by a
+site inside the game's match client's own connect (0x27A1D8) and answers for that one alone; the note lists every
+caller of every hooked function, and the hooks' check drives the lobby's calls too. Eleven hooks.
+
+The default: the link has not carried a played match, so a connection is the game's own transport's unless
+`SKHID_MATCH_LINK=rust` is in the game's environment. The commit that records a played match makes the link the
+default.
 
 Not run, and why: a game with the link (live matches wait for a quiet machine: the owner, 2027-01-02). What is to be
 run then, with the rig kept ready, is listed for the owner's machine beside this work; it covers a bot match to its
