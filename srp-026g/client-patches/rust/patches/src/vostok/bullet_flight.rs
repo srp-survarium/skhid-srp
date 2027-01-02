@@ -7,14 +7,13 @@
 use core::cell::Cell;
 
 use engine_math::{GameTime, Vec3};
-use game_core::bullet::{Barrel, Bullet, Falloff, Look, Mark, Met, Ricochet, Round, Side, Stretch, Surface, Wave};
+use game_core::bullet::{Barrel, Bullet, Look, Mark, Met, Ricochet, Round, Side, Surface, Wave};
 use match_state::bullets as rows;
 use match_state::bounds::SLOTS;
 use match_state::setup::{Fires, RoundMake, Strike};
 
 use super::bullet::{BulletDecal, BulletRay};
 use super::bullet_manager::Bullets;
-use super::cell::GameCell;
 use super::console;
 use super::hit_marker::Pierce;
 use super::hook::Thread;
@@ -68,7 +67,7 @@ impl Bound {
         let fired = fired.expect("bullet: its round's row of the match's setup");
         // SAFETY: the caller's; the players the game's own lookup gives.
         unsafe {
-            let player = raw::engine_bullet_player(manager.engine(), u32::from(whole.origin.shooter.wire()))?;
+            let player = player_of(manager, whole.origin.shooter)?;
             let gun = match live {
                 Some(gun) => gun,
                 None => match_setup::live_gun(thread, manager, player, &whole.origin, config.gun)?,
@@ -118,6 +117,20 @@ impl Bound {
     }
 }
 
+/// The player of a place now, as the game's world answers its bullets (`game_world::get_player` 0x1F7660, the engine's
+/// +24h): none when the place has no player. A bullet's shooter is asked of it at every flight, so a manager with no
+/// world of the game behind it (its engine none) stops the game here: no client has one.
+///
+/// # Safety
+/// `manager` is a live match's, on its thread.
+pub(super) unsafe fn player_of(manager: raw::BulletManager, place: match_state::id::Place) -> Option<raw::Player> {
+    // SAFETY: the caller's; the players the game's own lookup gives.
+    unsafe {
+        let engine = manager.engine().expect("bullets: the game's world, which a bullet's shooter is asked of");
+        raw::engine_bullet_player(Some(engine), u32::from(place.wire()))
+    }
+}
+
 /// The stack at a rank of a live gun's list, with its ammunition's kind: the item in the slot the list names there, in
 /// the inventory the gun is in (as `weapon_core::ammo_by_ordinal` 0x2E2750 finds it). None past the list, or with no
 /// stack in that slot.
@@ -154,43 +167,6 @@ pub(super) unsafe fn ammo_of(gun: raw::Weapon, fires: Fires, rank: u8) -> raw::A
         let listed = of_kind(rank).or_else(|| (0..read(gun.ammo_count())).find_map(of_kind));
         listed.map_or(gun.blow(), |(_, data)| data)
     }
-}
-
-/// A bullet's rows as the rule counts with them.
-pub(super) fn state(whole: &rows::Bullet) -> Bullet {
-    let rows::Bullet { flight, here, power, origin, .. } = whole;
-    Bullet {
-        stretch: Stretch { start: flight.start, velocity: flight.velocity, drag: flight.drag },
-        born: flight.born,
-        life: flight.life_time,
-        position: here.position,
-        velocity: here.velocity,
-        flown: flight.flown,
-        damage: power.damage,
-        pierce: power.pierce,
-        falloff: Falloff { most: power.max_damage_speed, least: power.min_damage_speed },
-        turns: u32::from(origin.trajectory_changes),
-        ricochets: origin.ricochets,
-    }
-}
-
-/// Makes a bullet's rows what the rule left of it. A bullet has at most 30 stretches (`game_core::bullet`), which a
-/// world's byte holds.
-pub(super) fn put(whole: &mut rows::Bullet, state: &Bullet) {
-    whole.flight.start = state.stretch.start;
-    whole.flight.velocity = state.stretch.velocity;
-    whole.flight.drag = state.stretch.drag;
-    whole.flight.born = state.born;
-    whole.flight.life_time = state.life;
-    whole.flight.flown = state.flown;
-    whole.here.position = state.position;
-    whole.here.velocity = state.velocity;
-    whole.power.damage = state.damage;
-    whole.power.pierce = state.pierce;
-    whole.power.max_damage_speed = state.falloff.most;
-    whole.power.min_damage_speed = state.falloff.least;
-    whole.origin.trajectory_changes = state.turns as u8;
-    whole.origin.ricochets = state.ricochets;
 }
 
 /// Writes a bullet's shell: every field the game's layout has of it but the tracer's number, which is the game's own.
@@ -238,31 +214,17 @@ pub(super) unsafe fn publish(
     }
 }
 
-/// The bullet whose hit is being taken, and the most its hits did to a body: who takes the hit says it through here, since
-/// a bullet's rows are its flight's alone while it flies.
-#[derive(Clone, Copy)]
-struct Hitting {
-    shell: u32,
-    dealt: f32,
+/// The most the hits of a bullet did to a body so far, 0 before the first: the number in the record who takes a hit is
+/// handed. That record is the hit's own argument, written before the call (`Flying::hits`) and read after it: the one
+/// number of a bullet that comes back from the game's side of a call.
+pub(super) fn dealt(bullet: raw::Bullet) -> f32 {
+    // SAFETY: a bullet's record handed to who takes its hit, alive for the call.
+    unsafe { read(bullet.dealt()) }
 }
 
-static HITTING: GameCell<Option<Hitting>> = GameCell::new(None);
-
-fn hitting(thread: &Thread, bullet: raw::Bullet) -> Hitting {
-    let hitting = HITTING.get(thread).filter(|hitting| hitting.shell == bullet.address());
-    hitting.expect("bullet: a hit of a bullet that is not the one that flies")
-}
-
-/// The most the hits of the bullet that flies did to a body so far, 0 before the first.
-pub(super) fn dealt(thread: &Thread, bullet: raw::Bullet) -> f32 {
-    hitting(thread, bullet).dealt
-}
-
-/// A hit of the bullet that flies did this much to a body: the most so far.
-pub(super) fn deals(thread: &Thread, bullet: raw::Bullet, damage: f32) {
-    let hitting = hitting(thread, bullet);
-    HITTING.set(thread, Some(Hitting { dealt: damage, ..hitting }));
-    // SAFETY: the shell of the bullet that flies, which who else takes the hit reads the number from.
+/// A hit of this bullet did this much to a body: the most so far.
+pub(super) fn deals(bullet: raw::Bullet, damage: f32) {
+    // SAFETY: as `dealt`.
     unsafe { bullet.dealt().write(damage) };
 }
 
@@ -430,13 +392,13 @@ impl<'t> Flying<'t> {
     }
 
     pub fn state(&self) -> Bullet {
-        state(&self.whole.get())
+        self.whole.get().state()
     }
 
     /// Keeps it as it is now: in its rows, and in its shell for whoever of the game reads it next.
     pub fn keep(&self, state: &Bullet) {
         let mut whole = self.whole.get();
-        put(&mut whole, state);
+        whole.put(state);
         self.whole.set(whole);
         // SAFETY: a `Flying`'s are alive, and its shell its own.
         unsafe { publish(self.shell, &whole, &self.bound, self.surface.get(), self.now.get(), self.manager) };
@@ -532,7 +494,8 @@ impl<'t> Flying<'t> {
 
     /// Hits it, unless it takes none or is the shooter's own. Whether it is a player.
     ///
-    /// Who takes the hit is handed the shell, and says the most the bullet's hits did to a body through [`deals`].
+    /// Who takes the hit is handed the shell, and says the most the bullet's hits did to a body in it ([`deals`]): the
+    /// hit's own answer, taken into the bullet's rows when the call is back.
     pub fn hits(&self, thing: &Struck, damage: f32, pierce: f32, side: Side) -> bool {
         let (bullet, bound) = (self.shell, &self.bound);
         // SAFETY: as in `round` and `met`; the receiver only reads the hit, which is ours.
@@ -540,13 +503,12 @@ impl<'t> Flying<'t> {
             let Some(receiver) = thing.receiver.filter(|receiver| Some(*receiver) != bound.ignored) else { return false };
             let mut hit = RayHit::stored(Some(thing.hit));
             let mut whole = self.whole.get();
-            HITTING.set(self.thread, Some(Hitting { shell: bullet.address(), dealt: whole.power.max_damage_dealt }));
+            // the shell was written when the bullet was kept last (`keep`): the most its hits did is in it
             raw::engine_receive_hit(
                 Some(receiver), self.now.get(), bound.owner, thing.hit.part, bound.strike.kind as u32, damage, pierce,
                 Some(bullet), Some(hit.handle()), u32::from(side == Side::Back), Some(bound.item),
             );
-            whole.power.max_damage_dealt = hitting(self.thread, bullet).dealt;
-            HITTING.set(self.thread, None);
+            whole.power.max_damage_dealt = dealt(bullet);
             self.whole.set(whole);
             raw::engine_collision_owner(Some(receiver)).is_some()
         }

@@ -5,10 +5,8 @@
 
 #![forbid(unsafe_code)]
 
-use engine_math::{GameTime, Vec3};
-use game_core::bullet::Stretch;
+use engine_math::GameTime;
 use game_core::bullets::{self, Air, Goes};
-use match_state::bullets::{Flight, Here};
 
 use crate::vostok::bullet_manager::{self, Bullets, Keeping, SavedBullets};
 use crate::vostok::{Context, Flow, NoExit, flamethrower, projectiles};
@@ -49,23 +47,12 @@ pub fn save(bullets: &Bullets<'_>, keeping: &Keeping) {
 
 /// Those in the air are the ones a state of the world has.
 pub fn load(mut bullets: Bullets<'_>, record: SavedBullets<'_>) {
-    bullets.become_those_of(&record, place);
+    // where each is and how fast are no bytes of a world: one pass over the bullets' two hot columns makes them
+    bullets.become_those_of(&record, match_state::bullets::place);
     if let Some(history) = bullets.history_reader(&record) {
         lamps::load(history);
     }
     flamethrower::load(&record);
-}
-
-/// Puts every bullet where its stretch has it: where it is and how fast are no bytes of a world, and a load makes them of
-/// what is. One pass over the bullets' two hot columns, which reads nothing else.
-pub fn place(flights: &[Flight], heres: &mut [Here], gravity: Vec3) {
-    for (flight, here) in flights.iter().zip(heres) {
-        let stretch = Stretch { start: flight.start, velocity: flight.velocity, drag: flight.drag };
-        *here = Here {
-            position: stretch.position(gravity, flight.life_time),
-            velocity: stretch.velocity(gravity, flight.life_time),
-        };
-    }
 }
 
 /// The game writes the bullets of a kept state as a world's bytes.

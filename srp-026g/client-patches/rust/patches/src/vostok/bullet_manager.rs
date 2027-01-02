@@ -322,7 +322,7 @@ impl<'t> Bullets<'t> {
                 power: match_state::column::Row::EMPTY,
                 origin,
             };
-            bullet_flight::put(&mut whole, &state);
+            whole.put(&state);
             let shell = match_host::with(self.thread, |host| {
                 let match_host::Bullets { state, shells, .. } = host.bullets();
                 let at = state.bullets.push(whole).unwrap_or_else(|table| full(table));
@@ -524,23 +524,31 @@ impl<'t> Bullets<'t> {
     }
 
     /// Gives every bullet that another game's bytes brought its config: the gun its shooter's slot holds now and the
-    /// round of its rank there, with the round's drag. One whose slot holds no gun any more is over: its speed is taken,
-    /// and the next tick takes it out.
+    /// round of its rank there, with the round's drag, and the rank that gun gives the round (one past its list is its
+    /// blow's). One whose slot holds no gun any more is over: its speed is taken, and the next tick takes it out.
     fn bind(&self) {
         for place in 0..self.count() {
             let whole = self.bullet(place).0;
-            if whole.config.is_some() || whole.flight.velocity == Vec3::ZERO {
+            // one that is over already (its stretch has no speed) is bound as any other: until the next tick takes it
+            // out it has its tracer, and the match counts what its hits did, as the original's loader had it
+            if whole.config.is_some() {
                 continue;
             }
             // SAFETY: a live manager's, on its thread, with the players of the state loaded before the bullets.
             let flies = unsafe { match_setup::bound(self.thread, self.manager, &whole.origin) };
+            // what it struck is the match's material of that number: one the match has not is its default's, under
+            // whose own number a world has it from then on (the original's loader, 0x32BDF7..0x32BE05)
+            // SAFETY: a live material of the manager's table.
+            let struck = self.surface(&whole.origin).map_or(0, |struck| unsafe { read(struck.id()) } as u8);
             match_host::with(self.thread, |host| {
                 let bullets = &mut host.bullets().state.bullets;
                 let at = bullets.id(place).expect("bullets: a place without a bullet");
                 match flies {
-                    Some(flies) => {
+                    Some((flies, rank)) => {
                         bullets.config[at] = Some(flies.config);
                         bullets.flight[at].drag = flies.fired.round.drag;
+                        bullets.origin[at].ammunition = rank;
+                        bullets.origin[at].material = struck;
                     }
                     None => bullets.flight[at].velocity = Vec3::ZERO,
                 }
