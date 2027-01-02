@@ -201,7 +201,7 @@ impl<'t> InHand<'t> {
 
     pub(super) fn doing(&self) -> Doing {
         // SAFETY: a gun's states live as long as it.
-        unsafe { doing(self.state()) }.expect("gun: one of what it does in a match")
+        unsafe { doing(self.state()) }
     }
 
     pub(super) fn actions(&self) -> ActionMask {
@@ -354,15 +354,15 @@ pub(super) const NO_SLOT: u32 = 23;
 /// What a gun waits for of its user's arms, of the clips of a sprint: none.
 pub(super) const NO_SPRINT: u32 = 6;
 
-/// What it is that this does: nothing, for the lobby's guns.
+/// What it is that this does.
 ///
 /// # Safety
 /// `state` is live.
-unsafe fn doing(state: raw::WeaponState) -> Option<Doing> {
+unsafe fn doing(state: raw::WeaponState) -> Doing {
     // SAFETY: the caller's.
     let id = unsafe { read(state.id()) };
-    // the game's numbers of what a gun does are 1 to 8
-    Doing::ALL.get((id as usize).wrapping_sub(1)).copied()
+    // the game's numbers of what a gun does are 1 to 9
+    *Doing::ALL.get((id as usize).wrapping_sub(1)).expect("gun: one of the nine things one does")
 }
 
 /// Whether a gun can do this at all: one of its states does it. A walk of what it is made of: asked only when a key does.
@@ -550,7 +550,7 @@ pub fn can_sprint(ctx: &mut Context<'_>) {
 pub fn can_jump(ctx: &mut Context<'_>) {
     // SAFETY: as for can_sprint; what a gun does says it alone, whoever has it.
     let doing = unsafe { doing(site::gun_can_jump::weapon(ctx).and_then(|weapon| weapon.state()).expect("gun: what it does")) };
-    let answer = matches!(doing.expect("gun: one of what it does in a match"), Doing::Idle | Doing::Reload | Doing::Chamber);
+    let answer = matches!(doing, Doing::Idle | Doing::Reload | Doing::Chamber);
     ctx.set_reg(Reg::Eax, u32::from(answer));
 }
 

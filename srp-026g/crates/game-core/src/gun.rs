@@ -21,12 +21,15 @@ pub enum Doing {
     Throw,
     /// or strikes with its stock.
     Strike,
+    /// It is looked at, in the lobby: a gun there has this alone, and goes on to nothing (the game's weapon_preview_state,
+    /// 0x2ADD20).
+    Preview,
 }
 
 impl Doing {
-    pub const ALL: [Doing; 8] = {
+    pub const ALL: [Doing; 9] = {
         use Doing::*;
-        [Show, Hide, Idle, Reload, Fire, Chamber, Throw, Strike]
+        [Show, Hide, Idle, Reload, Fire, Chamber, Throw, Strike, Preview]
     };
 
     /// What can come after it: the first of these that may.
@@ -41,9 +44,19 @@ impl Doing {
             Chamber => &[Hide, Fire, Reload, Idle, Throw, Strike],
             Throw => &[Chamber, Throw, Fire, Idle],
             Strike => &[Chamber, Fire, Idle],
+            Preview => &[],
         }
     }
 }
+
+// Each of them stands at its number less one: who has a number finds it so.
+const _: () = {
+    let mut at = 0;
+    while at < Doing::ALL.len() {
+        assert!(Doing::ALL[at] as usize == at + 1);
+        at += 1;
+    }
+};
 
 /// What a gun is: its config's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -448,6 +461,7 @@ pub trait Rule: Facts {
             // whether it can at all is asked last: that is looked up, and a key asks for it seldom
             (_, Throw) => !jumps && self.at_hand() && self.throws_with(body) && self.broken_arms() < BOTH,
             (_, Strike) => self.keys().strike && !jumps && !self.aimed() && self.strikes(),
+            (_, Preview) => false,
         }
     }
 

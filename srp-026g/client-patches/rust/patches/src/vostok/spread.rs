@@ -88,9 +88,14 @@ struct Told {
     low_stamina: f32,
 }
 
-/// The game's numbers for how a player stands,
+/// The game's numbers for how a player stands. The original tells two apart, 0 and 1, and takes every other posture alike
+/// (0x331498..0x3314AA, 0x331566..0x331582): the dead one's, and those a match never has, as the lobby's character's.
 pub(super) fn stance(raw: u32) -> Stance {
-    [Stance::Standing, Stance::Crouching, Stance::Dead][raw as usize]
+    match raw {
+        0 => Stance::Standing,
+        1 => Stance::Crouching,
+        _ => Stance::Dead,
+    }
 }
 
 /// and moves.
