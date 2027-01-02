@@ -28,7 +28,7 @@ use super::ticks::{self, TickList};
 use super::usables::Usable;
 use super::world::{floats, read, write_floats};
 use super::world_event;
-use crate::frame::{GameMatrix, flip, moved, then, to_physics, turned_about_y};
+use crate::frame::{GameMatrix, flip, moved, then_whole, to_physics, turned_about_y};
 use crate::raw::{self, image, site};
 
 /// The bone of a carrier that a battery hangs on, and where the hands' clips have it from there.
@@ -148,7 +148,7 @@ impl<'t> Battery<'t> {
         }
         match self.container() {
             Some(container) => container.usable().place(),
-            None => then(&moved(self.middle().map(|part| -part)), &self.body_at()),
+            None => then_whole(&moved(self.middle().map(|part| -part)), &self.body_at()),
         }
     }
 
@@ -184,7 +184,7 @@ impl<'t> Battery<'t> {
         unsafe {
             self.raw.inserted().write(1);
             let safe = self.user().map_or(*place, |user| floats(user.transform()));
-            write_floats(self.raw.safe_place(), then(&moved(self.middle()), &safe));
+            write_floats(self.raw.safe_place(), then_whole(&moved(self.middle()), &safe));
         }
     }
 
@@ -249,7 +249,7 @@ impl<'t> Battery<'t> {
 
     /// It lies where its carrier let it go, and falls: at once if they are dead, else when they have moved, out of their way.
     fn drop(&self) {
-        let place = then(&moved(self.middle()), &self.body_at());
+        let place = then_whole(&moved(self.middle()), &self.body_at());
         // SAFETY: `of`'s contract. The game copies nothing of the event: its words are plain, and it is cleared before the
         // battery leaves the world.
         unsafe {
@@ -737,8 +737,9 @@ impl<'t> Doing<'t> {
         };
         let half = core::f32::consts::PI;
         let turned = turned_about_y([trig::sine(half), trig::cosine(half)].map(|part| part as f32));
-        let in_hands = then(&turned, &then(&offset, &then(&turned, &bone)));
-        Held { item: then(&in_hands, &stands), in_hands }
+        // Every float of them the game's product's (0xEE700), the fourth of each row too: a world saves them.
+        let in_hands = then_whole(&turned, &then_whole(&offset, &then_whole(&turned, &bone)));
+        Held { item: then_whole(&in_hands, &stands), in_hands }
     }
 
     /// While it may fall, how fast the hands move it is known.
