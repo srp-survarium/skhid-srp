@@ -30,7 +30,9 @@ the contents of empty x87 registers, the stack below the site's ESP; and at a
 site with the light save, a stack of eight values (TOP 0), which x87_room
 rules out there by the game's own code.
 
-    python check_hook_entry_026g.py <original survarium.exe> [--every N]
+    python check_hook_entry_026g.py <original survarium.exe> [--every N | --bare]
+
+`--every N`: each Nth entry; `--bare`: the bare entries alone, all of them.
 
 Requires Python `unicorn`, NASM and ld (the dev shell).
 """
@@ -448,7 +450,8 @@ def main():
     exe = sys.argv[1]
     every = int(sys.argv[sys.argv.index("--every") + 1]) if "--every" in sys.argv else 1
     original = open(exe, "rb").read()
-    hs = [h for h in H.hooks(exe=H.original_reader(original)) if h["kind"] in ("lohook", "entry")][::every]
+    hs = [h for h in H.hooks(exe=H.original_reader(original)) if h["kind"] in ("lohook", "entry")]
+    hs = [h for h in hs if h.get("bare")] if "--bare" in sys.argv else hs[::every]
     old = Machine(original, *build(hs, lambda h: reference_lohook(h) if h["kind"] == "lohook" else reference_entry(h),
                                    [], 160))         # the Context's XMM0 until this change: the fxsave area's
     new = Machine(original, *build(hs, lambda h: H.lohook_entry(h) if h["kind"] == "lohook" else H.entry_template(h),
