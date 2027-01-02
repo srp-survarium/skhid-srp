@@ -932,6 +932,25 @@ is a time.
     columns were not written since its bytes were made last has the same bytes (the columns' marks say which).
   - A read of another game's world is 3 million instructions: each of a player's three parts walks the player's state
     from its start again. It happens at a join, a resync and a replay's key frame.
+- *The statistics, when their turn comes* (after the players: under a hash of the rows about 14 million instructions a
+  second at 16 places, and the most code in other parts' files). On #5148's exe a save with statistics is 85,461
+  instructions and a load 46,516, against 4,126 and 6,332 without (a stand-in match of 16 places, counted under
+  Unicorn by the world's part): nearly all of it the writer called for every value of twenty places' records. The
+  part's bytes change every tick: patch 165 counts the milliseconds each living place holds its weapon. Its rows are
+  gathered from five sources, each with a save and a load of its own today:
+  1. the handler's records of each place (`vostok/match_statistics.rs`, `Kept::save_record`, `load_record`: the events
+     by kit, the damage received by place and kit, the last hits, the streak, the newcomer's share), its tail (the
+     teams' points and batteries, the winner, who is in the match) and the points counted anew at a load (a result to
+     keep beside the rows);
+  2. the batteries' records (`vostok/deliveries.rs`, `Deliveries::save`, `load`: the distances carried, the nearest
+     positions, the owner, the first finder);
+  3. patch 92's progress of each battery, written behind its record (`battery_progress::saved`, `loaded`, the
+     `SavedBattery` bytes);
+  4. patch 165's weapons of each place and who killed whom (`weapon_stats::save`, `load` over `vostok/weapon_stats.rs`'s
+     tables);
+  5. patch 425's notes of the places that are out (`departed::save`, `load`).
+  Its bytes are written by `statistics_history_item::serialize` (0x324090, beside the bullets' 0x323F90 in
+  `game_state_history_item::serialize`); its save and load are called from `world_state::save_match` and `the_match`.
 - *The bullets, before and after*: a load 62 thousand instructions (estimated, revision 118, of which 41 thousand are
   tracers made again) against a restore of 395 counted and a place pass; a save 12 thousand against a keep of 415; its
   share of a hash about 5,465 + 1,380 instructions counted. What the game's side of them costs (the shells matched by
