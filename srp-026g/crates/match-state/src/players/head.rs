@@ -34,7 +34,7 @@
 
 use engine_math::{GameTime, Vec3};
 use srp_validate::world as wire;
-use srp_validate::world::{ItemsAndRest, PlayerState};
+use srp_validate::world::PlayerState;
 use srp_validate::writer::Writer;
 
 use crate::bounds::PLACES;
@@ -408,14 +408,49 @@ fn action_of(state: &wire::BatteryState) -> BatteryAction {
     }
 }
 
-pub(crate) fn decode(
-    place: Place,
-    state: &PlayerState<'_>,
-    _: &ItemsAndRest<'_, '_>,
-    into: &mut State,
-) -> Result<(), DecodeFault> {
+/// The row of the battery `place` carries, of its record as a state has it.
+fn carried_row(place: Place, battery: &wire::CarriedBattery) -> Result<CarriedBattery, DecodeFault> {
+    // With another user the game reads a free battery's layout: the check holds a carried
+    // one to its own place.
+    if battery.user().get() != place.wire() {
+        return Err(DecodeFault::Unchecked);
+    }
+    Ok(CarriedBattery {
+        place,
+        carrier: Carrier {
+            spotted: battery.spotted_mask(),
+            battery: ActiveIx::new(usize::from(battery.id())).ok_or(DecodeFault::Unchecked)?,
+            container: match battery.container() {
+                None => None,
+                Some(0) => Some(Container::First),
+                Some(1) => Some(Container::Second),
+                Some(_) => return Err(DecodeFault::Unchecked),
+            },
+            spare: [0; 2],
+        },
+        action: action_of(&battery.state()),
+        motion: motion_of(&battery.state().motion()),
+        portable: portable::decode(&battery.portable())?,
+    })
+}
+
+/// Reads the record of the battery `place` carries, alone: `record` as the battery's own
+/// writer writes it behind its id (from its spotted mask to its portable object's end), `id`
+/// its entry of the table of active objects. Says how many bytes the record takes. For who
+/// gathers a head from a game's objects, where the battery writes its own record.
+pub(crate) fn decode_carried(record: &[u8], id: u8, place: Place, into: &mut State) -> Result<usize, DecodeFault> {
+    let (battery, len) = wire::CarriedBattery::of_record(record, id).map_err(|_| DecodeFault::Unchecked)?;
+    let row = carried_row(place, &battery)?;
+    into.carried.take(place);
+    into.carried.put(row)?;
+    Ok(len)
+}
+
+/// Reads the head of a state. Its items are not asked: the head is read without the match's
+/// kits.
+pub(crate) fn decode(place: Place, state: &PlayerState<'_>, into: &mut State) -> Result<(), DecodeFault> {
     let head = state.head();
-    // The check that read the items refuses a state with a player effect or a hit effect.
+    // No column holds a player effect or a hit effect: a state with one is not read.
     if head.effect_count() != 0 || state.hit_effects().next().is_some() {
         return Err(DecodeFault::Unchecked);
     }
@@ -487,28 +522,7 @@ pub(crate) fn decode(
     }
     into.carried.take(place);
     if let Some(battery) = inventory.carried() {
-        // With another user the game reads a free battery's layout: the check holds a carried
-        // one to its own place.
-        if battery.user().get() != place.wire() {
-            return Err(DecodeFault::Unchecked);
-        }
-        into.carried.put(CarriedBattery {
-            place,
-            carrier: Carrier {
-                spotted: battery.spotted_mask(),
-                battery: ActiveIx::new(usize::from(battery.id())).ok_or(DecodeFault::Unchecked)?,
-                container: match battery.container() {
-                    None => None,
-                    Some(0) => Some(Container::First),
-                    Some(1) => Some(Container::Second),
-                    Some(_) => return Err(DecodeFault::Unchecked),
-                },
-                spare: [0; 2],
-            },
-            action: action_of(&battery.state()),
-            motion: motion_of(&battery.state().motion()),
-            portable: portable::decode(&battery.portable())?,
-        })?;
+        into.carried.put(carried_row(place, &battery)?)?;
     }
     Ok(())
 }
@@ -569,8 +583,32 @@ pub(crate) fn encode(from: &State, place: Place, out: &mut Writer<'_>) -> Result
     }
     .write(out)?;
     wire::write_inventory_weight(out, players.weight[place], hands.recalculate_weight)?;
+    if !encode_carried(from, place, out)? {
+        wire::write_no_carried_battery(out)?;
+    }
+    let mut ids = [None; ARTEFACT_SLOTS];
+    let artefacts = match &players.artefacts[place] {
+        None => None,
+        Some(slots) => {
+            let mut count = 0;
+            for (id, held) in ids.iter_mut().zip(slots.held()) {
+                *id = held.map(|artefact| artefact.index() as u8);
+                count += 1;
+            }
+            Some((wire_slot(slots.begin)?, &ids[..count]))
+        }
+    };
+    let slot = |slot: Option<Slot>| slot.map(wire_slot).transpose();
+    wire::write_inventory_slots(out, artefacts, slot(hands.active_slot)?, slot(hands.grenade_slot)?)?;
+    Ok(())
+}
+
+/// Writes the battery `place` carries as a state has it, its id and then its record (from
+/// its spotted mask to its portable object's end, what the battery's own reader takes), and
+/// says whether it carries one: nothing is written for a place that carries none.
+pub(crate) fn encode_carried(from: &State, place: Place, out: &mut Writer<'_>) -> Result<bool, EncodeFault> {
     match from.battery_of(place) {
-        None => wire::write_no_carried_battery(out)?,
+        None => Ok(false),
         Some(id) => {
             let CarriedBattery {
                 carrier,
@@ -617,23 +655,9 @@ pub(crate) fn encode(from: &State, place: Place, out: &mut Writer<'_>) -> Result
             }
             .write(out)?;
             portable::encode(&portable, out)?;
+            Ok(true)
         }
     }
-    let mut ids = [None; ARTEFACT_SLOTS];
-    let artefacts = match &players.artefacts[place] {
-        None => None,
-        Some(slots) => {
-            let mut count = 0;
-            for (id, held) in ids.iter_mut().zip(slots.held()) {
-                *id = held.map(|artefact| artefact.index() as u8);
-                count += 1;
-            }
-            Some((wire_slot(slots.begin)?, &ids[..count]))
-        }
-    };
-    let slot = |slot: Option<Slot>| slot.map(wire_slot).transpose();
-    wire::write_inventory_slots(out, artefacts, slot(hands.active_slot)?, slot(hands.grenade_slot)?)?;
-    Ok(())
 }
 
 // What each of these says of a world, for its number (`crate::told`).

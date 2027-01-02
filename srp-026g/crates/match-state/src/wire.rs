@@ -58,8 +58,8 @@ pub fn decode(frame: &Frame<'_>, context: &Context<'_>, world: &mut World) -> Re
 /// world's time and places are the frame's.
 ///
 /// What a part's reader needs of the match is in `context`, and one that lacks it says which
-/// ([`DecodeFault::Missing`]): the players' three parts need the profiles and the kits, the
-/// objects the map's; the trees, the bullets and the effects need nothing.
+/// ([`DecodeFault::Missing`]): the players' heads need the profiles, their items and rest the
+/// kits too, the objects the map's; the trees, the bullets and the effects need nothing.
 ///
 /// Each part has its own reader in [`part`], which this names by the part: a program that reads
 /// some parts only (the game, part by part) calls those, and has no other part's reader in it.
@@ -184,13 +184,17 @@ fn decode_player(
         .ok_or(head(DecodeFault::Missing(Needs::Profiles)))?;
     let state = PlayerState::read(block.state, profile.items, context.artefacts)
         .map_err(|_| head(DecodeFault::Unchecked))?;
+    if wants(Of::Heads) {
+        players::head::decode(place, &state, &mut world.heads).map_err(head)?;
+    }
+    if only == Some(Of::Heads) {
+        // the head is read without the match's kits
+        return Ok(());
+    }
     let rest = state
         .items_and_rest(block.place, context)
         .map_err(|_| DecodeError { part: Part::Items(place), fault: DecodeFault::Unchecked })?
         .ok_or(DecodeError { part: Part::Items(place), fault: DecodeFault::Missing(Needs::Kits) })?;
-    if wants(Of::Heads) {
-        players::head::decode(place, &state, &rest, &mut world.heads).map_err(head)?;
-    }
     if wants(Of::Items) {
         players::items::decode(place, &state, &rest, &mut world.items)
             .map_err(|fault| DecodeError { part: Part::Items(place), fault })?;
@@ -294,6 +298,38 @@ pub fn encode_head(heads: &players::head::State, place: Place, out: &mut [u8]) -
     let mut out = Writer::new(out);
     players::head::encode(heads, place, &mut out).map_err(|fault| part_error((Part::Head(place), fault)))?;
     Ok(out.at())
+}
+
+/// How many bytes the head takes of `state`, the state of a place whose profile has `items` items, as a world has it:
+/// where its items begin. `None` for a state the format's view refuses. For who keeps a state's bytes without its head.
+pub fn head_len(state: &[u8], items: usize, artefacts: Option<usize>) -> Option<usize> {
+    PlayerState::read(state, items, artefacts).ok().map(|state| state.items_at())
+}
+
+/// Reads the record of the battery `place` carries into the heads' rows, alone: `record` as the battery's own writer
+/// writes it behind its id, from its spotted mask to its portable object's end, and `id` its entry of the table of
+/// active objects. Says how many bytes the record takes.
+pub fn decode_carried(
+    record: &[u8],
+    id: u8,
+    place: Place,
+    heads: &mut players::head::State,
+) -> Result<usize, DecodeError> {
+    players::head::decode_carried(record, id, place, heads).map_err(|fault| DecodeError { part: Part::Head(place), fault })
+}
+
+/// Writes the battery `place` carries as a state has it, from the heads' rows alone: its id, then its record (what the
+/// battery's own reader takes). Says how many bytes that took, the id's one among them; `None`, and nothing written,
+/// for a place that carries none.
+pub fn encode_carried(
+    heads: &players::head::State,
+    place: Place,
+    out: &mut [u8],
+) -> Result<Option<usize>, EncodeError> {
+    let mut out = Writer::new(out);
+    let carries =
+        players::head::encode_carried(heads, place, &mut out).map_err(|fault| part_error((Part::Head(place), fault)))?;
+    Ok(carries.then(|| out.at()))
 }
 
 /// Writes the tree of the player at `place`; `None` when it has none.

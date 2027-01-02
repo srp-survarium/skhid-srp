@@ -696,6 +696,14 @@ impl CarriedBattery {
         self.portable
     }
 
+    /// A carried battery's record by itself, as the battery's own writer writes it behind its id (`record`: from
+    /// its spotted mask on), and how many bytes it takes: for who has the record apart from a state.
+    pub fn of_record(record: &[u8], id: u8) -> Result<(Self, usize), Fault> {
+        let mut reader = Reader::new(record, 0);
+        let battery = Self::read(&mut reader, id)?;
+        Ok((battery, reader.at()))
+    }
+
     fn read(reader: &mut Reader, id: u8) -> Result<Self, Fault> {
         let record_at = reader.at();
         let spotted_mask = u32(reader)?;
