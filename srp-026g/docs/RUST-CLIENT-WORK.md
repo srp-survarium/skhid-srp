@@ -3,6 +3,49 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## The match's state: a world's number over its rows, the bullets' whole checks, the next format's design
+
+2027-01-02, `feat/theseus-match-state-parts` (#5178, a draft onto #5156). For #5145. PLAN-RUST-ENGINE.md, "The hash of a
+world is to be taken over its rows", and `docs/notes/world-rows-format.md`.
+
+- Written, compiled and tested (no exe has it in use; nothing played):
+  - `match_state::told`: what every row type says of a world, XXH32 over it, `World::number`; the server's
+    `world_number::numbers` (the CRC of an upload's bytes and the number of the rows read of them). Nothing reports or
+    compares the number.
+  - A lexeme laid with a change operand keeps the operands' count at the top (`anim::top_operands`); a state whose
+    life and controller disagree is refused by the writer.
+- Run, through the machine's queue:
+
+  | what | result |
+  |---|---|
+  | `match-state` lib tests, `tests/bullets.rs` | pass; 33,452 shots, a kept room's number equal to its bytes' rows' at 945 worlds read |
+  | `tests/corpus.rs`, 9,089 recorded worlds | 7,167 read, 0 differing; the rows' number: 0 differ read over another world, kept and restored, fed value by value, as the bytes fed, by the server; 20,338 worlds made by a turned bit, each with another number; 0 of 7,166 different worlds share one |
+  | the same with `MATCH_STATE_COST=1` | the rows' number 733,681 instructions a full world (bytes and CRC 1,542,595); today's check of the bytes 1,390,555; a world of 16 places 49,624 bytes as rows, 11,833 packed (today 25,426) |
+  | `check_bullet_flight_026g.py`, whole, exe d42c6692 | 20,000 rows, 0 differ; 682 of 683 turned told, the one not made untold with its reason |
+  | `check_bullet_manager_026g.py`, whole, same exe | 20,000 rows, 0 differ; 70 of 71 told; its rows since let a full match load (600 rows, 0 differ) |
+  | `check_blast_026g.py`, whole, same exe | 20,000 rows, 0 differ; 58 of 58 told: passes |
+
+- Not run: any game or replay on an exe of this branch (the play lane's exe stopped at the first armoured player; the
+  fixes are merged here since, the next exe is in the queue); the two whole checks again after their changes.
+
+### Found
+
+- Over today's rows the hash is twice as cheap as over the bytes, not twenty times: most rows are states and options
+  fed value by value, at about thirty instructions a value. Rows that are their bytes, and a stream that takes a small
+  value in a few instructions, are what is left to do.
+- A world packed as an LZ4 block travels in fewer bytes as rows (11,833) than it does today unpacked (25,426).
+- The manager's rows never loaded a state into a nearly full pool: the original's freeing of each bullet at a load was
+  told by no row. The flight's new rows (a material without a pair) reach a log line's branch that no row can tell.
+
+### Handoff
+
+- The exe on the merged fixes, then four replays through it (plain against #5148's, with `SKHID_CHECK_KEPT=1`, with
+  `SKHID_CHECK_ROWS=1`), then the head's second stage.
+- `told::Stream`: a byte, a half and a word straight into the held stripe; then the parts' rows as their bytes, the
+  trees first (299,459 of the 733,681).
+- The format's note says what each part's rows become; each part's cleaning keeps `encode` and `decode` exact against
+  the recorded worlds until the switch.
+
 ## The match's state: the bullets proven against the original, the parts' costs, the players' first stage
 
 2027-01-02, `feat/theseus-match-state-parts`, onto `feat/theseus-match-base` (#5156). For #5145. PLAN-RUST-ENGINE.md, "The
