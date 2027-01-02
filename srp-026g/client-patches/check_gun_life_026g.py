@@ -478,6 +478,9 @@ CHECK = Check(
             (0x31DA30, 0x31DAFC), (0x31DB00, 0x31DBF6), (0x331FF0, 0x3320AB), (0x3320B0, 0x332138)),
     entry=SAVE,
     told=1.0,
+    # where a breath has swung back to, of one wholly out of breath: 1 less a sine that is 1 to its last bits, as
+    # check_gun_026g.py has it (the plan's Differences, 2b)
+    faint=(("gun", BREATH + 0x44),),
     untold=frozenset((
         # who listens to a channel is a small object of the game's own, which it puts away again
         0x2E0D82, 0x2E0D86, 0x2E0D8F, 0x2E2CDF, 0x2E2D38, 0x2E2D3C, 0x2E2D45, 0x2E36FE, 0x2E3702, 0x2E370B,

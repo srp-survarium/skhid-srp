@@ -211,6 +211,7 @@ STATES = ((0x2507D0, 0x250920), (0x250B50, 0x250D00), (0x250F30, 0x251130), (0x2
 CHECK = Check(
     kinds=((of_what_it_does, 1.0),),
     own=OF_A_LIFE.own,
+    faint=OF_A_LIFE.faint,
     ported=STATES,
     entry=UPDATE,
     told=1.0,

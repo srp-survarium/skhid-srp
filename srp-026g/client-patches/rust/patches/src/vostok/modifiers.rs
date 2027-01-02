@@ -75,7 +75,7 @@ impl Modifiers for KitModifiers<'_> {
         let mut own = unsafe { read(self.at.values().add(kind as usize)) };
         // The Springs change six kinds: the others, which are most that are asked for, are asked of them neither here nor
         // below.
-        let of_springs = crate::artefact_skills::SPRING_LISTS.contains(&index);
+        let of_springs = is_of_springs(index);
         if of_springs && let Some(springs) = artefact_skills::shared_modifier(self.thread, self.at, index) {
             own += springs;
         }
@@ -91,6 +91,21 @@ impl Modifiers for KitModifiers<'_> {
             None => total(own, list.nodes().map(|node| unsafe { read(node.value()) })),
         }
     }
+}
+
+/// The kinds the Springs change, a bit each in words of 32: every sum of every kit asks, so it is one test and no search.
+const SPRING_KINDS: [u32; 3] = {
+    let (mut bits, mut n) = ([0u32; 3], 0);
+    while n < crate::artefact_skills::SPRING_LISTS.len() {
+        let kind = crate::artefact_skills::SPRING_LISTS[n];
+        bits[(kind / 32) as usize] |= 1 << (kind % 32);
+        n += 1;
+    }
+    bits
+};
+
+fn is_of_springs(kind: u32) -> bool {
+    SPRING_KINDS.get((kind / 32) as usize).is_some_and(|bits| bits >> (kind % 32) & 1 != 0)
 }
 
 fn kind_of(node: raw::ModifierNode) -> Modifier {
@@ -219,4 +234,16 @@ pub fn unlink(ctx: &mut Context<'_>) {
     // SAFETY: at unlink's start ESI is a kit's list and EAX a node of it.
     let (list, node) = unsafe { (at::list(ctx), at::node(ctx)) };
     List(list.expect("modifiers: a list")).remove(node.expect("modifiers: what leaves"));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_spring_kinds_bits_are_the_list() {
+        for kind in 0..96 {
+            assert_eq!(is_of_springs(kind), crate::artefact_skills::SPRING_LISTS.contains(&kind), "{kind}");
+        }
+    }
 }
