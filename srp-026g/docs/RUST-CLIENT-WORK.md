@@ -80,6 +80,44 @@ Also: `cargo check` of the patches crate (i686) and of `game-core`, `recoil`, `w
 - The numbers a check tells differ from the plan's sections of 2026-12-24 (2a: 104 where the section says 131): later
   parts moved functions from one check to another.
 
+### A player's life and the match's world (2p, 2q), 2027-01-02
+
+Branch `fix/theseus-match-life`, on #5148's tip. Its exe is that of 3120219148 (SHA-256 `59b1b82f…8fb1`, the same bytes as #5148's own: the commits of this branch change checks and documents only).
+
+| Part | Check | Rows | Differ | Told |
+|---|---|---|---|---|
+| 2p | `check_player_life_026g.py` | 20,000 | 0 | 94 of 94 |
+| 2p | `check_player_events_026g.py` | 20,000 | 0 | 53 of 53 |
+| 2q | `check_world_026g.py` | 20,000 | 0 | 91 of 91 |
+
+- Written, built and native-tested. Not played: no game was started. Not released.
+- No change of the Rust was needed: no row of the three differs on #5148's own exe. What "had not passed before" meant on
+  the branch the parts were written on was not found again.
+- The world's check compares the hash of each state a row keeps (`game_state_history_item::hash` 0x325150, the game's own
+  in both exes, by the list of who was in the world when). What the hash is of is in the plan ("2q, a match's world: how").
+  The statistics' part is hashed as empty in the check: with it the hash was another than the original's in 369 of 1,000
+  rows, and without it in none, for patches 165 and 425 write their tables behind the original's, as on main.
+- The same inputs give the same hash: 2,000 of the check's rows run twice on the built exe, forwards and backwards, so with
+  other leftovers on the stack and in the memory a row does not lay out: no word differs, and the 3,281 hashes of kept
+  states with all their parts (2,204 different values) are the same both times.
+- Main's checks of what it had hooked into these functions call whole functions, in the original and in the build:
+  - `check_stale_sounds_026g.py` (patch 494): the world's run (`tick_events` 0x2D21E0) with a thing in its tick lists that
+    plays the sounds while it is called. It has a row in `tools/checks.tsv` (`stale-sounds`). All 29 of its lines pass.
+  - `check_departed_026g.py` (patch 425): a place leaves and comes by the world's run to the time of an input's event, with
+    the list of who was in the world and its pool as the game has them; a Metro gun's spring is what a world has of the
+    whole gun (`gun_user_026g.py`); a record of a drop comes with a player's whole part of a world (`whole_life_026g.py`).
+    Every row of the old check is there. One is told otherwise: a place that is in and comes again is the last event of
+    its row, in a run that stays at its time, for the world would call that place's node for ever at its next step, in
+    the original too. Where the original's statistics have who counts the batteries' events the bytes are left out, as in
+    the statistics' own check (patch 509). All nine of its parts pass.
+  - `check_world_roundtrip_026g.py`: 90 loads and saves of recorded worlds, every patch wrote what it read. Its list of the
+    codec's patched places names the world's own save and load (this part's, with its check) and two of the animation's
+    that it did not have on main either (the hand solver's save, the second place of the feet's).
+- What a step, a save, a load and a hash cost is in the plan, with the two things that take most of it: the room of the
+  tick lists' copies, and the statistics' part of a world. Neither is changed here.
+- Not converted, and not these parts': `check_sync_log_026g.py` still runs a hook at the world's load's start (0x2D2770),
+  which has been a line of the Rust load since part 2q.
+
 ### Handoff
 
 Open before a merge: every check in the list above, on an exe of this branch; main's four checks named under "Found"

@@ -74,8 +74,8 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2m | The match: who is in what: sensors, zones and anomalies; what players use; ammo crates | **written**, built into #5148's exe (patches 510 to 514); its check has not run there, and had not passed before |
 | 2n | The match: batteries: who takes one, carries it, strikes with it, throws it and puts it in, and the teams' containers | **written**, built into #5148's exe (patches 515, 516); its check has not run there, and had not passed before |
 | 2o | The match: what a player has: the slots of a kit, its weight, its keys, what comes of it from the profile and goes back, a crate's fill | **written**, built into #5148's exe (patches 517, 518); its check has not run there, and had not passed before |
-| 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **written**, built into #5148's exe (patches 519 to 521); its check has not run there, and had not passed before |
-| 2q | The match: its world: it goes on from step to step, is saved and is loaded | **written**, built into #5148's exe (patches 522, 523); its check has never run |
+| 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **built**, native-tested, not played (patches 519 to 521). On #5148's exe: `check_player_life_026g.py`: 20,000 rows, none differs, 94 of 94 told; `check_player_events_026g.py`: 20,000 rows, none differs, 53 of 53 told |
+| 2q | The match: its world: it goes on from step to step, is saved and is loaded | **built**, native-tested, not played (patches 522, 523). On #5148's exe: `check_world_026g.py`: 20,000 rows, none differs, 91 of 91 told, each kept state's hash among what is compared; main's checks of patches 425 and 494 and the world's round trip call its run, its save and its load whole, and pass |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -677,7 +677,8 @@ In this order, because each uses the ones before:
 - What hangs on the tick's length (rule 7): nothing.
 - Still the game's: how a player is made from their config, their bones and which clips they play.
 - Proof: `check_player_life_026g.py` (born, moved about, killed, saved, loaded into another player and taken out; all of the
-  original's 94 changed branches are noticed) and `check_player_events_026g.py` (53 of 54).
+  original's 94 changed branches are noticed) and `check_player_events_026g.py` (53 of 53; three more are named in it as what
+  no row can tell). Both pass on #5148's exe (2027-01-02), which the parts needed no change for.
 
 **2q, a match's world: how** (2026-12-25; this section written from the code when the parts were put on main, 2026-12-30).
 
@@ -709,7 +710,23 @@ In this order, because each uses the ones before:
   events, the nodes of the tick lists and what the game's own things do when they are called, the effects' player.
 - Proof: `check_world_026g.py`. A match in which some come and leave at any time goes on to a time and keeps what it is at
   each step's end; an input may come late; the world becomes one of the states it kept and goes on from there. Who plays,
-  the rules, the things of the map and what goes by the world's time are stand-ins that say what they are asked.
+  the rules, the things of the map and what goes by the world's time are stand-ins that say what they are asked. Of each
+  state a row keeps the hash is compared too, so every byte of the world's parts and not only a part's length and its first
+  words; the statistics' part is hashed as empty there, since patches 165 and 425 add their tables to it, which the original
+  has not (with it the hash was another than the original's in 369 of 1,000 rows, as it is on main; without it in none). All 91 of the original's
+  changed sums, products and branches are told. The same inputs give the same hash: 2,000 rows run twice on the built exe,
+  the second time in the other order, so with other leftovers on the stack and in what a row does not lay out itself, gave
+  the same words and the same 3,281 hashes of kept states with all their parts (2,204 different values).
+- What the step costs (2027-01-02, instructions under Unicorn in a match of 16 places laid out by the check, so without what
+  players, rules and things do themselves; the original against the built exe): a part of a step 2,230 against 23,350; a
+  save without statistics 3,090 against 4,130 and 1,960 words copied; with statistics 3,470 against 85,460 and 22,630; a
+  load 2,620 against 6,330 and 3,070, with statistics 2,760 against 46,520 and 15,330; a hash 7,300 against 7,070, with
+  statistics 7,470 against 13,640 (and 96,500 once, for the table of its sum). Two things take it. Each of the seven tick lists is copied into room for 1,024 things that is
+  laid out as nothing first (`vostok/ticks.rs`, `call`: 21,000 of a step's 23,350). And the statistics' part of a world
+  (part 2j's, with patches 165 and 425): 81,000 instructions and 20,700 words copied in every save, 40,000 and 12,300 in
+  every load, for a match in which nothing has happened. The original's figure is of its own count of places, which is
+  none in the check's match; ours writes all twenty, as we ship it. Neither is changed here: they are where the speed pass
+  begins.
 
 **A1, the pose the clips make: how** (2026-12-25).
 
