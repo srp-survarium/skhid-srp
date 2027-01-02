@@ -14,7 +14,8 @@ Everything else is a fact written once in the raw tables and read here:
                       handler our own NASM calls, cdecl, aligned as a
                       lohook), the callee it uses (an
                       engine_026g.tsv row, for the kinds that call a game
-                      function), the span it covers, its named exits (a
+                      function; `bare` for a lohook whose entry keeps the
+                      registers and the flags only, below), the span it covers, its named exits (a
                       lohook's Flow targets; a code hook's jumps out of its
                       cave other than past the site, which the self-test
                       allows) and a short `what`. The kind follows from the site, so a
@@ -548,8 +549,15 @@ def splice_hook(patch, row, sites, functions, exe=None):
 _DEFAULT_EXE = []
 
 
+_READERS = {}
+
+
 def original_reader(data):
-    """Bounded VA reader for both native instructions and read-only tables."""
+    """Bounded VA reader for both native instructions and read-only tables. `read.data`: the exe whole. One reader
+    for the same bytes: what is worked out of an exe (the decoded instructions, the hooks) is kept by its reader."""
+    known = _READERS.get(id(data))
+    if known is not None and known[0] is data:
+        return known[1]
     import patch_026g
     sections = list(patch_026g.Headers(data).sections(data))
     def read(va, count):
@@ -559,6 +567,8 @@ def original_reader(data):
             if offset >= 0 and count >= 0 and offset + count <= size:
                 return data[raw + offset:raw + offset + count]
         raise Bad(f"{va:#x}: {count} bytes outside the original exe's backed sections")
+    read.data = data
+    _READERS[id(data)] = (data, read)
     return read
 
 
@@ -803,6 +813,91 @@ def x87_room(read, va):
     return _x87_walk(read, va)
 
 
+# ---- the bare entry ----
+#
+# A lohook at a function's start that stands in place of the whole function is entered by the game's calls. Where
+# every one of those calls goes through a table or a pointer (a virtual method, a delegate, a callback), whoever calls
+# knows nothing of the function and keeps the plain convention of x86: every xmm register and the x87 stack are the
+# callee's to use, and nothing in them is the caller's after the call. Such a site may say `bare` in its `callee`
+# column: its entry keeps the general registers and the flags, as every lohook's does, and nothing else (no area, no
+# save and no restore of xmm0..7, of the x87's words and of the MXCSR: 38 instructions less, the slow ones among
+# them). What a handler leaves in xmm0..7 and in the status words is what the caller finds, as after the game's own
+# function; the control words no Rust of ours changes.
+# A function that code which still runs calls or jumps to directly is refused (bare_refused): the game's compiler
+# made its whole program at once, and a direct caller may keep a value in an xmm register across a function that it
+# knew not to touch that register, or take an answer back in one. It does: of the original's about 143,000 direct
+# calls, some 270 are followed by a read of one of xmm1..7 before any write of it, after 48 different functions (a
+# count of 2027-01-02 over a plain reading of the code from its start; and some 410 by a read of xmm0, after 72
+# more). Whoever calls such a caller directly may rely on it in turn, so no look at the calls of the function alone
+# can clear it.
+# A handler at a bare site has no xmm registers: `Context`'s xmm accessors stop the game there.
+BARE = "bare"
+_BRANCHES = {}
+
+
+def _branches(read):
+    """{where it leads: [(where it stands, "call" or "jmp")]} of every direct call and jump of the original's code."""
+    if read not in _BRANCHES:
+        import patch_026g
+        data = read.data
+        out = {}
+        (_, rva, _, raw, size, _), = [s for s in patch_026g.Headers(data).sections(data) if bytes(s[0]).rstrip(b"\0") == b".text"]
+        start, text = rva + patch_026g.IMAGE_BASE, data[raw:raw + size]
+        for found in re.finditer(rb"[\xe8\xe9]", text):
+            at = found.start()
+            if at + 5 <= len(text):
+                target = start + at + 5 + struct.unpack_from("<i", text, at + 1)[0]
+                if start <= target < start + len(text):
+                    out.setdefault(target, []).append((start + at, "call" if text[at] == 0xE8 else "jmp"))
+        for found in re.finditer(rb"\x0f[\x80-\x8f]", text):
+            at = found.start()
+            if at + 6 <= len(text):
+                target = start + at + 6 + struct.unpack_from("<i", text, at + 2)[0]
+                if start <= target < start + len(text):
+                    out.setdefault(target, []).append((start + at, "jmp"))
+        _BRANCHES[read] = out, (start, text)
+    return _BRANCHES[read]
+
+
+def _begins(read, at):
+    """Whether an instruction begins at `at`, and not only bytes that look like a branch: read on from the start of its
+    function (the padding before one sets a reader right)."""
+    _, (start, text) = _branches(read)
+    begin = at & ~15
+    while begin > start and at - begin < 0x4000 and not (text[begin - start - 1] == 0xCC != text[begin - start]):
+        begin -= 16
+    va = begin
+    while va < at:
+        got = _instruction(read, va)
+        if got is None:
+            return False
+        va += got[0]
+    return va == at
+
+
+def _gone():
+    """[(from, to)] of gone_026g.tsv: code that never runs."""
+    if "gone" not in _BRANCHES:
+        path = HERE / "gone_026g.tsv"
+        _BRANCHES["gone"] = [(engine_026g.number(row["from"]), engine_026g.number(row["to"]))
+                             for row in engine_026g.read_tsv(path)] if path.is_file() else []
+    return _BRANCHES["gone"]
+
+
+def bare_refused(read, site):
+    """Why the function at `site`'s start may not have a bare entry; None where the original's code has no direct
+    call of it or jump to it that still runs (gone_026g.tsv), and its one exit is a `ret`."""
+    (_, out), = site["exits"]
+    if _pops(read, out) is None:
+        return f"its exit {out:#x} is no ret"
+    branches, _ = _branches(read)
+    for at, what in sorted(branches.get(site["va"], ())):
+        if site["va"] <= at < out or any(low <= at < high for low, high in _gone()) or not _begins(read, at):
+            continue
+        return f"{at:#x} {'calls it' if what == 'call' else 'jumps to it'} directly, and may keep what it has in xmm registers across it"
+    return None
+
+
 def lohook_hook(patch, row, sites, exe=None):
     """A `[[lohook]]`: a detour at the site's span (read from the exe,
     branch-free so Continue can replay it). The handler gets a Context and
@@ -818,13 +913,19 @@ def lohook_hook(patch, row, sites, exe=None):
         _branch_free(span, f"{name} lohook at {site['va']:#x}")
     elif len(site["exits"]) != 1 or any(key in row for key in ("order", "only", "gate", "filter", "install")):
         raise Bad(f"{name}: a lohook that replaces code has the site's one exit and nothing else")
+    bare = site["callee"] == BARE
+    if bare:
+        refused = "it does not stand in place of the function (`replaces = true`)" if not replaces \
+            else bare_refused(exe or default_exe(), site)
+        if refused:
+            raise Bad(f"{name}: site {site['site']} says `{BARE}`, and {refused}")
     full = x87_room(exe or default_exe(), site["va"])
     return {"patch": name, "patch_no": patch["patch"], "kind": "lohook", "site": site["va"],
             "site_name": site["site"], "original": span, "handler": row["handler"], "what": site["what"],
             "exits": site["exits"], "order": row.get("order"), "install": ("lohook", 0xE9),
             "entry": f"{name}_{row['handler']}", "shim": f"hook_{name}_{row['handler']}",
-            "replaces": replaces, "only": only_of(name, row,
-                                                  site), "save": SAVE if full is None else SAVE_FULL, "full_save_why": full}
+            "replaces": replaces, "bare": bare, "only": only_of(name, row,
+                                                                site), "save": SAVE if full is None else SAVE_FULL, "full_save_why": full}
 
 
 class Only(NamedTuple):
@@ -892,6 +993,10 @@ def lohook_entry(h):
     lines = [f"global {e}", f"extern {h['shim']}", f"{e}:"]
     if h.get("replaces"):                               # all up to the one exit
         (_, out), = h["exits"]
+        if h.get("bare"):                               # the registers and the flags; a Frame without xmm registers
+            return [*lines, "    lea esp, [esp - 4]", "    pushfd", "    pushad", "    cld", "    mov ebp, esp",
+                    "    and esp, -16", "    sub esp, 4", "    push 0", "    push ebp", "    push esp",
+                    f"    call {h['shim']}", *LEAVE, f"    jmp {out:#x}"]
         return [*lines, "    lea esp, [esp - 4]", "    pushfd", *saved(h["save"], h["shim"]), *LEAVE, f"    jmp {out:#x}"]
     if h.get("gate"):
         # The first byte of Gated<T> is the published state. MOV/LEA in
@@ -983,10 +1088,22 @@ def code_hook(patch, row, sites, exe=None):
             "variants": [(SIMD_LEVELS[level], symbol) for level, symbol in variants.items()]}
 
 
+_HOOKS = {}
+
+
 def hooks(tomls=None, functions=None, sites=None, exe=None):
-    tomls = read_tomls() if tomls is None else tomls
-    functions = engine_026g.every_function() if functions is None else functions
-    sites = read_sites() if sites is None else sites
+    """Every hook of the patches' TOMLs. Those of the tables as they are on disk are made once for an exe: a build
+    asks several times (the entries, the shims, the installs, what is replaced, our own direct calls)."""
+    if tomls is None and functions is None and sites is None:
+        if exe not in _HOOKS:
+            _HOOKS[exe] = _hooks(read_tomls(), engine_026g.every_function(), read_sites(), exe)
+        return list(_HOOKS[exe])
+    return _hooks(read_tomls() if tomls is None else tomls,
+                  engine_026g.every_function() if functions is None else functions,
+                  read_sites() if sites is None else sites, exe)
+
+
+def _hooks(tomls, functions, sites, exe):
     out = []
     for patch in tomls:
         for row in patch.get("hook", ()):
@@ -1085,6 +1202,210 @@ def hooks(tomls=None, functions=None, sites=None, exe=None):
     return out
 
 
+# ---- our own calls of what is ours ----
+#
+# A function of the game's that a lohook with `replaces = true` stands at the start of, to its `ret`, is our own code:
+# its one handler (a hook that replaces shares its site with nobody: lohook_hook). A call of ours by the game's address
+# would go the game's way into it (the jump at the address, the entry's save of the whole machine, the shim, and all of
+# that back). So for every row of engine_026g.tsv that can lead to such a function the crate gets a function of the
+# row's own name (`vostok::direct`, which `raw` hands on in the place of the game's), which lays out what the handler
+# reads of the machine (the registers and the stack's words of the row's arguments) and calls the handler:
+#   a row of an address     that address is ours: always our code;
+#   a virtual row           the method in the object's table is asked first: ours for the classes whose method we
+#                           stand in place of, the game's own thunk for every other;
+#   a `pointer` row         the same by the function an object keeps (a tick list's node).
+# The handler is the same code with the same words, so what it does is the same; what differs is what nobody of ours
+# reads: the registers it does not set come back to a hook's native caller as they came, and to our own as Rust's.
+# Left to the game's address: a function whose exit is no `ret` of the row's own cleanup, a site that holds a register
+# the row does not give or the word of its return address, and an answer in ST0 (no handler can give one). A site's
+# words of the stack are a made-up struct that sites of several functions share: one that has more words than the row
+# has arguments gets zeros for them, where the game's way has what the caller left there.
+
+def _pops(read, va):
+    """What the `ret` at `va` takes off the stack; None if none stands there."""
+    try:
+        code = bytes(read(va, 3))
+    except Bad:
+        return None
+    return 0 if code[0] == 0xC3 else struct.unpack_from("<H", code, 1)[0] if code[0] == 0xC2 else None
+
+
+def _word(kind, name):
+    """The Rust of a raw argument as the machine's word."""
+    if kind.startswith("Option<"):
+        return f"{name}.map_or(0, |it| it.address())"
+    if kind.startswith("*"):
+        return f"{name} as usize as u32"
+    return {"u32": name, "u8": f"u32::from({name})", "u16": f"u32::from({name})", "f32": f"{name}.to_bits()"}.get(kind)
+
+
+def _answer(kind, result):
+    """The Rust of a raw result from the machine a handler left, "" for none; None where there is no way."""
+    if kind is None:
+        return ""
+    if result == "XMM0":
+        return "xmm.low_f32()" if kind == "f32" else None
+    if result not in ("EAX", "AL", "AX"):
+        return None
+    if kind.startswith("Option<"):
+        # SAFETY (in the text below): what the function answers is its own object, or none.
+        return f"unsafe {{ {kind[7:-1]}::at_address(regs.eax) }}"
+    if kind.startswith("*"):
+        return f"regs.eax as usize as {kind}"
+    word = {"EAX": "regs.eax", "AL": "regs.eax & 0xFF", "AX": "regs.eax & 0xFFFF"}[result]
+    return {"u32": word, "u8": "regs.eax as u8", "u16": "regs.eax as u16"}.get(kind)
+
+
+#: a row of a run-time address is asked of at most so many functions of ours
+MOST_ASKED = 96
+
+
+def direct_calls(hs, functions, sites, exe=None):
+    """{symbol: (row, how, [(va, hook)], words)} of the rows whose calls of ours go to our own code: `how` is
+    "address", "virtual" or "pointer"; the hooks are those it can be, by the game's address of each; `words` how many
+    of the stack a handler may read. Nothing without the original exe (a site's exit is read from it)."""
+    exe = exe or default_exe()
+    if exe is None:
+        return {}
+    kinds_ = engine_026g.kinds(engine_026g.fields())
+    tags = set(kinds_)
+    ours = {h["site"]: h for h in hs if h["kind"] == "lohook" and h.get("replaces") and not h.get("chain")}
+
+    def typed(f):
+        params = [engine_026g.raw_type(kind, tags, "raw::") for kind, _ in f["params"]]
+        ret = None if engine_026g.return_kind(f["ret"]) is None else engine_026g.raw_type(f["ret"], tags, "raw::")
+        if any(_word(kind, "x") is None for kind in params) or _answer(ret, f["result"]) is None:
+            return None
+        return params, ret
+
+    def fits(h, f):
+        """How many words of the stack the site reads, its return address's with them; None if the row is no call of it."""
+        (_, out), = h["exits"]
+        if _pops(exe, out) != f["cleanup"]:
+            return None
+        registers = {a for a in f["args"] if not a.startswith("ESP+")}
+        words = 1 + sum(a.startswith("ESP+") for a in f["args"])
+        for token in sites[h["site_name"]]["holds"].split():
+            location, _, kind = token.partition("=")[2].partition(":")
+            if location != "ESP":
+                if location not in registers:
+                    return None
+                continue
+            offsets = [x["offset"] for x in kinds_[engine_026g.module_of(kind)]["fields"]]
+            if any(offset < 4 for offset in offsets):
+                return None
+            words = max([words] + [offset // 4 + 1 for offset in offsets])
+        return words
+
+    out = {}
+    for f in functions:
+        if f["call"] in ("thunk", "stdcall", "cdecl", "thiscall"):
+            how, found = "address", [f["va"]] if f["va"] in ours else []
+        elif f["call"] == "virtual":
+            how, found = "virtual", sorted({va for _, va, _ in f["virtual"][2] if va in ours})
+        elif f["call"] == "pointer":
+            how, found = "pointer", sorted(ours)
+        else:
+            continue
+        if not found or typed(f) is None:
+            continue
+        found = [(va, ours[va], fits(ours[va], f)) for va in found]
+        found = [(va, h, words) for va, h, words in found if words]
+        if how == "pointer" and len(found) > MOST_ASKED:
+            continue
+        if found:
+            out[f["symbol"]] = (f, how, [(va, h) for va, h, _ in found], max(words for _, _, words in found))
+    return out
+
+
+def direct_symbols(tomls=None, functions=None, sites=None, exe=None):
+    """The symbols of direct_calls, for the `raw` layer (engine_026g.py's outputs)."""
+    hs = hooks(tomls, functions, sites, exe)
+    functions = engine_026g.every_function() if functions is None else functions
+    sites = read_sites() if sites is None else sites
+    return frozenset(direct_calls(hs, functions, sites, exe))
+
+
+def direct_text(direct):
+    """The crate's module `vostok::direct` (in the generated glue): a function for each row of `direct`."""
+    if not direct:
+        return []
+    kinds_ = engine_026g.kinds(engine_026g.fields())
+    tags = set(kinds_)
+    lines = ["", "/// The game's functions that our own code stands in place of, for our own calls of them: each lays out the",
+             "/// registers and the stack's words that its arguments are to the game, and calls the handler that stands at",
+             "/// the function's start (hooks_026g.py, direct_calls). `raw` hands these on under the game's names.",
+             "#[allow(dead_code, unused_mut, unused_variables, clippy::too_many_arguments, clippy::missing_safety_doc)]",
+             "pub mod direct {",
+             "    #[allow(unused_imports)]",
+             "    use core::ffi::c_void;",
+             "    #[allow(unused_imports)]",
+             "    use core::ptr::NonNull;",
+             "",
+             "    use crate::raw;",
+             "    use crate::vostok::context::{Context, Frame};",
+             "    use crate::vostok::hook::{Regs, Xmm};"]
+    handlers = {}
+    for _, _, found, _ in direct.values():
+        for va, h in found:
+            handlers[h["entry"]] = (va, h)
+    for entry, (va, h) in sorted(handlers.items()):
+        lines += ["",
+                  f"    /// `{h['patch']}::{h['handler']}`, which stands at {va:#x} ({h['site_name']}), with the machine of a call of ours.",
+                  f"    fn at_{entry}(regs: &mut Regs, xmm: &mut Xmm) {{",
+                  "        let mut frame = Frame { regs, xmm: xmm.registers() };",
+                  "        // SAFETY: the registers and the eight xmm words are the caller's own, laid out as the entry of the",
+                  "        // site saves them, on the thread that called; the stack's words are the caller's too.",
+                  "        let mut ctx = unsafe { Context::new(&mut frame) };",
+                  f"        crate::{h['patch']}::{h['handler']}(&mut ctx);",
+                  "    }"]
+    for symbol, (f, how, found, room) in sorted(direct.items()):
+        params = [engine_026g.raw_type(kind, tags, "raw::") for kind, _ in f["params"]]
+        names = [("r#" if name in engine_026g.RUST_KEYWORDS else "") + name for _, name in f["params"]]
+        ret = None if engine_026g.return_kind(f["ret"]) is None else engine_026g.raw_type(f["ret"], tags, "raw::")
+        words = dict(zip(f["args"], (_word(kind, name) for kind, name in zip(params, names))))
+        slots = sorted(int(a[4:]) for a in f["args"] if a.startswith("ESP+"))
+        stack = ", ".join(["0"] + [words[f"ESP+{slot}"] for slot in slots] + ["0"] * (room - 1 - len(slots)))
+        given = ", ".join(f"{name}: {kind}" for name, kind in zip(names, params))
+        passed = ", ".join(names)
+        where = {"address": "", "virtual": "method of its object's", "pointer": "function given"}[how]
+        stands = ", ".join("{:#x} ({}::{})".format(va, h["patch"], h["handler"]) for va, h in found)
+        lines += ["", f"    /// {engine_026g.describe(f)}.",
+                  f"    /// Ours at {stands}" + ("." if how == "address" else f"; any other {where} is called as the game's."),
+                  "    ///", "    /// # Safety", "    /// As the game's function's.",
+                  "    #[inline]",
+                  f"    pub unsafe fn {symbol}({'function: NonNull<c_void>, ' if how == 'pointer' else ''}{given})"
+                  f"{'' if ret is None else ' -> ' + ret} {{"]
+        native = (f"raw::{symbol}{engine_026g.NATIVE}({'function, ' if how == 'pointer' else ''}{passed})")
+        if how == "virtual":
+            lines += [f"        let this = {words['ECX']};",
+                      "        // SAFETY: the caller's: a live object, whose first word is its table of methods, as the game's",
+                      "        // own call of this method reads it.",
+                      f"        let asked = unsafe {{ (this as usize as *const *const u32).read().byte_add({f['virtual'][1]:#x}).read() }};"]
+        elif how == "pointer":
+            lines.append("        let asked = function.as_ptr() as usize as u32;")
+        lines += [f"        let mut stack: [u32; {room}] = [{stack}];",
+                  "        let mut regs = Regs::of_call(&mut stack);"]
+        lines += [f"        regs.{a.lower()} = {words[a]};" for a in f["args"] if not a.startswith("ESP+")]
+        lines.append("        let mut xmm = Xmm::ZERO;")
+        if how == "address":
+            (_, h), = found
+            lines.append(f"        at_{h['entry']}(&mut regs, &mut xmm);")
+        else:
+            lines.append("        match asked {")
+            lines += [f"            {va:#x} => at_{h['entry']}(&mut regs, &mut xmm)," for va, h in found]
+            lines += ["            // SAFETY: the caller's; none of ours: the game's own, by its own way.",
+                      f"            _ => return unsafe {{ {native} }},",
+                      "        }"]
+        answer = _answer(ret, f["result"])
+        if answer:
+            lines.append(f"        {answer}")
+        lines.append("    }")
+    lines.append("}")
+    return lines
+
+
+
 def runtime_vtables(tomls=None, hs=None, fields=None):
     """Copies declared by name, with their layout from the raw field table.
 
@@ -1160,7 +1481,7 @@ def installed_vtables(tomls=None, hs=None, fields=None):
                  for t in runtime_vtables(tomls, hs, fields))
 
 
-def rs_text(hs, tables=()):
+def rs_text(hs, tables=(), direct=None):
     originals = {}
     lines = [f"// The Rust hooks' glue ({GENERATED}).",
              "//",
@@ -1369,6 +1690,7 @@ def rs_text(hs, tables=()):
                   "}"]
     lines += on_demand_text(hs)
     lines += variants_text(hs)
+    lines += direct_text(direct or {})
     for table in tables:
         symbol, count = table["symbol"], table["count"]
         lines += ["", f'unsafe extern "C" {{ static {symbol}: [u32; {count + 1}]; }}',
@@ -1442,7 +1764,7 @@ def asm_text(hs, tables=(), exe=None):
         if h["kind"] == "code":
             continue                                   # its own .asm source, not generated here
         if h["kind"] == "lohook":
-            why = f" (the full save: {h['full_save_why']})" if h["save"] == SAVE_FULL else ""
+            why = " (bare)" if h.get("bare") else f" (the full save: {h['full_save_why']})" if h["save"] == SAVE_FULL else ""
             lines += ["", f"; {h['site']:#x} {h['what']}: lohook -> {h['entry']}{why}"] + lohook_entry(h)
             continue
         if h["kind"] == "entry":
@@ -1466,10 +1788,12 @@ def asm_text(hs, tables=(), exe=None):
 
 
 def outputs(tomls=None, functions=None, sites=None, exe=None):
-    tomls = read_tomls() if tomls is None else tomls
     hs = hooks(tomls, functions, sites, exe)
+    tomls = read_tomls() if tomls is None else tomls
+    functions = engine_026g.every_function() if functions is None else functions
+    sites = read_sites() if sites is None else sites
     tables = runtime_vtables(tomls, hs)
-    rust, asm = rs_text(hs, tables), asm_text(hs, tables, exe)
+    rust, asm = rs_text(hs, tables, direct_calls(hs, functions, sites, exe)), asm_text(hs, tables, exe)
     # Windows calls these on a 4-byte-aligned stack. RUST_CALL aligns it for
     # Rust, preserves EAX as the result and pops the stdcall arguments.
     signatures = {"ThreadProc": ["*mut c_void"], "LowLevelHookProc": ["i32", "u32", "*const c_void"]}
@@ -1613,5 +1937,31 @@ def check_layers():
                 raise Bad(f"{where}: a patch module uses `vostok` alone, never `raw`")
 
 
+def direct_table(exe=None):
+    """The rows of engine_026g.tsv whose calls of ours go to our own code, and what stands at each address they can
+    lead to: the one handler written there (a hook that replaces shares its site with nobody), and the handlers that
+    patches have in tables of their own in that function's place (a `vtable` or `callback` hook: nothing is written at
+    the address, the game comes to them by their own entries, and so does a call of ours, which asks the table
+    first). Tab-separated lines."""
+    functions, sites = engine_026g.every_function(), read_sites()
+    hs = hooks(exe=exe)
+    written, beside = {}, {}
+    for h in hs:
+        for member in h.get("chain", [h]):
+            if member["site"] is not None:
+                where = beside if member["kind"] in ("callback", "vtable") else written
+                where.setdefault(member["site"], []).append(f"{member['patch']}::{member.get('handler', 'its own code')}")
+    lines = ["symbol\thow\taddress\tsite\twritten at the address\tin tables of their own"]
+    for symbol, (f, how, found, _) in sorted(direct_calls(hs, functions, sites, exe).items()):
+        lines += [f"{symbol}\t{how}\t{va:#x}\t{h['site_name']}\t{', '.join(written[va])}\t{', '.join(beside.get(va, [])) or '-'}"
+                  for va, h in found]
+    return lines
+
+
 if __name__ == "__main__":
-    raise SystemExit(f"{__file__}: its files are written by every build (python link_026g.py --generate)")
+    import sys
+    if sys.argv[1:] == ["--direct"]:
+        print("\n".join(direct_table()))
+        raise SystemExit(0)
+    raise SystemExit(f"{__file__}: its files are written by every build (python link_026g.py --generate); "
+                     "--direct lists our own calls of what is ours (SRP_026G_EXE names the original exe)")
