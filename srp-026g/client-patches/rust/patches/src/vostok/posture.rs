@@ -132,10 +132,13 @@ impl Body for Mover<'_> {
         unsafe { read(self.player.stagger().value()) }
     }
 
-    fn may_not_sprint(&self) -> bool {
+    fn carries_a_prize(&self) -> bool {
         crate::artefact_hunt::may_not_sprint(&Player { this: self.player, thread: self.thread })
-            // SAFETY: as above.
-            || unsafe { KitModifiers::of_player(self.player, self.thread) }.has(Modifier::MaxCarriedWeightUltimate)
+    }
+
+    fn kit_forbids_sprint(&self) -> bool {
+        // SAFETY: as above.
+        unsafe { KitModifiers::of_player(self.player, self.thread) }.has(Modifier::MaxCarriedWeightUltimate)
     }
 
     fn hands_let_sprint(&self) -> bool {

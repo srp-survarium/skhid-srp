@@ -36,22 +36,26 @@ struct Tuned {
     streak: Streak,
 }
 
+/// Every gun's tick asks here, and most guns have stock values and no row: the rows past `used` are free, so that answer is
+/// as long as the tuned guns are many.
 struct Table {
     tuned: [Option<Tuned>; WEAPONS],
+    /// One past the last row that is taken.
+    used: usize,
     /// A tuned weapon had no room (said once in the log).
     full: bool,
 }
 
 impl Table {
-    const NEW: Table = Table { tuned: [None; WEAPONS], full: false };
+    const NEW: Table = Table { tuned: [None; WEAPONS], used: 0, full: false };
 
     fn row(&mut self, weapon: WeaponId) -> Option<&mut Tuned> {
-        self.tuned.iter_mut().flatten().find(|row| row.weapon == weapon)
+        self.tuned.iter_mut().take(self.used).flatten().find(|row| row.weapon == weapon)
     }
 
     /// `weapon`'s values and its streak (stock and the first for a weapon with none).
     fn of(&self, weapon: WeaponId) -> (Tuning, Streak) {
-        let row = self.tuned.iter().flatten().find(|row| row.weapon == weapon);
+        let row = self.tuned.iter().take(self.used).flatten().find(|row| row.weapon == weapon);
         row.map_or((Tuning::STOCK, Streak::FIRST), |row| (row.tuning, row.streak))
     }
 
@@ -69,9 +73,10 @@ impl Table {
         if tuning == Tuning::STOCK {
             return true;
         }
-        match self.tuned.iter_mut().find(|at| at.is_none()) {
-            Some(at) => {
-                *at = Some(Tuned { weapon, tuning, streak: Streak::FIRST });
+        match self.tuned.iter().position(|at| at.is_none()) {
+            Some(free) => {
+                self.tuned[free] = Some(Tuned { weapon, tuning, streak: Streak::FIRST });
+                self.used = self.used.max(free + 1);
                 true
             }
             None => false,
@@ -79,8 +84,11 @@ impl Table {
     }
 
     fn gone(&mut self, weapon: WeaponId) {
-        for at in self.tuned.iter_mut().filter(|at| at.is_some_and(|row| row.weapon == weapon)) {
+        for at in self.tuned.iter_mut().take(self.used).filter(|at| at.is_some_and(|row| row.weapon == weapon)) {
             *at = None;
+        }
+        while self.used > 0 && self.tuned[self.used - 1].is_none() {
+            self.used -= 1;
         }
     }
 }

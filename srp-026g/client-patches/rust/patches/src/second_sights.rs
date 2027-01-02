@@ -76,19 +76,30 @@ const WEAPONS: usize = 512;
 const LIVES: usize = 60;
 
 /// Every game's sights: the weapons that have two, and each player's states.
+///
+/// Every gun's tick asks whether it has two, and most have one and are in neither list: the entries past a list's `used`
+/// are free, so that answer is as long as the guns in the list are many.
 pub struct Table {
     two: [Option<WeaponId>; WEAPONS],
     paired: [Option<WeaponId>; WEAPONS],
+    /// One past the last entry of each list that is taken.
+    two_used: usize,
+    paired_used: usize,
     lives: [Option<Life>; LIVES],
     /// A weapon with a second sight had no room (said once in the log).
     full: bool,
 }
 
 impl Table {
-    pub const NEW: Table = Table { two: [None; WEAPONS], paired: [None; WEAPONS], lives: [None; LIVES], full: false };
+    pub const NEW: Table =
+        Table { two: [None; WEAPONS], paired: [None; WEAPONS], two_used: 0, paired_used: 0, lives: [None; LIVES], full: false };
 
     fn sights(&self, weapon: WeaponId) -> Sights {
-        if self.two.contains(&Some(weapon)) { Sights::Two } else { Sights::One }
+        if self.two.iter().take(self.two_used).any(|at| *at == Some(weapon)) { Sights::Two } else { Sights::One }
+    }
+
+    fn is_paired(&self, weapon: WeaponId) -> bool {
+        self.paired.iter().take(self.paired_used).any(|at| *at == Some(weapon))
     }
 
     /// `weapon` is made with `sights` (a weapon made anew at an address is
@@ -96,15 +107,17 @@ impl Table {
     fn made(&mut self, weapon: WeaponId, sights: Sights, paired: bool) -> bool {
         self.gone(weapon);
         if paired {
-            let Some(slot) = self.paired.iter_mut().find(|at| at.is_none()) else { return false };
-            *slot = Some(weapon);
+            let Some(free) = self.paired.iter().position(|at| at.is_none()) else { return false };
+            self.paired[free] = Some(weapon);
+            self.paired_used = self.paired_used.max(free + 1);
         }
         if sights == Sights::One {
             return true;
         }
-        match self.two.iter_mut().find(|at| at.is_none()) {
-            Some(at) => {
-                *at = Some(weapon);
+        match self.two.iter().position(|at| at.is_none()) {
+            Some(free) => {
+                self.two[free] = Some(weapon);
+                self.two_used = self.two_used.max(free + 1);
                 true
             }
             None => false,
@@ -112,8 +125,13 @@ impl Table {
     }
 
     fn gone(&mut self, weapon: WeaponId) {
-        for at in self.two.iter_mut().chain(self.paired.iter_mut()).filter(|at| **at == Some(weapon)) {
-            *at = None;
+        for (list, used) in [(&mut self.two, &mut self.two_used), (&mut self.paired, &mut self.paired_used)] {
+            for at in list.iter_mut().take(*used).filter(|at| **at == Some(weapon)) {
+                *at = None;
+            }
+            while *used > 0 && list[*used - 1].is_none() {
+                *used -= 1;
+            }
         }
     }
 
@@ -212,7 +230,7 @@ impl Table {
 static SIGHTS: Lock<Table> = Lock::new(Table::NEW);
 
 pub(crate) fn paired(thread: &Thread, weapon: WeaponId) -> bool {
-    SIGHTS.with(thread, |table| table.paired.contains(&Some(weapon)))
+    SIGHTS.with(thread, |table| table.is_paired(weapon))
 }
 
 pub(crate) fn reload(thread: &Thread, holder: &Holder, committed: Option<Seated>) -> PairReload {

@@ -62,8 +62,10 @@ pub trait Body {
     fn is_overburdened(&self) -> bool;
     /// How much the last hits slow them, 0 or less.
     fn stagger(&self) -> f32;
-    /// Something they wear or have learnt forbids it, or what they carry in a mode that has a prize.
-    fn may_not_sprint(&self) -> bool;
+    /// They carry the prize of a mode that has one: its carrier never sprints.
+    fn carries_a_prize(&self) -> bool;
+    /// Something they wear or have learnt forbids it.
+    fn kit_forbids_sprint(&self) -> bool;
     /// What they hold lets them.
     fn hands_let_sprint(&self) -> bool;
     fn hands_let_jump(&self) -> bool;
@@ -127,13 +129,16 @@ impl Keys {
 /// Hits that slow less than this do not.
 const NO_STAGGER: f32 = 1.0e-5;
 
-/// Whether a body can sprint, whatever its keys.
+/// Whether a body can sprint, whatever its keys. In the order of the game as we ship it (0x2DBF40, the prize's carrier
+/// first): what is asked of a kit puts its numbers of that kind in order, so each is asked where the game asks it, and not
+/// otherwise.
 pub fn can_sprint(body: &impl Body) -> bool {
-    !body.may_not_sprint()
+    !body.carries_a_prize()
         && body.legs() == Legs::Both
         && !body.is_tired()
         && !body.is_overburdened()
         && body.hands_let_sprint()
+        && !body.kit_forbids_sprint()
         && body.stagger().abs() < NO_STAGGER
         && body.has_headroom()
 }
@@ -467,7 +472,10 @@ mod tests {
         fn stagger(&self) -> f32 {
             self.stagger
         }
-        fn may_not_sprint(&self) -> bool {
+        fn carries_a_prize(&self) -> bool {
+            false
+        }
+        fn kit_forbids_sprint(&self) -> bool {
             false
         }
         fn hands_let_sprint(&self) -> bool {
