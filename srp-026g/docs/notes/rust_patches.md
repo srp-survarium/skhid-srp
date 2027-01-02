@@ -307,6 +307,24 @@ kept, the right bytes cleaned):
   What it replaces, and whatever only that code called, is gone: run
   `gone_026g.py <original> --write` after such a hook, and the build writes
   `int3` over what `gone_026g.tsv` lists;
+- a call of ours to a function that is ours: a function that a lohook with
+  `replaces = true` stands at the start of, to its `ret`, is our own code, and
+  a call of it by the game's address would go the game's way in (the jump at
+  the address, the entry's save of the whole machine, the shim, and back). So
+  for each row of `engine_026g.tsv` that can lead to such a function the build
+  makes a function of the row's own name (`vostok::direct`, in the generated
+  glue; `raw` hands it on in the place of the game's, which it has as
+  `<name>_native`): it lays out the registers and the stack's words that the
+  row's arguments are to the game, as the entry would have saved them, and
+  calls the handler. A row of an address goes there always; a virtual row asks
+  the method in the object's table first, and a `pointer` row the function it
+  is given, and both call the game's own for any that is not ours. Nothing of
+  a patch changes for it, and no patch need know which of its neighbours is
+  Rust. A hook that replaces shares its site with nobody (the generator refuses
+  an `order` on one), so the handler is all that hangs on the address. Left to
+  the game's address: a function whose exit is no `ret` of the row's cleanup, a
+  site that holds a register the row does not give or the word of its return
+  address, an answer in ST0;
 - `code`: a hand-written cave the site jumps to, linked into `patches.code`
   with a byte limit (the escape hatch for what no typed kind fits);
 - `lohook`: a detour jumped to from a span (>= 5 bytes, branch-free so
