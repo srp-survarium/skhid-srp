@@ -3,7 +3,7 @@
 vostok/exact_world.rs; ../docs/notes/desync_capture.md), in the default build
 beside the original exe.
 
-    python check_exact_world_026g.py <original survarium.exe>
+    python check_exact_world_026g.py <original survarium.exe> [--patched <built exe>]
 
 Requires Python `unicorn`. Its two sites run from their entry, on a made-up
 history item, hash() frame, network client, options holder, packet pool and
@@ -183,8 +183,11 @@ def chunks(sent):
 
 def main():
     original = open(sys.argv[1], "rb").read()
-    code = open(base.default_bin("section"), "rb").read()
-    built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
+    if sys.argv[2:3] == ["--patched"]:
+        built = open(sys.argv[3], "rb").read()
+    else:
+        code = open(base.default_bin("section"), "rb").read()
+        built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
     failed = 0
 
     def case(what, ok, detail=""):

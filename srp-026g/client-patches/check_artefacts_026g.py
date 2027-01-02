@@ -2,7 +2,7 @@
 """Run the original's and patch 54's artefact code on made-up artefacts,
 configs, players and inventories.
 
-    python check_artefacts_026g.py <original survarium.exe>
+    python check_artefacts_026g.py <original survarium.exe> [--patched <built exe>]
 
 Requires Python `unicorn`. The exe's sections are loaded as they are, and
 the game's own code runs: a Spring's loader 0x33ACF0 with the config lookup
@@ -607,9 +607,12 @@ def run(data, patched):
 
 def main():
     original = open(sys.argv[1], "rb").read()
-    code = open(base.default_bin("section"), "rb").read()
-    late_join = open(base.late_join_bin(), "rb").read()
-    patched, _ = base.build(original, "section", code, None, late_join)
+    if sys.argv[2:3] == ["--patched"]:
+        patched = open(sys.argv[3], "rb").read()
+    else:
+        code = open(base.default_bin("section"), "rb").read()
+        late_join = open(base.late_join_bin(), "rb").read()
+        patched, _ = base.build(original, "section", code, None, late_join)
     for data, name in ((original, "the original"), (patched, "the build")):
         print(f"patch 54, {name}: {run(data, data is patched)} checks as expected")
 

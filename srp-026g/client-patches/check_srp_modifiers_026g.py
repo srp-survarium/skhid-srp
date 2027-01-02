@@ -2,7 +2,7 @@
 """Run patch 229, srp's own player modifiers (rust/patches/src/srp_modifiers.rs, vostok/srp_modifiers.rs;
 ../docs/notes/srp-modifiers.md), through a kit's life in the default build beside the original exe.
 
-    python check_srp_modifiers_026g.py <original survarium.exe>
+    python check_srp_modifiers_026g.py <original survarium.exe> [--patched <built exe>]
 
 Requires Python `unicorn`. A made-up player (check_movement_bonuses_026g.py's: two kits of 68 floats and
 node lists, its speed tables) and items made from configs at the constructors' entries (armor::armor
@@ -420,8 +420,11 @@ def check_head_pain(original, built):
 
 def main():
     original = open(sys.argv[1], "rb").read()
-    code = open(base.default_bin("section"), "rb").read()
-    built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
+    if sys.argv[2:3] == ["--patched"]:
+        built = open(sys.argv[3], "rb").read()
+    else:
+        code = open(base.default_bin("section"), "rb").read()
+        built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
     stock, build, model = Life(original, False), Life(bytes(built), True), Model()
     failed = 0
     check_grenade_times(stock, False)
