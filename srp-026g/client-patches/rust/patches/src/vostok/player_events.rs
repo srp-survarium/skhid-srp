@@ -16,7 +16,7 @@ use super::hook::Thread;
 use super::match_statistics::{self as statistics, Source};
 use super::world::{Player, floats, player_of, read, write_floats};
 use super::world_event::{self, Kind};
-use super::{medical, zones};
+use super::{medical, stamina, zones};
 use crate::raw::{self, site};
 
 /// The number of no place.
@@ -196,6 +196,14 @@ impl<'t> Kill<'t> {
 
     pub fn victim(&self) -> &Player<'t> {
         &self.victim
+    }
+
+    /// Who killed hears of it first: a skill may fill their stamina for a kill (0x2DA17E..0x2DA1B1).
+    pub fn boost_killer(&self) {
+        if let Some(killer) = self.by.and_then(|by| by.player) {
+            // SAFETY: `new`'s contract: who plays at a place of the match is live.
+            unsafe { stamina::killed_somebody(killer, self.now) };
+        }
     }
 
     /// What the kill feed says it was.
