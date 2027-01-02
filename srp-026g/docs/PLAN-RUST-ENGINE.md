@@ -74,7 +74,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2m | The match: who is in what: sensors, zones and anomalies; what players use; ammo crates | **written**, built into #5148's exe (patches 510 to 514); its check has not run there, and had not passed before |
 | 2n | The match: batteries: who takes one, carries it, strikes with it, throws it and puts it in, and the teams' containers | **written**, built into #5148's exe (patches 515, 516); its check has not run there, and had not passed before |
 | 2o | The match: what a player has: the slots of a kit, its weight, its keys, what comes of it from the profile and goes back, a crate's fill | **written**, built into #5148's exe (patches 517, 518); its check has not run there, and had not passed before |
-| 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **written**, built into #5148's exe (patches 519 to 521); its check has not run there, and had not passed before |
+| 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **written**, built into #5148's exe (patches 519 to 521); its check has not run there, and had not passed before. The head of a player's kept state is rows of the match's state on `feat/theseus-match-state-parts` ("The head's second stage", 2027-01-02): written and built, not played; the checks that save or load a player alone do not run on that design yet |
 | 2q | The match: its world: it goes on from step to step, is saved and is loaded | **written**, built into #5148's exe (patches 522, 523); its check has never run |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
@@ -1034,17 +1034,45 @@ is a time.
   - *Not built*: the hash kept beside a kept part and taken from the room a part is the same as (how often a part is
     unchanged between two ticks is a game's number: the replays say it first); the game's use; the switch with its
     tools (`world_check`'s recordings hold reports, the scripted clients report, the end-to-end test).
-- *The head's second stage* (the next exe's): the head's rows are the kept state. (1) The check's context gets each
-  place's profile (how many items) where a world of another game is read, so `wire::part::heads` reads one
-  (`world_check::Match::context`; the kits and the map's objects come with the items and the objects). (2) A save
-  gathers the head always (`player_rows`), and the save's own writers of the head's values are not called: the kits
-  (`world_state::save_players`), the pickup record (`weapon_pickup::on_save`), the head's part of
-  `player_state::everything`, `stamina::write`, and the inventory's header in `Supplies::save`; the items and the rest
-  go on into the state's bytes. (3) A load takes the same values from the rows where it read them
-  (`player_state::Reading::life`, `kit`, `Supplies::load`'s header, `stamina::take`, `weapon_pickup::on_load`), in the
-  order it has. (4) `player_history_item::serialize` (0x33FDE0) is handed the head's bytes made of the kept rows before
-  the state's own (as `world_bytes.bullets` does). (5) `Heads` into `OURS`; a carried battery's rows are gathered with
-  the battery's part's help first (`engine_battery_serialize`'s values). The shadow check stays as the proof of (2).
+- *The head's second stage* (2027-01-02: **written and built**, not played; `vostok/player_rows.rs`): `Heads` is one
+  of `OURS`. The head's rows are the kept state, and the game's kept state holds the items and the rest alone.
+  - *The check's context has each place's profile* (`world_check::Match`, filled by `world_context` from the match's
+    places: the kits a place has a player for, and its profile's item count), so `wire::part::heads` reads a world's
+    heads with it, without the kits. The check reads a state's head with the same count: what passes is what is read.
+  - *A save* (`player_rows::save_head`, at the head's place in a player's save): the head is gathered from the objects
+    into the rows of its place, the kits from the place's entry. No writer of a value is called (the kits in
+    `world_state::save_players`, the pickup record, the head's part of `player_state`, `stamina::write`, the
+    inventory's header). The game's own writers of both streams are called where they were, so what this game keeps
+    for itself is written as before: the player's effects, who shows them, and a carried battery with its portable
+    object. What they write of the world goes into the state's buffer and is taken out again: the effects' time and
+    two empty lists (held against the row; anything else stops the game), and the battery's record, which is read
+    into its rows by the format's view of it (`wire::decode_carried`). The heads of the places that are not in the
+    world are emptied; `Host::keep` keeps the heads where the players are saved.
+  - *A load* (`world_state::Loading::players`, then `player_rows::Head`): `Host::restore` before the first player; the
+    kits of the place, then each value where its loader read it of bytes, in that order: the pickup record
+    (`weapon_pickup::on_load`), the amounts, the life and the look, the effects' time through the game's readers of
+    both streams (a reader over twelve bytes made of the row), what the hands hold and take next, the stamina
+    (`stamina::put`) and the inventory's header (`Supplies::load_header`, which asks a source value by value: a
+    world's bytes or the rows, one function for both orders). A carried battery goes through its own reader, over its
+    record written of the rows (`wire::encode_carried`).
+  - *A world's bytes* (`world_bytes.head`, `player_serialized_state::serialize` 0x33FD00): the game's writer is called
+    with a record whose bytes are the head's, made of the kept rows, then the state's own. A place the state has
+    nothing of is written as the game writes it.
+  - *A world of another game*: the heads are read where the world is (`Host::receive`), which also notes where each
+    state's items begin; behind the state's own reader of a player (`world_read.head`, 0x33FEF3) the head's bytes are
+    taken out of the state. Each part of ours is said to be as read the first time its adapter asks it, so the
+    bullets are bound behind the heads as they were alone.
+  - *The proof in the game* (`SKHID_CHECK_ROWS=1`): a save writes the whole head by the writers it had, at their
+    places, holds the rows' bytes against it and takes it out; a load gathers each value again right where it was put
+    back and holds it against the row (an object or an artefact the world has none of under its number is none, as
+    the loader has it; of a carried battery the number alone). Not held at a load: the kits and the pickup record,
+    which are handed on as they are, and a carried battery's record, which its own reader takes.
+  - *Open*: a replay on the exe, plain and with the switch. `check_world_026g.py`, `check_world_roundtrip_026g.py`
+    and every check that saves or loads one player alone (`whole_life_026g.py`) do not run on this design: they need
+    the match's state begun, the heads kept or read into a state's room and restored by the world's load before a
+    player's, what a save gathered read back through `world_bytes.head`, stand-ins for the effects' two writers and
+    readers that write and take their twelve bytes, and each place's profile in their made-up match (the work log
+    has the list).
 - *The statistics, when their turn comes* (after the players: under a hash of the rows about 14 million instructions a
   second at 16 places, and the most code in other parts' files). On #5148's exe a save with statistics is 85,461
   instructions and a load 46,516, against 4,126 and 6,332 without (a stand-in match of 16 places, counted under
@@ -1761,6 +1789,8 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2p | A bullet whose shooter has no player any more hits somebody | No mark is made. The original stops with a fault | Nobody is there to see it | patch 521 |
 | 2p | A kill's record of the killer's own last hit (+73Ch), and the unused numbers beside a death in the statistics | Not written, not computed | Nobody reads them | patch 521 |
 | 2p | The word before the memory of a loaded world's clips (FFBDDDDDh) | Not written | It marks an array for a debugger | patch 520 |
+| 2p | A player who has an effect of its own or a hit effect where it is saved, or carries a battery whose record the world's format has no view of (a user who is not its carrier, a container past the rule's two, a clip to wait for that is none of its two) | The game stops with a report at the save. Revision 118 wrote the state, and the match server refused the world it was in | The head of a state is rows, which hold what the format's check lets through; none of 269,438 recorded states has such an effect | patch 520, the state in Rust |
+| 2p | A world of another game with a player at a place this game has no player for, in a kit this game has no player for, or whose state's head is not as long as the place's profile says | Refused before the load, and a new one asked for. Revision 118's check took any of a profile's three kits and any count of items that fits the state, and the load read the state with the place's own count | The heads are read into rows with the place's profile, and the check reads with what the reader reads with | patch 87, the state in Rust |
 | 2q | A game started with `-dump_game_states_start_time` or `-dump_all_game_states_occurances` | No file of a step's state is written (tick_events 0x2D2357..0x2D242A called dump_game_state 0x3285D0) | Two debug keys nobody starts a game with: a tick's world is written by `SKHID_WORLD_DUMP`, and `-dump_hashes` says each stop's hash as before | patch 522 |
 | A1 | A bone's turn, and its scale | A sine, a cosine, an arc tangent, an arc cosine or a power in a million may differ by its last bit; in 40,000 trees of clips none did | Our own functions, the same on every player's machine | patch 560 |
 | A1 | A clip with fewer than two knots in a channel, with knots that go down, or shorter than its own offsets say | The game stops with a report. The original reads whatever is behind it, or looks for ever | No clip of the game is so: all 1,214,721 channels of the 2,645 clips in its files and patches have two knots or more, in order | patch 560 |

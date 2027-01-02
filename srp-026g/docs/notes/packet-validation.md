@@ -109,6 +109,15 @@ These contexts omit profiles, inventory and map objects, so this is current-form
 compatibility evidence, not complete semantic validation. Older version-4 pickup
 records from `private/live-worlds-1c0ebd31` are a different protocol baseline.
 
+On the branch where the players' heads are rows of the match's state
+(PLAN-RUST-ENGINE.md, "The head's second stage", 2027-01-02; not released) the game's
+context has the places' profiles: for each place the kits it has a player for and its
+profile's item count (`vostok/world_context.rs`). Its check then walks a state's head
+with the place's own count and holds the two kit bytes to kits with a player, as the
+server's does; the kits' items, the inventory and the map's objects it still has not.
+`drift_dump`'s contexts have no profiles: they stand for the game's check as it was,
+and `world-drift` has not run against the new one.
+
 On revision-50 main all **3,920** worlds of the 2026-11-05 local tests (rev49/50
 builds: the 8v8 bot rooms, Blackout, Research, Team Deathmatch, battery soak
 runs; `private/local-clients-{49,room-bots,blackout,soak,repro,rgd,sights,map-names}`)

@@ -3,6 +3,83 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## The match's state: the players' heads are rows
+
+2027-01-02, `feat/theseus-match-state-parts` (#5178). For #5145. PLAN-RUST-ENGINE.md, "The match's state in Rust: how",
+"The head's second stage".
+
+- Written and compiled (`tools/port compile`, clean; `cargo check -p match-state --tests`):
+  - `Part::Heads` is one of `match_host::OURS`. A save gathers a player's head from the game's objects into the rows of
+    its place and keeps the heads with the state; a load restores them and puts each value back where its loader read
+    it of bytes; the game's kept state holds a player's items and the rest alone (`vostok/player_rows.rs`).
+  - A carried battery is gathered too: its own writer writes its record, which the format's view reads into the rows
+    (`match_state::wire::decode_carried`), and its own reader takes the record written of the rows at a load.
+  - The game's own writers and readers of both streams (the player's effects, who shows them, a carried battery with
+    its portable object) are called where they were: what this game keeps for itself is written and read as before.
+  - A world's bytes: `world_bytes.head` (0x33FD00), the head's bytes of the kept rows before the state's own. A world
+    of another game: the heads read at `world_load.read` with the check's context, which has each place's profile now
+    (`world_check::Match::profiles`), and taken out of the state behind its reader (`world_read.head`, 0x33FEF3).
+  - `SKHID_CHECK_ROWS=1`: a save writes the whole head with the writers it had and holds the rows' bytes against it; a
+    load holds each value, gathered again where it was put back, against its row.
+  - `match-state`: the head's reader asks no kits; `wire::head_len`, `decode_carried`, `encode_carried`.
+    `srp-validate`: `CarriedBattery::of_record`. re-kit: 0x33FD00 and 0x33FD80 with their registers.
+- Built: `tools/port exe` of the branch at fff6099cc2, through the machine's queue: SHA-256
+  `f0ac8b58c380033e25baed3b3e2c0b8e0b76217dd6c828f8c0e67ea6ead1a652`, 18,555,000 bytes, its arena 0x55FB8C bytes of
+  the limit's 0x560000 (0x559B8C before the heads). A first link failed: two of the check's words wrote a number with
+  a point, and the arena has no writer of one (`__udivdi3`); they say the bits now.
+- Run, on this machine's CPU, the original against the built exe, rows of the bullets' checks by groups (the heads are
+  kept, restored and read of a world with nobody in it around every one of them):
+
+  | what | rows | differ |
+  |---|---|---|
+  | `check_bullet_manager_026g.py`, group 0 | 300 | 0 |
+  | `check_bullet_flight_026g.py`, group 0 (239 of a bullet's ticks, 61 of a bullet and its world's bytes) | 300 | 0 |
+  | `check_bullet_manager_026g.py`, group 1 | 300 | 0 |
+  | `check_bullet_flight_026g.py`, group 1 (236 and 64) | 300 | 0 |
+
+- Not run: any game or replay, so no player's head was ever gathered, kept, put back or written by this exe; `cargo
+  test` of any crate; clippy; the bullets' whole checks (20,000 rows each, and what they tell) on this exe;
+  `world-check` and `world-drift`.
+- Played: no. Released: no.
+
+### What the checks of a player's save and load need on this design
+
+`check_world_026g.py`, `check_world_roundtrip_026g.py` and the checks that save or load one player alone through
+`whole_life_026g.py` (arms race, artefact carry, artefact skills, player life, research, modifiers, tank autostart,
+weapon pickup) run `player_state.save` and `player_state.load` by themselves. Those sites are no longer a player's
+whole state. Not changed, and nothing of them narrowed; they need:
+
+1. The match's state begun before any save or load: `match_core.made` (0x2D5603) with VirtualAlloc answered, as
+   `check_bullet_flight_026g.py`'s `Match.stage` does (`RETURNS`, `HOST`, `VIRTUAL_ALLOC`).
+2. A load's head in the rows: they get there by `world_state.load`'s first step (the heads restored) from a state's
+   room, which a `world_state.save` fills, or `world_load.read` with a core whose rules make a context and whose
+   places have their kit players and profiles; and `world_read.head` behind each player read into the state. So the
+   world's load runs around the player's, with stand-ins for what it calls beside the players.
+3. What a save gathered, read back: `world_state.save`'s players, then `world_bytes.head` (0x33FD00 through
+   0x33FDE0) over the state's place with a writer. The pickup record the round trip compares is in those bytes.
+4. `whole_life_026g.py`'s stand-ins for the effects' writer and reader (0x2DDAD0, 0x2DDDF0: they return at once)
+   and the presenter's: a save holds their twelve bytes of a world against the row, and a load hands them twelve.
+5. The made-up matches' profiles: the check of a world reads each state with its place's item count and kits
+   (`check_world_check_026g.py` and the round trip's `world_load.unpacked` too). The context reads every kit player's
+   profile (+6B8h) and its item count (+1564h): `check_world_026g.py`'s stand-in players are 10h bytes, and the round
+   trip's share one profile whose count is not every recorded state's.
+6. The round trip's coverage table: rows for 0x33FD00 (8 bytes) and 0x33FEF3 (6), and the bullets' sites.
+
+### Found
+
+- The arena cannot write a number with a point: core's float formatting needs `__udivdi3`, which nothing links. A
+  panic's words say bits, or whole numbers.
+- A save zeroes two kilobytes of room for the check's bytes whether or not the switch is on (`save_head`): for the
+  speed pass.
+- To watch in the first games: the check of a world now refuses a world that has a player at a place, or in a kit,
+  this game has no player for (the Differences). A late join and a resync are where a roster and a world meet.
+
+### Handoff
+
+- A replay on the exe, plain against revision 118's hashes and with `SKHID_CHECK_ROWS=1`; a battery mode among them.
+- The checks above on the staged match.
+- The items and the rest, the same way: gathered at their place, the state's bytes shorter by them.
+
 ## The match's state: a world's number over its rows, the bullets' whole checks, the next format's design
 
 2027-01-02, `feat/theseus-match-state-parts` (#5178, a draft onto #5156). For #5145. PLAN-RUST-ENGINE.md, "The hash of a
