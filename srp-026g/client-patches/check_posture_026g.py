@@ -34,6 +34,10 @@ LEFT_ON_THE_STACK = frozenset(0x260 + 0x30 * way + at for way in range(3) for at
 #: The game's console setting of a long jump, which its startup.cfg may set: at this share of the most a step goes, or
 #: faster, a jump forward is a long one. A row sets it to something else, in both exes: no port has it as a constant
 LONG_JUMP_FACTOR = 0xA710D4
+#: and the setting of how long the clips before a jump out of a sprint take to come in, s, which hurries the step before
+#: it: 0.1 in the exe, 0.040 in the game's startup.cfg (a port had 0.1 as a constant, and every such jump parted from the
+#: released game)
+JUMP_PREPARE = 0xA6FB48
 #: where a player has the clips that play: what is counted there is who looks at them
 PLAYING = 0xE850
 #: the numbers of a kit that the game has no use for, and our own skills and modifiers have
@@ -116,6 +120,7 @@ class Moving(Whole):
                 self.pours(at, word(OF_A_CALL) + word(0) + word(name) + word(0))
         self.is_well()
         program.write(LONG_JUMP_FACTOR, struct.unpack("<I", floats(rng.choice((1.0, 1.0, 0.1, 2.5))))[0])
+        program.write(JUMP_PREPARE, struct.unpack("<I", floats(rng.choice((0.04, 0.04, 0.1, 0.25))))[0])
         # they go aside too, and up a slope; how their speed is mixed of a walk's and of one who aims
         for at, most in ((FALLING - 4, 9), (FALLING + 4, 9), (NORMAL, 3), (NORMAL + 8, 3)):
             program.write(self.controller + NUMBERS + at, struct.unpack("<I", floats(rng.uniform(-most, most)))[0])
