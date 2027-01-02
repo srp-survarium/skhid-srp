@@ -28,8 +28,17 @@ world is to be taken over its rows", and `docs/notes/world-rows-format.md`.
 - Not run: any game or replay on an exe of this branch (the play lane's exe stopped at the first armoured player; the
   fixes are merged here since; the exe on them is built, SHA-256 b4d2a1b5...d3e8, and waits for its replays).
 
+- After the first replay (the play lane's, on the exe of 4a07d53365): it stopped at a match's start, at the assert that
+  the manager's three words in the game are the state's. `game_world_core::clear` (0x2D0550; a match's start, every
+  world read, an unload) writes the bullets' time itself at 0x2D078C. Fixed with the site `bullets.cleared`; the
+  manager's check calls that site alone (on the exe without the fix its rows stop at the assert). The three whole
+  checks on the exe with it (SHA-256 126c5937...67b6, the branch at 6b66c998e0): all pass, 20,000 rows each, 682 of
+  682, 71 of 71 and 58 of 58 told. A patch's panic says its words in the log now.
+
 ### Found
 
+- The staged checks call sites alone and cannot see a writer in the game's real order of calls: the world's clear was
+  one. A replay is the only proof of that order.
 - Over today's rows the hash is twice as cheap as over the bytes, not twenty times: most rows are states and options
   fed value by value, at about thirty instructions a value. Rows that are their bytes, and a stream that takes a small
   value in a few instructions, are what is left to do.
