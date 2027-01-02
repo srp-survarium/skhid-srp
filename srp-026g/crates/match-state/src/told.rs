@@ -288,6 +288,18 @@ impl Sink for Stream {
     fn takes_rows_whole(&self) -> bool {
         Stream::takes_rows_whole(self)
     }
+
+    fn word(&mut self, word: u32) {
+        Stream::word(self, word);
+    }
+
+    fn half(&mut self, half: u16) {
+        Stream::half(self, half);
+    }
+
+    fn byte(&mut self, byte: u8) {
+        Stream::byte(self, byte);
+    }
 }
 
 /// The function's five numbers.
@@ -377,17 +389,46 @@ impl Stream {
         self.holds = rest.len() as u8;
     }
 
-    /// Feeds a number of 32 bits, least byte first.
+    /// Takes the held stripe, which is full.
+    fn stripe_held(&mut self) {
+        let held = self.held;
+        stripe(&mut self.lanes, &held);
+        self.striped = true;
+        self.holds = 0;
+    }
+
+    /// Feeds a number of 32 bits, least byte first. A small value goes straight into the held stripe where it fits:
+    /// most of a world that is not a whole column is fed one value at a time.
     pub fn word(&mut self, word: u32) {
-        self.bytes(&word.to_le_bytes());
+        let holds = usize::from(self.holds);
+        let Some(room) = self.held.get_mut(holds..holds + 4) else { return self.bytes(&word.to_le_bytes()) };
+        room.copy_from_slice(&word.to_le_bytes());
+        self.fed = self.fed.wrapping_add(4);
+        self.holds += 4;
+        if self.holds == 16 {
+            self.stripe_held();
+        }
     }
 
     pub fn half(&mut self, half: u16) {
-        self.bytes(&half.to_le_bytes());
+        let holds = usize::from(self.holds);
+        let Some(room) = self.held.get_mut(holds..holds + 2) else { return self.bytes(&half.to_le_bytes()) };
+        room.copy_from_slice(&half.to_le_bytes());
+        self.fed = self.fed.wrapping_add(2);
+        self.holds += 2;
+        if self.holds == 16 {
+            self.stripe_held();
+        }
     }
 
     pub fn byte(&mut self, byte: u8) {
-        self.bytes(&[byte]);
+        // Fewer than 16 are held: there is room for one more.
+        self.held[usize::from(self.holds) & 15] = byte;
+        self.fed = self.fed.wrapping_add(1);
+        self.holds += 1;
+        if self.holds == 16 {
+            self.stripe_held();
+        }
     }
 
     /// The number of all that was fed.

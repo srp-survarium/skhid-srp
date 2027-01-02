@@ -147,12 +147,34 @@ mod game {
         }
     }
 
+    /// A panic's words, as many as fit: a panic has no heap to make them in.
+    struct Said {
+        words: [u8; 480],
+        len: usize,
+    }
+
+    impl core::fmt::Write for Said {
+        fn write_str(&mut self, more: &str) -> core::fmt::Result {
+            let mut takes = more.len().min(self.words.len() - self.len);
+            while !more.is_char_boundary(takes) {
+                takes -= 1;
+            }
+            self.words[self.len..self.len + takes].copy_from_slice(&more.as_bytes()[..takes]);
+            self.len += takes;
+            Ok(())
+        }
+    }
+
     #[panic_handler]
     fn panic(info: &core::panic::PanicInfo) -> ! {
         use crate::vostok::log::{Piece::*, line};
+        // What the panic says is what tells its cause in one run: the log gets it with the place.
+        let mut said = Said { words: [0; 480], len: 0 };
+        let _ = core::fmt::write(&mut said, format_args!("{}", info.message()));
+        let words = core::str::from_utf8(&said.words[..said.len]).unwrap_or("");
         match info.location() {
-            Some(at) => line(&[Text("a patch panicked at "), Text(at.file()), Text(":"), Dec(at.line())]),
-            None => line(&[Text("a patch panicked")]),
+            Some(at) => line(&[Text("a patch panicked at "), Text(at.file()), Text(":"), Dec(at.line()), Text(": "), Text(words)]),
+            None => line(&[Text("a patch panicked: "), Text(words)]),
         }
         // `ud2` faults; the crash reporter takes it, our address in the log.
         unsafe { core::arch::asm!("ud2", options(noreturn)) }

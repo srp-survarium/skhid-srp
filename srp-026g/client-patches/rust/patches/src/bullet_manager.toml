@@ -11,6 +11,11 @@ site = "bullets.made"
 handler = "on_made"
 order = 0
 
+# where the world is cleared to its first time it writes the bullets' time: the state's, which is written first
+[[hook]]
+site = "bullets.cleared"
+handler = "on_cleared"
+
 # a bullet's shell names a live gun of its config: one that is destroyed is named no more
 [[hook]]
 site = "sights.destroyed"

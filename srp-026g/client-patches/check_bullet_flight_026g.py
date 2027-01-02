@@ -88,7 +88,11 @@ OPENS, KEEPS, BECOMES, READS = (OURS + 0x600 + 0x40 * n for n in range(4))
 #: where a world of another game is read, which returns behind its first instructions; the game's reader and writer of a
 #: state's bytes; the room the process hands for the match's state, and the import that asks for it
 MADE_MATCH, MADE_BULLETS, READ_WORLD, READ_STATE, WRITE_STATE = 0x2D5603, 0x322739, 0x2D0B70, 0x324D80, 0x324BE0
-RETURNS = ((MADE_MATCH + 6, b"\xC3"), (MADE_BULLETS + 6, b"\xC3"), (READ_WORLD + 6, bytes.fromhex("89EC5DC21000")))
+#: where the world's clear (0x2D0550: a match's start, a world read, an unload) writes the bullets' time, the manager in
+#: ECX and the time in EAX, with a return behind that one instruction in both exes
+CLEARED = 0x2D078C
+RETURNS = ((MADE_MATCH + 6, b"\xC3"), (MADE_BULLETS + 6, b"\xC3"), (READ_WORLD + 6, bytes.fromhex("89EC5DC21000")),
+           (CLEARED + 6, b"\xC3"))
 HOST, HOST_ROOM, VIRTUAL_ALLOC = world.CORE + (world.ROOM + 0xFFFF & ~0xFFFF), 0xE80000, 0x87015C
 RESPAWN_RULE = 0xA16084
 #: where a state has the physics world's part: 4000h of room, then what says how much of it is taken
@@ -411,6 +415,10 @@ class Match:
         # a yes or a no is a byte: the rest of its word is whatever it was
         program.call(EMIT, self.manager, program.put(f32(*(start or vector(rng, 200)))), program.put(f32(*velocity)), data, self.now,
                      shooter + OWNER, shooter + IGNORED, 0xAB00 | self.quiet, edi=self.gun)
+
+    def clear(self, now=50):
+        """The world is cleared to its first time, as at a match's start: it writes the bullets' time, whoever is in the air."""
+        self.program.call(CLEARED, ecx=self.manager, eax=now)
 
     def tick(self, ms, moves=1):
         """The bullets fly on."""

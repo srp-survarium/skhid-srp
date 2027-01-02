@@ -88,6 +88,9 @@ def of_a_match(rng):
         program.dump("chance", "the bullets' time", 4, esi=match.manager + 0xB4)
         program.dump("tracers", "which bullets have a tracer", 32, esi=TRACERS)
 
+    if rng.random() < 0.5:                                             # a match's start: the world is cleared before its first
+        match.clear()                                                  # step, and says the bullets' time
+        words()
     if reads:                                                          # every bullet of the world that is read is in the air:
         shots(rng.randrange(1, 7))                                     # no tick took one out before it is kept
     elif fills:                                                        # more than there is room for: the oldest give way
@@ -107,6 +110,9 @@ def of_a_match(rng):
         shots(rng.randrange(3), still=False if fills else None)
         for _ in range(rng.randrange(1, 3)):
             match.tick(rng.choice((50, 50, rng.randrange(1, 200))))
+        words()
+    if rng.random() < 0.15:                                            # and again with bullets in the air, as before a world
+        match.clear(rng.choice((50, 50, 0, 0x7FFFFFFF)))               # is read: their time is the world's, they stay
         words()
     if loads and fills:                                                # the room for what is compared holds two such worlds,
         match.keep(1)                                                  # not four: its bytes were compared when it was full

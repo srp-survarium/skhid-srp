@@ -19,6 +19,13 @@ pub fn on_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The world is cleared to its first time, and sets the bullets' time: at a match's start, before a world is read, and
+/// at a match's unload.
+pub fn on_cleared(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    bullet_manager::cleared(ctx);
+    Flow::Continue
+}
+
 pub fn on_tick(ctx: &mut Context<'_>) {
     if let Some((mut bullets, now)) = bullet_manager::ticked(ctx) {
         bullets::fly(&mut bullets, now);

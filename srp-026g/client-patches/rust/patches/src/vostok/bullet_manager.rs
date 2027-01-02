@@ -180,6 +180,18 @@ pub fn ticked<'t>(ctx: &'t Context<'_>) -> Option<(Bullets<'t>, GameTime)> {
     }
 }
 
+/// The world's clear writes the bullets' time (`bullets.cleared`): the time is the state's, so the state has it first;
+/// the game's own write of the same word follows.
+pub fn cleared(ctx: &Context<'_>) {
+    use site::bullets_cleared as at;
+    // SAFETY: where clear writes the manager's time ECX is the manager, alive as its world is, and EAX the time.
+    unsafe {
+        let manager = at::manager(ctx).expect("bullets: whose time the world clears");
+        let now = GameTime(at::time(ctx));
+        Bullets { manager, thread: ctx.thread() }.head(|head| head.time = now);
+    }
+}
+
 pub fn emitted<'t>(ctx: &'t Context<'_>) -> (Bullets<'t>, Shot) {
     use site::bullets_emit as at;
     // SAFETY: at emit_bullet's start EDI is the gun and the rest on the stack, all alive for the call.
