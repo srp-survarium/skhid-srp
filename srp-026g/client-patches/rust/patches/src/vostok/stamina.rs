@@ -328,11 +328,23 @@ pub fn load(ctx: &mut Context<'_>) {
 pub(super) unsafe fn take(stamina: Option<raw::PlayerStamina>, thread: &Thread, reader: Option<raw::BufferReader>) {
     // SAFETY: the caller's.
     unsafe {
-        let kept = Kept::of(stamina, thread);
         let saved = RuleReader::from_raw(thread, reader).parse(Saved::read);
         let saved = saved.expect("stamina: a world that ends in a stamina");
-        kept.become_state(&saved.state);
-        for (node, value) in [(kept.raw.spending(), saved.spending), (kept.raw.movement(), saved.movement)] {
+        put(stamina, thread, &saved.state, saved.spending, saved.movement);
+    }
+}
+
+/// It is as a world has it, by the world's values themselves: its state, and what the carried weight made of the price of
+/// a sprint and of the speed. For a world whose players' heads are rows of the match's state (`player_rows`).
+///
+/// # Safety
+/// As [`live_anew`].
+pub(super) unsafe fn put(stamina: Option<raw::PlayerStamina>, thread: &Thread, state: &Stamina, spending: f32, movement: f32) {
+    // SAFETY: the caller's.
+    unsafe {
+        let kept = Kept::of(stamina, thread);
+        kept.become_state(state);
+        for (node, value) in [(kept.raw.spending(), spending), (kept.raw.movement(), movement)] {
             kept.kit.link(node);
             kept.kit.set(node, value);
         }

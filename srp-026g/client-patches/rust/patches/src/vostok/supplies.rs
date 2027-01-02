@@ -478,16 +478,33 @@ impl<'t> Supplies<'t> {
     }
 
     pub(super) fn save(self, writer: Option<raw::BufferWriter>, effects: Option<raw::BufferWriter>) {
+        self.save_header(writer, effects);
+        self.save_items(writer, effects);
+    }
+
+    /// The record of the battery that is carried, by the battery's own writer, which also writes what this game keeps of
+    /// it for itself: where the record begins in the writer's bytes. None for who carries none, and nothing written.
+    pub(super) fn save_carried(self, writer: Option<raw::BufferWriter>, effects: Option<raw::BufferWriter>) -> Option<usize> {
         // SAFETY: `of`'s contract; the writer is the live one of the world that the thread saves, and a carried battery is live.
+        unsafe {
+            let battery = self.raw.carried()?;
+            let packet = writer.expect("supplies: a world").packet_buffer().expect("supplies: a writer's packet");
+            let begins = read(packet.count()) as usize;
+            raw::engine_battery_serialize(Some(battery), writer, effects);
+            Some(begins)
+        }
+    }
+
+    /// What a world has of them before their items, the end of a player's head: where the record of a carried battery
+    /// begins in the writer's bytes, as [`Supplies::save_carried`] says it.
+    pub(super) fn save_header(self, writer: Option<raw::BufferWriter>, effects: Option<raw::BufferWriter>) -> Option<usize> {
+        // SAFETY: `of`'s contract; the writer is the live one of the world that the thread saves.
         unsafe {
             let to = Saving::of(writer, c"inventory", self.thread);
             to.f32(c"m_carried_weight", read(self.raw.carried_weight()));
             to.bool(c"m_need_to_recalculate_weight", read(self.raw.weight_dirty()) != 0);
-            let carried = self.raw.carried();
-            to.u8(c"m_carried_item", carried.map_or(NONE, |battery| read(battery.id())));
-            if let Some(battery) = carried {
-                raw::engine_battery_serialize(Some(battery), writer, effects);
-            }
+            to.u8(c"m_carried_item", self.raw.carried().map_or(NONE, |battery| read(battery.id())));
+            let carried = self.save_carried(writer, effects);
             let slots = self.artefact_slots();
             to.u8(c"m_artefact_slots_count", slots.map_or(0, |slots| slots.count));
             if let Some(slots) = slots {
@@ -498,8 +515,14 @@ impl<'t> Supplies<'t> {
             }
             to.u8(c"m_active_slot", read(self.raw.selected_slot()) as u8);
             to.u8(c"m_grenade_slot", read(self.raw.grenade_slot()) as u8);
-            self.saved().for_each(|item| raw::engine_item_saves(Some(item), writer, effects));
+            carried
         }
+    }
+
+    /// What a world has of each item.
+    pub(super) fn save_items(self, writer: Option<raw::BufferWriter>, effects: Option<raw::BufferWriter>) {
+        // SAFETY: `of`'s contract; the writers are the live ones of the world that the thread saves.
+        unsafe { self.saved().for_each(|item| raw::engine_item_saves(Some(item), writer, effects)) };
     }
 
     /// The battery that a player carries, by its place in their world.
@@ -523,38 +546,107 @@ impl<'t> Supplies<'t> {
     }
 
     pub(super) fn load(self, reader: Option<raw::BufferReader>, effects: Option<raw::BufferReader>, context: u32) {
-        const ENDS: &str = "supplies: a world that ends in them";
         // SAFETY: `of`'s contract; the reader is the live one of the world that the thread loads.
+        let mut from = unsafe { Bytes { from: RuleReader::from_raw(self.thread, reader), reader } };
+        self.load_header(&mut from, effects, context);
+        self.load_items(reader, effects, context);
+    }
+
+    /// They are as the header of a saved inventory has them, value by value in a world's order, wherever the header is.
+    pub(super) fn load_header(self, from: &mut impl Header, effects: Option<raw::BufferReader>, context: u32) {
+        // SAFETY: `of`'s contract; a carried battery is one of their world, and is loaded while it is live.
         unsafe {
-            let from = RuleReader::from_raw(self.thread, reader);
-            let (weighs, dirty, carried) = from.parse(|from| Some((from.f32()?, from.u8()?, from.u8()?))).expect(ENDS);
+            let (weighs, dirty, carried) = from.weight();
             self.raw.carried_weight().write(weighs);
-            self.raw.weight_dirty().write((dirty != 0).into());
-            let carried = (carried != NONE).then(|| self.battery(carried));
+            self.raw.weight_dirty().write(dirty.into());
+            let carried = carried.map(|id| self.battery(id));
             self.raw.set_carried(carried);
             if let Some(battery) = carried {
-                raw::engine_battery_deserialize(Some(battery), reader, effects, context);
+                from.carried(battery, effects, context);
             }
-            let slots = from.parse(|from| match from.u8()? {
-                0 => Some(None),
-                count => Some(Some(ArtefactSlots { count, first: from.u8()? })),
-            });
-            match slots.expect(ENDS) {
+            match from.artefact_slots() {
                 // Where they begin stays, as the game has it.
                 None => self.raw.artefact_slot_count().write(0),
                 Some(slots) => {
                     self.set_artefact_slots(Some(slots));
                     for slot in slots.slots() {
-                        let id = from.parse(|from| from.u8()).expect(ENDS);
-                        self.put(slot, if id == NONE { None } else { self.artefact(id) });
+                        let id = from.artefact();
+                        self.put(slot, id.and_then(|id| self.artefact(id)));
                     }
                 }
             }
-            let (selected, throws) = from.parse(|from| Some((from.u8()?, from.u8()?))).expect(ENDS);
+            let (selected, throws) = from.chosen();
             self.raw.selected_slot().write(selected.into());
             self.raw.grenade_slot().write(throws.into());
-            self.saved().for_each(|item| raw::engine_item_loads(Some(item), reader, effects, context));
         }
+    }
+
+    /// Each item is as a world has it.
+    pub(super) fn load_items(self, reader: Option<raw::BufferReader>, effects: Option<raw::BufferReader>, context: u32) {
+        // SAFETY: `of`'s contract; the readers are the live ones of the world that the thread loads.
+        unsafe { self.saved().for_each(|item| raw::engine_item_loads(Some(item), reader, effects, context)) };
+    }
+}
+
+/// The header of a saved inventory, asked value by value in a world's order: of a world's bytes ([`Bytes`]), or of the
+/// rows of the match's state (`player_rows`).
+pub(super) trait Header {
+    /// `m_carried_weight`, `m_need_to_recalculate_weight`, and the number of the battery that is carried, if one is.
+    fn weight(&mut self) -> (f32, bool, Option<u8>);
+
+    /// The battery that is carried becomes what the header has of it.
+    ///
+    /// # Safety
+    /// `battery` is a live battery of the inventory's world, on the thread that loads it; `effects` the live reader of
+    /// what this game kept for itself, or none.
+    unsafe fn carried(&mut self, battery: raw::VictoryItemCore, effects: Option<raw::BufferReader>, context: u32);
+
+    /// The slots that hold artefacts, if there are any.
+    fn artefact_slots(&mut self) -> Option<ArtefactSlots>;
+
+    /// The number of the artefact in the next of those slots, if one is in it.
+    fn artefact(&mut self) -> Option<u8>;
+
+    /// `m_active_slot` and `m_grenade_slot`.
+    fn chosen(&mut self) -> (u8, u8);
+}
+
+/// The header as a world's bytes have it.
+struct Bytes<'t> {
+    from: RuleReader<'t>,
+    reader: Option<raw::BufferReader>,
+}
+
+impl Bytes<'_> {
+    const ENDS: &'static str = "supplies: a world that ends in them";
+}
+
+impl Header for Bytes<'_> {
+    fn weight(&mut self) -> (f32, bool, Option<u8>) {
+        let (weighs, dirty, carried) = self.from.parse(|from| Some((from.f32()?, from.u8()?, from.u8()?))).expect(Self::ENDS);
+        (weighs, dirty != 0, (carried != NONE).then_some(carried))
+    }
+
+    unsafe fn carried(&mut self, battery: raw::VictoryItemCore, effects: Option<raw::BufferReader>, context: u32) {
+        // SAFETY: the caller's; the reader is the live one of the world that the thread loads.
+        unsafe { raw::engine_battery_deserialize(Some(battery), self.reader, effects, context) };
+    }
+
+    fn artefact_slots(&mut self) -> Option<ArtefactSlots> {
+        let slots = self.from.parse(|from| match from.u8()? {
+            0 => Some(None),
+            count => Some(Some(ArtefactSlots { count, first: from.u8()? })),
+        });
+        slots.expect(Self::ENDS)
+    }
+
+    fn artefact(&mut self) -> Option<u8> {
+        let id = self.from.parse(|from| from.u8()).expect(Self::ENDS);
+        (id != NONE).then_some(id)
+    }
+
+    fn chosen(&mut self) -> (u8, u8) {
+        self.from.parse(|from| Some((from.u8()?, from.u8()?))).expect(Self::ENDS)
     }
 }
 
