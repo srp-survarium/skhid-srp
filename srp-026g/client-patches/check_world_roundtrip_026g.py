@@ -31,12 +31,14 @@ and no patch may log that what it loaded is not what this game has (a pick
 NOT installed or registered, a gun NOT made before the load, a record that
 does not decode, FAILED): the game's own fields after it would differ.
 
-What the recorded world has of the players between those, and the native codec
-around them (game_world_core::deserialize 0x2D0B70 and 0x2D2770, serialize
-0x2D2570) are not run: they need a live game's objects (the animation player,
-physics, the inventory's items cooked from their configs), which no made-up
-world gives. Those fields are the game's (resyncs converged before the patches); a patch's effect on
-them shows as one of the log lines above.
+What the recorded world has of the players between those, and the codec
+around them (game_world_core::deserialize 0x2D0B70, and the world's own load
+0x2D2770 and save 0x2D2570, which are patch 523's) are not run: they need a
+live game's objects (the animation player, physics, the inventory's items
+cooked from their configs), which no made-up world gives. Those fields are the
+game's (resyncs converged before the patches); a patch's effect on them shows as
+one of the log lines above. The order of a world's parts, and that a state it
+keeps is the original's to the byte and to its hash, is check_world_026g.py's.
 
 Three games load each world: two fresh ones (a late joiner: nothing seen;
 every place's three kit players, each with its own guns in slots 7 and 10,
@@ -104,6 +106,7 @@ RUN = {
 # trip. These either have their own native fixtures (including the controller inside a player),
 # belong to a section this driver does not reach, or own no world bytes.
 OWN_CHECKS = {
+    (0x393AF0, 302): "the hand solver's save (patch 570), the function whole: as its load.",
     (0x393C20, 142): "the hand solver's load (patch 570), the function whole: check_hand_ik_026g.py saves and loads a solver in both "
                      "exes and compares the bytes, how many are read and the solver after.",
     (0x390C30, 238): "the finger corrector's save (patch 571), the function whole: check_finger_ik_026g.py, as the hand solver's.",
@@ -111,6 +114,8 @@ OWN_CHECKS = {
     (0x2FF941, 14): "leg_ik.saved (patch 572): weapon_controller_core::serialize writes no solver for the feet, as the original with "
                     "`ik_on_legs` off; check_leg_ik_026g.py compares the bytes with the switch on and off.",
     (0x2FF983, 13): "leg_ik.loaded: as leg_ik.saved, of what is read.",
+    (0x295B42, 14): "leg_ik.kept (patch 572): portable_interactive_object::serialize, as leg_ik.saved; check_leg_ik_026g.py calls "
+                    "it whole.",
     **{(start, size): "the solver for the feet and its parameters, saved and loaded (patch 572): gone with the solver, which "
                       "`ik_on_legs off` kept from running; check_leg_ik_026g.py."
        for start, size in ((0x38FDF0, 177), (0x38FEB0, 104), (0x38FF20, 185), (0x38FFE0, 173))},
@@ -137,10 +142,6 @@ OWN_CHECKS = {
                    "it never writes; check_artefact_keeper_026g.py runs it after the game's own "
                    "inventory::deserialize and asserts a mended current kit keeps its loaded +180h/+184h",
     (0x38CD22, 7): "FSM null-state guard owns no serialized bytes; check_deserialize_guards_026g.py",
-    (0x2D2770, 8): "sync.world_load (patch 210, the sync log): game_world_core::deserialize's entry reads its "
-                   "caller and the loaded state's time for the log's lines, writes nothing of the game's; "
-                   "check_sync_log_026g.py runs the site beside the original (registers and memory the same, "
-                   "the log off and on); check_artefact_skills_026g.py checks removal of the old movement samples",
     (0x2AC8A6, 8): "effect_presenter.particle_read_room (patch 122): particle_game_effect_presenter::deserialize's "
                    "local list given the presenter's room (32 entries, not six), a capacity, no bytes of the world; "
                    "check_particle_room_026g.py",
@@ -244,6 +245,9 @@ PORTED = {
     "check_gun_life_026g.py": ((0x2E3130, 0x2E338D), (0x2E3490, 0x2E37F2), (0x32FEE0, 0x32FF62), (0x32FF70, 0x32FFEB),
                                (0x3312F0, 0x33132E), (0x31DA30, 0x31DAFC), (0x31DB00, 0x31DBF6), (0x331FF0, 0x33213A)),
     "check_gun_states_026g.py": STATES,
+    # the world's own save and load, a place's part of the save, in the order of the game (patch 523); what patches 109, 210
+    # and 295 had at a load's start and end are lines of it
+    "check_world_026g.py": ((0x2D2570, 0x2D2762), (0x2D2770, 0x2D2D6C), (0x3218E0, 0x321945)),
 }
 CODEC = re.compile(r"::(de)?serialize")
 CODEC_ALSO = {0x32BBC0: "survarium::bullet::bullet (the bullet loader)",
