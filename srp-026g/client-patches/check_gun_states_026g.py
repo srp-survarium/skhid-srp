@@ -14,7 +14,7 @@ import check_player_hit_026g as hit
 from calls_026g import COPY_AT, Check, Program
 from check_gun_026g import AT_HAND, CHAMBER, CHAMBERS, CLIP_OVER, COUNT, DOES, FIRE, FREES, GRENADE_SLOT, HIDE, HOLDS_NOTHING, KEYS, \
     LOADS_ITSELF, OWN, RELOAD, RESTS, ROUNDS, SHOOT, SPENT, STOP_SOUNDS, STRIKE, STRIKE_OVER, THROW, UPDATE, WANTED, stands_in
-from check_gun_life_026g import CHECK as OF_A_LIFE, GIVE, LOGGED, LOG, PUT_AWAY, SHOW, TOLD, Life
+from check_gun_life_026g import CHECK as OF_A_LIFE, GIVE, LOGGED, LOG, PROTECTED, PUT_AWAY, SHOW, TOLD, Life
 from check_gun_numbers_026g import ACTIONS, AIMED, ALIVE, BROKEN, KEPT, MOTION, POSTURE, RECOIL
 
 #: a state's, up to the clips that a case puts behind it; a recoil
@@ -190,6 +190,7 @@ def of_what_it_does(rng):
     doing.is_kept()
     program.dump("inventory", "what its user has", 0x190, esi=doing.inventory)
     program.dump("log", "what was told", LOGGED, esi=LOG)
+    program.dump("wounds", "until when nothing hurts its user", 4, esi=doing.wounds + PROTECTED)
     for item in doing.items:
         program.dump("item", "its ammunition", 4, esi=item + COUNT)
         program.dump("item", "how often its ammunition is kept", 4, esi=item + KEPT)
