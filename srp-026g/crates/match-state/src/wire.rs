@@ -232,6 +232,11 @@ fn state_parts(world: &World, place: Place, out: &mut [u8]) -> Result<StateEnds,
     let head = out.at();
     players::items::encode(&world.items, place, &mut out).map_err(|fault| (Part::Items(place), fault))?;
     let items = out.at();
+    // A state's reader takes a controller exactly when the head says its player lives; the rest's rows say by
+    // themselves whether they have one. A state in which the two are not one fact is written by nobody.
+    if world.heads.players.life[place].alive != world.rest.controller(place).is_some() {
+        return Err((Part::Rest(place), EncodeFault::Unsayable("a living player without a controller, or a dead one with one")));
+    }
     players::rest::encode(&world.rest, place, &mut out).map_err(|fault| (Part::Rest(place), fault))?;
     Ok(StateEnds { head, items, rest: out.at() })
 }
