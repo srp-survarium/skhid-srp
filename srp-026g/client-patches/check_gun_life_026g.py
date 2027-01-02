@@ -27,6 +27,9 @@ GIVE, START, SHOW, PUT_AWAY, IS_AWAY, IS_USABLE, IS_SPRINTING, USER_DIES, AWAITS
     0x2E2990, 0x2E2A30, 0x2E2CC0, 0x2E2DB0, 0x2E2F00, 0x2E3800, 0x2E30A0, 0x2E3390, 0x2E0D00, 0x2E25C0, 0x2E23A0, 0x2E3130, \
     0x2E3490
 BULLET = 0x322830
+#: where the original takes the rounds a world has of a gun, and goes on: there we ship patch 115's bound (README.md), which is
+#: a rule of the port's type. The original has it here too, so a world with more rounds than its gun takes is compared as well
+ROUNDS_LOADED, ROUNDS_ARE_LOADED = 0x2E34F5, 0x2E34FB
 # a player's: how they shoot, their numbers, the time, the jump they are in, their eyes
 SHOOTER, CHARACTER, INFLUENCE, TIME, JUMP, EYES = 0x110, 0x1F8, 0x234, 0x324, 0x338, 0x44C
 # a gun's: its item, that one's entry, wear and condition; whether it is loaded when it is taken up, its bullets, its burden
@@ -395,6 +398,14 @@ load_run: inc dword [ecx + 4]
     pop esi
     ret
 run: db "run", 0
+rounds_loaded:                          ; cl: the rounds a world has, edi: the gun. More than it takes are as many as it takes
+    pushfd
+    cmp cl, [edi + 0x5E4]
+    jbe .takes
+    mov cl, [edi + 0x5E4]
+.takes: popfd
+    mov [edi + 0x5E5], cl
+    jmp {rounds_are_loaded:#x}
 clips_of: logs 1, 1
 clips_start: logs 2, 1
 clips_listen: logs 3, 1
@@ -423,7 +434,7 @@ bullet: opens 18
     movzx eax, byte [esp + 36]
     put eax
     closes 32
-""".format(log=LOG, full=LOG + LOGGED - 0x50, extra=calls.EXTRA - calls.DATA, write_u8=0x1F3DE0)
+""".format(log=LOG, full=LOG + LOGGED - 0x50, extra=calls.EXTRA - calls.DATA, write_u8=0x1F3DE0, rounds_are_loaded=ROUNDS_ARE_LOADED)
 
 
 def told_of(table, *methods):
@@ -454,6 +465,7 @@ CHECK = Check(
         0x31DBE2, 0x31DBEC,                                                # a word of the three states that nobody reads
     )),
     setup=SETUP + STANDS_STILL + hit.NO_STATISTICS + stands_in(BULLET, "bullet") + stands_in(0x3320AB, "save_run") + stands_in(0x332138, "load_run")
+    + stands_in(ROUNDS_LOADED, "rounds_loaded")
     + told_of(OF_A_GUN, (0x94, "lies"), (0xA4, "flash"), (0xA8, "shows"), (0xAC, "hides")),
     extra=TOLD,
     room=hit.MORE_ROOM,

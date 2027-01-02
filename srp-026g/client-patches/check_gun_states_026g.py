@@ -56,7 +56,7 @@ class Doing(Life):
 
     def begins_to(self, what):
         rng, program, weapon = self.rng, self.program, self.weapon
-        self.what, self.shots = what, 0
+        self.what = what
         self.rests()
         some = max(1, min(self.capacity, rng.choice((1, 2, self.capacity))))
         if what == RELOAD:
@@ -110,7 +110,6 @@ class Doing(Life):
         self.hears(event, clip, rng.choice((self.weapon, self.player)) if rng.random() < right else self.clips)
 
     def shoots_its_own(self):
-        self.shots += 1
         self.hears_its_own(SHOOT, 0.95)
 
     def left(self):
@@ -164,10 +163,9 @@ class Doing(Life):
             self.holds(*rng.sample(("fire", "fire", "aim", "reload", "strike"), rng.choice((0, 0, 1, 2))))
 
     def is_put_back(self):
-        """A world has it, and it is put back as that has it: nobody's before, as it is then. Never with less than no rounds:
-        a world has no more in a gun than it takes (the site deserialize.magazine)."""
-        if self.what == FIRE and self.shots > 1:
-            return
+        """A world has it, and it is put back as that has it: nobody's before, as it is then. With less than no rounds too,
+        after a shot with none left: a world has 255 in it then, and the gun as many as it takes (patch 115, which the
+        original has here as we ship it: check_gun_life_026g.py's `rounds_loaded`)."""
         self.recoils(True)
         self.is_saved()
         self.program.call(PUT_AWAY, 1, ecx=self.weapon)
