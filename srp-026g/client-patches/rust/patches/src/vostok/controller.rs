@@ -102,23 +102,29 @@ impl Kept<'_> {
         }
     }
 
+    /// How far its middle is above its feet: its capsule's radius and half its height, as `Controller::feet` has them.
+    fn above_feet(&self) -> Vec3 {
+        // SAFETY: as in `body`.
+        let [radius, half_height] = unsafe { floats(self.native.dims()) };
+        Vec3::Y * (radius + half_height)
+    }
+
     /// How it stands: its feet, and how it faces.
     pub(super) fn place(&self) -> Transform {
         // SAFETY: as in `body`.
-        let place = unsafe { transform(self.native.object().transform()) };
-        Transform { origin: self.body().feet().to_array(), ..place }
+        let (place, middle) = unsafe { (transform(self.native.object().transform()), Vec3::from_array(floats(self.native.position()))) };
+        Transform { origin: (middle - self.above_feet()).to_array(), ..place }
     }
 
     /// Puts it with its feet at a place, as that faces, which goes through a quaternion (0x7F763). In a world, the box
     /// around it goes with it. The fourth float of where it is is nought (0x7F75D).
     pub(super) fn put_at(&self, place: &Transform) {
-        let mut body = self.body();
-        body.stand_at(Vec3::from_array(place.origin));
+        let middle = Vec3::from_array(place.origin) + self.above_feet();
         // SAFETY: as in `become_body`; the world it is in is alive as long as it is in it. Its place has four floats.
         unsafe {
             let object = self.native.object();
             write_rows(object.transform().basis(), through_quaternion(&place.basis));
-            let [x, y, z] = body.origin.to_array();
+            let [x, y, z] = middle.to_array();
             write_floats(self.native.position(), [x, y, z, 0.0]);
             if let Some(world) = self.native.world() {
                 QueriedWorld::of(world).moved(&QueriedObject::of(object));
