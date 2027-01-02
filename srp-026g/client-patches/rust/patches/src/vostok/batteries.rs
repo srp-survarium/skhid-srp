@@ -103,12 +103,14 @@ impl Batteries {
 
     /// The batteries and their containers join the match: each battery is an object of it, and is asked at its steps in the
     /// order they joined.
-    fn join(self, core: raw::CoreWorld) {
-        // SAFETY: `of`'s contract; the live core's list of objects, which has room for them.
+    fn join(self, core: Option<raw::CoreWorld>) {
+        // SAFETY: `of`'s contract; the live core's list of objects, which has room for them. A rule without batteries only
+        // keeps what it is given, as in the original (0x313F5D, 0x313F6D).
         unsafe {
-            self.0.set_core(Some(core));
-            let objects = core.objects();
+            self.0.set_core(core);
             for slot in self.slots() {
+                let core = core.expect("batteries: its world");
+                let objects = core.objects();
                 raw::engine_objects_push(Some(objects), Some(slot));
                 let count = objects.end().zip(objects.begin()).and_then(|(end, first)| end.index_from(first)).unwrap_or(0);
                 let battery = slot.item().expect("batteries: a battery").battery();
@@ -344,7 +346,7 @@ pub fn set_core(ctx: &mut Context<'_>) {
     use site::gather_rule_set_core as at;
     // SAFETY: at set_game_world_core's start, which comes once, ECX is the rule, and the core is on the stack.
     unsafe {
-        let core = at::arguments(ctx).and_then(|told| told.core()).expect("batteries: its world");
+        let core = at::arguments(ctx).and_then(|told| told.core());
         Batteries::of(at::rule(ctx)).join(core);
     }
 }
@@ -539,7 +541,7 @@ pub fn timed_set_core(ctx: &mut Context<'_>) {
     unsafe {
         let rule = Timed::of(at::rule(ctx));
         let core = at::arguments(ctx).and_then(|told| told.core()).expect("batteries: its world");
-        rule.batteries().join(core);
+        rule.batteries().join(Some(core));
         ticks::come_to(core, rule.0.tick(), TickList::Players);
     }
 }
