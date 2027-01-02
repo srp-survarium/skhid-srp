@@ -383,3 +383,19 @@ The switch, one change:
   counts, the stagger) leave the rows only after their readers in the exe are read, one by one. Until then each stays a
   row, and the check holds it to what it follows from where that is cheap.
 - Open: what packing and unpacking cost, counted; the sizes again after the cleaning, and at 20 places.
+
+### Which values follow from others: read, value by value
+
+Read in the Rust that owns each (2027-01-02), its writers, its readers and its load; the owning lane confirms each at
+the join. "Leaves" means it is no row and a load makes it; "stays" means a load needs the stored value.
+
+| value | verdict | why |
+|---|---|---|
+| a body part's speed modifier | leaves | set in the same call as the part's health, from health, the part's most and the config's thresholds; a load sets it straight, without the "choose the clips again" its setter raises |
+| stamina's spending and movement modifiers | leave | a function of the stored carried weight, the settings and the kit, made right after each sum of the weight; a load makes them after the items are loaded, from the stored weight, not from a weight summed anew |
+| a respawn point's two inside counts | leave, once no native reader of them is left | each selection counts anew by the sensors and overwrites them before it decides; nothing in Rust decides by the stored ones |
+| carried weight | stays | it lags what it is summed of: a shot takes a round without asking for a new sum, and a save can come between an event and the next sum |
+| the weight's "sum again" flag | stays | it says an event came since the last sum; set at every load it would drop that lag and choose the clips again |
+| low stamina | stays | it has two thresholds: between them either value is the state |
+| the stagger's speed modifier | stays | it is made in the player's tick from the recent hits; a hit later in the same step is saved with the old modifier, and only a change of it chooses the clips again |
+
