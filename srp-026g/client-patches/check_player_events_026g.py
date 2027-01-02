@@ -378,6 +378,8 @@ def of_a_match(rng):
 
 CHECK = Check(
     kinds=((of_a_match, 1),),
+    # every word of a player is compared: when they killed somebody last is their stamina's, which its tick reads (0x329827)
+    own={},
     ported=((0x1F3C70, 0x1F3D82), (0x2D7610, 0x2D7647), (0x2DBCA0, 0x2DBCC2), (0x2D7800, 0x2D78AE), (0x2D9F40, 0x2DA170),
             (0x2DA170, 0x2DA477)),
     entry=HIT,
