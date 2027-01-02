@@ -60,6 +60,16 @@ impl<'t> Saving<'t> {
         values.into_iter().for_each(|value| self.f32(name, value));
     }
 
+    /// A place whole, by the game's writer of one (0x301DE0): the same 64 bytes as sixteen floats, in one call.
+    pub fn matrix(&self, name: &'static CStr, value: [f32; 16]) {
+        self.write(raw::engine_write_matrix, name, value);
+    }
+
+    /// Three floats by the game's writer of them (0x81A70): the same 12 bytes, in one call.
+    pub fn float3(&self, name: &'static CStr, value: [f32; 3]) {
+        self.write(raw::engine_write_float3, name, value);
+    }
+
     pub fn u32(&self, name: &'static CStr, value: u32) {
         self.write(raw::engine_write_u32, name, value);
     }

@@ -562,10 +562,11 @@ impl<'t> Battery<'t> {
         let [goes, turns] = loose.speeds();
         // SAFETY: as above.
         unsafe {
-            to.floats::<16>(c"m_last_safe_transform", floats(self.raw.safe_place()));
-            to.floats(c"m_transform", self.body_at());
-            to.floats(c"linear_velocity", goes);
-            to.floats(c"angular_velocity", turns);
+            // By the writers the original has here (0x30157C to 0x3015F2): a place and three floats in a call each.
+            to.matrix(c"m_last_safe_transform", floats(self.raw.safe_place()));
+            to.matrix(c"m_transform", self.body_at());
+            to.float3(c"linear_velocity", goes);
+            to.float3(c"angular_velocity", turns);
             to.f32(c"deactivation_time", read(loose.object().object().slow_for()));
             to.u32(c"activation_state", read(loose.object().object().activation()));
         }
@@ -765,10 +766,10 @@ impl<'t> Doing<'t> {
             Saving::of(writer, c"vostok::ai::fsm::serialize", self.battery.thread).u8(c"state_id", index as u8);
             let to = Saving::of(writer, c"survarium::victory_item_core_base_state::serialize", self.battery.thread);
             to.bool(c"m_animation_has_been_ended", self.is_over());
-            to.floats::<3>(c"m_last_angular_speed", floats(self.state.turns()));
-            to.floats::<3>(c"m_last_linear_speed", floats(self.state.goes()));
-            to.floats::<16>(c"m_last_position", floats(self.state.item_at()));
-            to.floats::<16>(c"m_last_rotation", floats(self.state.hands_at()));
+            to.float3(c"m_last_angular_speed", floats(self.state.turns()));
+            to.float3(c"m_last_linear_speed", floats(self.state.goes()));
+            to.matrix(c"m_last_position", floats(self.state.item_at()));
+            to.matrix(c"m_last_rotation", floats(self.state.hands_at()));
             to.u32(c"m_last_time", read(self.state.since()));
             if self.action.has_clip() {
                 const PART: &CStr = c"survarium::victory_item_core_animation_end_aware_state::serialize";
