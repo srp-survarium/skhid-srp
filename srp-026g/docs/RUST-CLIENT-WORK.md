@@ -21,12 +21,12 @@ world is to be taken over its rows", and `docs/notes/world-rows-format.md`.
   | `match-state` lib tests, `tests/bullets.rs` | pass; 33,452 shots, a kept room's number equal to its bytes' rows' at 945 worlds read |
   | `tests/corpus.rs`, 9,089 recorded worlds | 7,167 read, 0 differing; the rows' number: 0 differ read over another world, kept and restored, fed value by value, as the bytes fed, by the server; 20,338 worlds made by a turned bit, each with another number; 0 of 7,166 different worlds share one |
   | the same with `MATCH_STATE_COST=1` | the rows' number 733,681 instructions a full world (bytes and CRC 1,542,595); today's check of the bytes 1,390,555; a world of 16 places 49,624 bytes as rows, 11,833 packed (today 25,426) |
-  | `check_bullet_flight_026g.py`, whole, exe d42c6692 | 20,000 rows, 0 differ; 682 of 683 turned told, the one not made untold with its reason |
-  | `check_bullet_manager_026g.py`, whole, same exe | 20,000 rows, 0 differ; 70 of 71 told; its rows since let a full match load (600 rows, 0 differ) |
+  | `check_bullet_flight_026g.py`, whole, exe d42c6692 | passes: 20,000 rows, 0 differ; 682 of 682 turned told (first run 682 of 683: the one not is untold now, with its reason) |
+  | `check_bullet_manager_026g.py`, whole, same exe | passes: 20,000 rows, 0 differ; 71 of 71 told (first run 70 of 71: its rows let a full match load since) |
   | `check_blast_026g.py`, whole, same exe | 20,000 rows, 0 differ; 58 of 58 told: passes |
 
 - Not run: any game or replay on an exe of this branch (the play lane's exe stopped at the first armoured player; the
-  fixes are merged here since, the next exe is in the queue); the two whole checks again after their changes.
+  fixes are merged here since; the exe on them is built, SHA-256 b4d2a1b5...d3e8, and waits for its replays).
 
 ### Found
 
