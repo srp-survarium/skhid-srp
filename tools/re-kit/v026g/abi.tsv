@@ -4075,3 +4075,18 @@ va	name	source	ret_cleanup	result
 0x002fba00	survarium::supporting_leg_selector::dump_state	manual	4	AL 1 to be told of the next clip; for the first whose clip moves its object (+25Ah) its +8 = whether the first interval plays (+24Ch is 0), and AL 0: it wants no more
 0x00344620	survarium::fwd_animation_interval_end_time_calculator::on_started_dump	manual	4	+4 = the tree's time, +48h = 0
 0x000f7200	vostok::resources::resource_base::path [descriptive]	manual	0	EAX the room it was given: a string of the resource's path in it (three words, 104h bytes, the separator '/' at +110h)
+0x00279fa0	survarium::match_client::set_on_packet_received	manual	4	none; assigns the boost::function at the argument to client+578D8h (the engine client's +28h) with 0x219470; vtable A08864+10
+0x0027a260	survarium::match_client::disconnect	manual	0	none; calls 0x379230 with client+578B0h; vtable A08864+08
+0x0027a270	survarium::match_client::set_connection_ports	manual	16	none; calls 0x379320 with client+578B0h and its four arguments; vtable A08864+0C
+0x00279ff0	survarium::match_client::is_connected	manual	0	EAX: 1 when the engine's client exists and its connection's state (+B01F4h) is 0 or 4, else 0; vtable A08864+24
+0x0027a040	survarium::match_client::stats	manual	0	EAX: the engine's client's statistics ([impl+B01D0h]), 0 without a client; vtable A08864+2C
+0x0027a060	survarium::match_client::last_receive_time_in_ms	manual	0	EAX: the connection's time of its last datagram ([impl+B01DCh]); vtable A08864+30
+0x0027a2e0	survarium::match_client::set_players_count	manual	4	none; writes (players - 1) / 8 + 1 to client+23CE80h, the message table's mask size; vtable A08864+34
+0x00379870	vostok::network::match_client::on_packet_received_impl	manual	8	none; on the logic thread (a response's functor): while the connection's state is 0 or 4 and the function at +28h is set, tail jumps to its call 0x4D370
+0x0004d370	boost::function2<void,unsigned char,vostok::network_core::buffer_reader &>::operator()	manual	8	none; calls the function's invoker (its table's +4) with the functor's buffer (+8) and the two arguments, cdecl; an empty one throws bad_function_call
+0x00219470	boost::function::operator= [descriptive]	manual	0	EAX: the function assigned to; copies the source (0x28F040), swaps (0x2E4440) and destroys the copy
+0x00278de0	vostok::network_core::udp_match_packet::~udp_match_packet	manual	0	none; frees a buffer grown past the packet's own, empties its ring of sequence numbers and its list of parts
+0x00279d40	vostok::network_core::delete_udp_match_packet	manual	4	none; puts the packet back on the pool's free list (0x336F0), counts the pool's use down (lock xadd [pool+30h]) and zeroes the pointer's place
+0x00110d30	vostok::network::network_world::process_orders	manual	0	none; on the network thread: every order queued by the logic thread is run (its vtable +4)
+0x00110d80	vostok::network::network_world::process_responses	manual	0	none; on the logic thread: up to 800h responses queued by the network thread are run (their vtable +4)
+0x00385d50	vostok::network::match_client_impl::on_packet_received	manual	12	none; while waiting for the server's yes (+E6048h == 1): a message of the id at +E604Ch (E3h for a match, 80h for the lobby) sets 2, calls the connected function (+E5FE8h) with (0, 0, 0, 80h) and hands the message on; any other logs 'connection forbidden', calls it with (0, 0, 0, 81h) and drops the message

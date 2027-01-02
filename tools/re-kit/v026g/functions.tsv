@@ -3610,3 +3610,18 @@ va	status	ref_021d	name
 0x003b0910	reviewed		vostok::animation::mixing::n_ary_tree_node_constructor::visit(weight)
 0x003b0f70	reviewed		vostok::animation::mixing::animation_state::animation_state
 0x003b1740	reviewed		vostok::animation::mixing::n_ary_tree_event_iterator::n_ary_tree_event_iterator
+0x00279fa0	observed		survarium::match_client::set_on_packet_received
+0x0027a260	observed		survarium::match_client::disconnect
+0x0027a270	observed		survarium::match_client::set_connection_ports
+0x00279ff0	observed		survarium::match_client::is_connected
+0x0027a040	observed		survarium::match_client::stats
+0x0027a060	observed		survarium::match_client::last_receive_time_in_ms
+0x0027a2e0	observed		survarium::match_client::set_players_count
+0x00379870	observed		vostok::network::match_client::on_packet_received_impl
+0x0004d370	observed		boost::function2<void,unsigned char,vostok::network_core::buffer_reader &>::operator()
+0x00219470	observed		boost::function::operator= [descriptive]
+0x00278de0	observed		vostok::network_core::udp_match_packet::~udp_match_packet
+0x00279d40	observed		vostok::network_core::delete_udp_match_packet
+0x00110d30	observed		vostok::network::network_world::process_orders
+0x00110d80	observed		vostok::network::network_world::process_responses
+0x00385d50	observed		vostok::network::match_client_impl::on_packet_received
