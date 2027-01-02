@@ -3882,9 +3882,10 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # The animation's own code in the image is traps as well.
 # The match's rules in Rust (479..526 but main's own five of those numbers, its part 2) take it to 0x560000: 0x54ab8c with
 # them. What they replace in the image is traps too.
-# The players' heads as rows of the match's state (their reader of another game's world, a carried battery's record read
-# and written, vostok/player_rows.rs) take it past 0x560000, where the bullets' rows had left 0x6474 bytes: to 0x570000.
-ARENA_LIMIT = 0x570000
+# The match's state in Rust (vostok/match_host.rs) is under it still: 0x559b8c with the bullets' rows, 0x55fb8c with the
+# players' heads (their reader of another game's world, a carried battery's record, vostok/player_rows.rs): 0x474 bytes
+# are left, so the part that comes next raises it.
+ARENA_LIMIT = 0x560000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
