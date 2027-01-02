@@ -538,6 +538,10 @@ In this order, because each uses the ones before:
   it tells the body whose it is (0x2D7064), and nothing else puts one on. So what a piece asks of a kit it asks of its
   wearer, as the original does (0x33F259), never of the body's owner. `check_armour_026g.py` has the owner 0 while the
   pieces are put on in most rows; with the port as it was, its first row stops.
+- A body's tick asks its kit how fast its parts heal once, and again after a part that told anybody (an artefact's
+  regeneration, who waits for its full health, who hears of an affect's end) or healed: the sum is the same until
+  something changes the kit, and the original's asking it for every part is what made it. The same bits, by the body's
+  and the hit's checks.
 - The head pain of the wrapped helmet's set (patch 229) is a line of the hit's way where a part passes a share on. Its
   rows are in `check_srp_modifiers_026g.py`: hits on bodies with a face and a brain, in kits of that set, of other sets
   and of none; the built exe must leave what the original leaves of the same row with those shares written as the set
@@ -558,6 +562,10 @@ In this order, because each uses the ones before:
 - Proof: `check_bullet_flight_026g.py`, `check_bullet_manager_026g.py` and `check_blast_026g.py`: 20,000 bullets among made-up
   walls and bodies, whole matches of them, and blasts. All 683, 74 and 58 changed sums, products and branches of the original's
   are noticed, but for those named there with their reason. (On #5148, 2027-01-02: 683, 71 and 58.)
+- How many seconds of its way a bullet's trail shows is a setting of the game's (`bullet_tracer_exposition`), which its
+  code reads from the exe's data each time and the console may set: the match hands it to the rule, the adapter reads
+  the game's word, and the check sets the word to other values. No number of a rule stands for a setting. Of the
+  writable words that the code of 2g to 2j names it is the only one that is not a constant, an allocator or a table.
 
 **2i, what a player carries: how** (2026-12-24).
 
@@ -589,6 +597,9 @@ In this order, because each uses the ones before:
   `check_batteries_026g.py`: whole matches of made-up events, saved and loaded between them. All 180, 115, 52 and 138 changed
   sums, products and branches of the original's are noticed, and 276 with the batteries' part of the statistics, but for those
   named there with their reason. (On #5148, 2027-01-02: 276, 115, 52 and 144.)
+- A list of a map's points or spawners (512 places) is neither written empty when it is made nor handed on by value:
+  either cost more than the choice it was made for. The kills' rule, a container, the batteries' rule, a medicine and
+  a piece of armour read of the game's memory what the original reads, when it reads it.
 - A check's things are the game's own as far as the port reads them. When later parts made the statistics read a death's
   two positions (patch 521) and a container's place by its shape (patch 513), the statistics' check still told a death
   without them and answered for the container with a stand-in: two of its rows stopped the built exe, and it had not run

@@ -283,6 +283,55 @@ Not run: a game (that lane's), the 96-pair bench, replays. One reader who had no
 of these parts that can run while a thing is made, loaded or taken down with the original's code, and found no second
 case of a thing asked for before it is bound; the entries it did not get to are named in the hand-back.
 
+### Parts 2g to 2j: a setting, and what they cost (2027-01-02, later)
+
+The three things written after the first runs are proven: on the exe of 0535c54811 (SHA-256 `9287faa0…f64f`) all
+fourteen checks pass as in the table, `match_statistics` with who is in a match stated word for word and `player_hit`
+with a player's +73Ch compared; `check_gone_026g.py` too.
+
+- **A setting was a number of ours.** `bullet::tick` reads `bullet_tracer_exposition` from the exe's data each time
+  (0x32C489), which the console sets; the rule had 0.5. The match hands it in now and the adapter reads the game's
+  word; the bullet's check sets the word to other values. Found by the exe's relocations over the code these parts
+  ported: of the writable words it names, this is the one setting. Three other floats (1.0 at 0xA70884, 100.0 at
+  0xA710D0, 1000.0 at 0xA746B8) are only ever read, 1,473, 64 and 83 times in the whole exe, and no code takes
+  their address. The rest are allocators, the log's state, registries and tables.
+- **What a call costs, in instructions** (`count_calls_026g.py`, 40 rows of each check, the middle of a call: the
+  original, the exe of the first pass, the exe of 2bbabe182e, SHA-256 `3566d7f9…2ada`). With `fix/theseus-match-zones` merged: our own Rust
+  calls a function of ours directly, and 133 functions of these parts have a bare entry.
+
+  | Call | Original | Before | Now |
+  |---|---|---|---|
+  | a hit on a bone | 2,601 | 3,317 | 3,262 |
+  | a hit on a part | 2,578 | 2,883 | 2,856 |
+  | a body's tick | 1,048 | 2,284 | 1,884 |
+  | the kills' rule hears of a death | 11 | 152 | 60 |
+  | the respawn rule's choice of points | 32,291 | 86,396 | 31,895 |
+  | the batteries' choice of spawners, timed | 116 | 4,498 | 298 |
+  | the batteries' choice of spawners | 1,119 | 6,066 | 1,850 |
+  | a piece of armour is put on | 788 | 1,264 | 1,234 |
+  | whether a container can be searched | 28 | 121 | 80 |
+  | an artefact's tick | 42 | 120 | 87 |
+  | an oxygen tank is pressed | 249 | 611 | 478 |
+  | a blast | 6,206 | 6,169 | 6,152 |
+
+  What was changed: a list of a map's points or spawners is neither written empty, nor copied from an empty constant,
+  nor handed back by value (each was some 4,000 instructions of a choice); a body's tick asks its kit for the
+  regeneration's sum once and again after a part that told anybody; the kills' rule, a container, the batteries'
+  rule, a medicine and a piece of armour read what the original reads when it reads it.
+- **What is left above the original** is mostly what our own features ask, not the port (where a hit's instructions
+  lie, `count_calls_026g.py --within`): the shared artefacts' walk over the match's places for every part that is hit
+  (150 a hit), the skills' packed numbers read anew at each question (some 110 a hit, 137 a body's tick), the smoke
+  and the standings. A Lifebone's regeneration (616, the original's 30) is all of that kind, and the statistics'
+  making and clearing (52,532, the original's 22,732) is the emptying of the weapons' and the departed places' tables,
+  once a match. Not done: those questions answered once where a kit is put on; a blast's list of what a ray meets
+  from a fixed room (a blast is at the original's count and is no part of a tick); the effects.
+
+  On the exe of 2bbabe182e all fourteen checks pass (20,000 rows each, none differs), and so do `check_gone_026g.py`,
+  `check_hook_entry_026g.py`, `check_srp_modifiers_026g.py`, `check_artefacts_026g.py` and
+  `check_world_questions_026g.py`. `check_artefact_skills_026g.py` stops: its first 12 statements pass, and then
+  `check_resonance_movement` starts the emulator in the middle of a function (0x2DB47E) and meets an exception. Not
+  looked into yet; its other statements after that one have not run.
+
 ### Handoff
 
 Open before a merge: every check in the list above, on an exe of this branch; main's four checks named under "Found"
