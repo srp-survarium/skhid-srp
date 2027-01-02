@@ -5085,5 +5085,7 @@ survarium::image	shot_settings	0xA7108C	obj<survarium::shot_settings>	three cons
 survarium::shot_settings	bullet_sigma	0x0	f32	dispersion_bullet_sigma: the deviation of how far out of its spread's middle a shot goes (get_dispersed_bullet_direction 0x2E1DC4); 0.5 in the exe and in startup.cfg
 survarium::shot_settings	buckshot_sigma	0x4	f32	dispersion_buckshot_sigma: the same of a pellet (0x2E218D); 0.5 in the exe and in startup.cfg
 survarium::shot_settings	ammo_switch_delay	0x8	u32	ammo_switch_delay, ms: how long after a press of the key the next kind of ammunition goes in (set_next_ammo_type 0x2E269C); 1000 in the exe and in startup.cfg
+survarium::image	breath_setting	0xA70944	obj<survarium::breath_setting>	a console setting of a held breath, which the game's startup.cfg may change: read at each tick of a gun at the eye
+survarium::breath_setting	not_holding_delay	0x0	u32	not_holding_breath_delay, ms: how long a breath is held yet after its key is up (breath_vibration_calculator's holding state 0x31D15D, 0x31D26B); 1000 in the exe and in startup.cfg
 survarium::image	long_jump_setting	0xA710D4	obj<survarium::long_jump_setting>	a console setting of a jump, which the game's startup.cfg may change: read at each jump's beginning
 survarium::long_jump_setting	speed_factor	0x0	f32	long_jump_speed_factor: a jump forward is a long one at this share of the most a step goes, or faster (player_logic_stand_jump_state::initialize 0x33706F, 0x3370D1, 0x337133); 1.0 in the exe and in startup.cfg

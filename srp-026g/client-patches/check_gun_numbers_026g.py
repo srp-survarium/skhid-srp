@@ -42,6 +42,9 @@ NORMAL, HOLDING, SHORT = 0xA16F64, 0xA16FAC, 0xA16F88
 CAN_HOLD, LETS_GO, INSUFFICIENT, ALWAYS = 0x31D3B0, 0x31D400, 0x31D430, 0x372420
 OF_THE_BREATH, OF_NOBODY = 0xA16F58, 0xA13CAC
 HOLDS = 0x100080
+#: the game's setting of how long a breath is held yet after its key is up, ms (not_holding_breath_delay): 1000 in the exe
+#: and in the game's startup.cfg. A row has another too, in both exes, so that a rule with its own second differs.
+KEEPS = 0xA70944
 #: the time that has none
 NEVER = 0xFFFFFFFF
 
@@ -240,6 +243,7 @@ def of_a_breath(rng):
         program.write(player + STAMINA + 0x6C, struct.unpack("<I", floats(rng.choice((0.0, 1e-7, -1.0, 0.3))))[0])
     heard, breath = hands.heard, weapon + BREATH
     hands.spreads()
+    program.write(KEEPS, rng.choice((1000, 1000, 0, 300, 2500)))
     program.call(AIM, ecx=weapon)
     program.dump("breath", "a breath at its start", BREATH_SIZE, esi=breath + BREATH_FROM)
     usual = rng.random() < 0.6                                             # the key is down, and the gun at the eye
