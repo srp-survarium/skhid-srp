@@ -467,8 +467,10 @@ class Zone:
     def seen(self, who):
         """How far into its effect somebody would see it."""
         rng, put = self.match.rng, self.program.put
-        # by eighths: the original sums them in another order
-        spans = [struct.pack("<2f", rng.randrange(9) / 8, rng.randrange(17) / 8) for _ in range(rng.choice((0, 1, 2, 3, 5)))]
+        # by eighths, where a part's end is often just what somebody sees of it, or any lengths: the order of their sum tells
+        part = (lambda: (rng.randrange(9) / 8, rng.randrange(17) / 8)) if rng.random() < 0.5 \
+            else (lambda: (rng.uniform(0, 1.2), rng.uniform(0, 2.1)))
+        spans = [struct.pack("<2f", *part()) for _ in range(rng.choice((0, 1, 2, 3, 5, 6)))]
         told, answer = put(struct.pack("<6I", 0, 0, 0, 0, len(spans), put(b"".join(spans)) if spans else 0)), put(b"", 0x10)
         clock = put(struct.pack("<4I", CLOCK_TABLE, NEVER, self.at, who.at))
         self.program.call(EFFECT_TIME, answer, told, 0, 0, ecx=clock)

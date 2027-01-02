@@ -383,7 +383,7 @@ class Battery:
         postures = put(bytes(0x30 * POSTURES))
         for n in range(POSTURES):
             after = postures + 0x30 * (n + 1) if n + 1 < POSTURES else 0
-            program.fill(postures + 0x30 * n, thing(0x30, {0: SLOT["posture"], 4: after, 0x20: n, PUTS_AWAY: b"\1"}))
+            program.fill(postures + 0x30 * n, thing(0x30, {0: SLOT["posture"], 4: after, 0x20: n, PUTS_AWAY: bytes((rng.choice((1, 1, 0)),))}))
         self.posture = postures + 0x30 * (POSTURES - 1)
         self.clips = put(thing(0x60, {0: SLOT["clips"], 0x18: postures, 0x20: self.posture, 0x4C: scene.at}))
         self.at = put(bytes(BATTERY))

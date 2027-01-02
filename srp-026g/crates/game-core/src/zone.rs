@@ -55,7 +55,20 @@ pub fn share(
 /// Where an effect is that a player sees `share` of. It is made of spans, each with its beginning and its length: which of
 /// them it is in, and how far. It is at its very beginning if it is in none.
 pub fn moment(spans: impl Iterator<Item = (f32, f32)> + Clone, share: f32) -> (usize, f32) {
-    let at = share * spans.clone().fold(0.0, |all, (_, lasts)| all + lasts);
+    // How long it all is, in the original's order (0x31A560 to 0x31A5B6): the lengths of every other span are added
+    // apart, two at a time, then the two sums, then the last of an odd number.
+    let (mut even, mut odd, mut last) = (0.0_f32, 0.0_f32, 0.0_f32);
+    let mut lengths = spans.clone().map(|(_, lasts)| lasts);
+    while let Some(one) = lengths.next() {
+        match lengths.next() {
+            Some(other) => {
+                even = one + even;
+                odd = other + odd;
+            }
+            None => last = one,
+        }
+    }
+    let at = share * (odd + even + last);
     let span = spans.enumerate().find(|&(_, (from, lasts))| from + lasts >= at);
     span.map_or((0, 0.0), |(span, (from, _))| (span, at - from))
 }
@@ -98,5 +111,8 @@ mod tests {
         let spans = [(0.0, 1.0), (1.0, 3.0)];
         assert_eq!([0.0, 0.25, 0.75, 1.0].map(|share| moment(spans.into_iter(), share)), [(0, 0.0), (0, 1.0), (1, 2.0), (1, 3.0)]);
         assert_eq!(moment([].into_iter(), 0.5), (0, 0.0));
+        // Every other length apart: 1e8 + 1 + -1e8 + 1 is 2 so, and 1 from left to right.
+        let apart = [(0.0, 1e8), (0.0, 1.0), (0.0, -1e8), (5.0, 1.0)];
+        assert_eq!(moment(apart.into_iter(), 1.0), (0, 2.0));
     }
 }

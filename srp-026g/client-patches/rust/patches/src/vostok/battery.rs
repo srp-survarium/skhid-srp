@@ -6,7 +6,7 @@ use core::ffi::CStr;
 use core::iter::successors;
 
 use engine_math::{GameTime, Vec3, trig};
-use game_core::battery::{Action, BOTTOM, Carrier, Hands, Lying, THROWN, is_near, lying};
+use game_core::battery::{Action, BOTTOM, Carrier, Hands, Kind, Lying, THROWN, is_near, lying};
 use physics::motion::Motion;
 
 use super::arms_race::RuleAddress;
@@ -442,17 +442,35 @@ impl<'t> Battery<'t> {
         self.now().expect("battery: what is done with it")
     }
 
+    /// What of the game's three things its carrier does now, and whether its clip is over: by what the state was made
+    /// as (+20h; the states of a strike are made as carries, patch 143), without asking which of them all it is.
+    fn kind(&self) -> (Kind, bool) {
+        // SAFETY: `of`'s contract.
+        unsafe {
+            let state = self.raw.machine_current().expect("battery: what is done with it");
+            let kind = match read(state.kind()) {
+                1 => Kind::Take,
+                2 => Kind::Put,
+                3 => Kind::Carry,
+                _ => panic!("battery: a state that is none of the three"),
+            };
+            (kind, read(state.ready()) != 0)
+        }
+    }
+
     fn state_of(&self, action: Action) -> raw::BatteryState {
         let index = Action::ALL.into_iter().position(|one| one == action);
         self.states().nth(index.expect("battery: one of all")).expect("battery: a state for each")
     }
 
     /// Its carrier does this from now on.
-    fn turn_to(&self, action: Action) {
+    fn turn_to(&self, action: Action) -> Doing<'t> {
         let state = self.state_of(action);
         // SAFETY: `of`'s contract: it is one of its own.
         unsafe { self.raw.set_machine_current(Some(state)) };
-        Doing { battery: *self, state, action }.begin();
+        let doing = Doing { battery: *self, state, action };
+        doing.begin();
+        doing
     }
 
     fn is_dead(&self) -> bool {
@@ -474,24 +492,28 @@ impl<'t> Battery<'t> {
 
     /// A tick in somebody's hands.
     fn go_on(&self) {
-        let now = self.doing();
-        if let Some(next) = now.action.next(now.is_over(), self.how_carrier_is()) {
+        let mut now = self.doing();
+        let over = now.is_over();
+        // What its carrier is about is asked only of one that may go on to something else.
+        if !now.action.waits(over)
+            && let Some(next) = now.action.next(over, self.how_carrier_is())
+        {
             // SAFETY: `of`'s contract.
             if let (Action::Swing(strike), Some(striker)) = (now.action, unsafe { Striker::of(self.raw, self.thread) }) {
                 striker.strike(strike).expect("a carrier's strike (patch 143)");
             }
             now.end();
-            self.turn_to(next);
+            now = self.turn_to(next);
         }
-        self.doing().follow_hands();
+        now.follow_hands();
         // SAFETY: `of`'s contract; who carries it is a live player.
         unsafe { Moves::of(self.raw.user_animations().expect("battery: its clips").selector(), self.thread) }.go_on();
     }
 
     /// Whether something else can be in the hands now.
     fn can_go(&self) -> bool {
-        let now = self.doing();
-        if !now.action.lets_go(now.is_over(), !self.is_dead()) {
+        let (kind, over) = self.kind();
+        if !kind.lets_go(over, !self.is_dead()) {
             return false;
         }
         // SAFETY: `of`'s contract.
@@ -962,8 +984,8 @@ pub fn can_go(ctx: &mut Context<'_>) {
 /// Whether it is neither being taken nor put away.
 pub fn is_carried(ctx: &mut Context<'_>) {
     // SAFETY: as `tick`.
-    let action = unsafe { Battery::of(site::battery_is_carried::battery(ctx), ctx.thread()).doing().action };
-    ctx.set_reg(Reg::Eax, u32::from(!matches!(action, Action::Take | Action::Put)));
+    let (kind, _) = unsafe { Battery::of(site::battery_is_carried::battery(ctx), ctx.thread()) }.kind();
+    ctx.set_reg(Reg::Eax, u32::from(kind == Kind::Carry));
 }
 
 pub fn save(ctx: &mut Context<'_>) {
