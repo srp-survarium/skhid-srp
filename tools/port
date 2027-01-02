@@ -7,6 +7,8 @@
 #   tools/port gone                     gone_026g.tsv anew: after a hook that replaces, before the exe that ships it
 #   tools/port check <x> <exe> [...]    check_<x>_026g.py on the original and that exe (on this CPU)
 #   tools/port unicorn <x> [...]        check_<x>_026g.py under Unicorn, given the original
+#   tools/port cost <x> <exe> <fn,...>  the instructions of a call of each function (its address in check_<x>_026g.py's rows),
+#                                       in the original and in that exe (cost_026g.py, under Unicorn)
 #   tools/port test <crate> [filter]    a crate's own tests
 #
 # It runs at a low priority with 2 compiler jobs (CARGO_BUILD_JOBS). PORT_TARGET is the folder for cargo's output (default: the
@@ -18,7 +20,7 @@ export SURVARIUM_EXE=${SURVARIUM_EXE:-$main/private/function-map/inputs/026g/sur
 target=${PORT_TARGET:-$top/srp-026g/target}
 patches=$top/srp-026g/client-patches
 low() { nice -n 19 ionice -c3 "$@"; }
-what=${1:?what: read, compile, exe, gone, check, unicorn, test}
+what=${1:?what: read, compile, exe, gone, check, unicorn, cost, test}
 shift
 case $what in
   read) cd "$top" && exec tools/dev python3 tools/re-kit/v026g/read.py "$@" ;;
@@ -47,9 +49,16 @@ case $what in
     unicorn=${UNICORN:-$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#python3Packages.unicorn 2>/dev/null)}
     low nix develop -c bash -c 'export PYTHONPATH=$(echo "$1"/lib/python3*/site-packages); cd client-patches; shift; exec python3 "$@"' \
       port "$unicorn" "check_${name}_026g.py" "$SURVARIUM_EXE" "$@" ;;
+  cost)
+    name=${1:?the check} exe=$(realpath "${2:?the built exe}")
+    shift 2
+    cd "$top/srp-026g"
+    unicorn=${UNICORN:-$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#python3Packages.unicorn 2>/dev/null)}
+    low nix develop -c bash -c 'export PYTHONPATH=$(echo "$1"/lib/python3*/site-packages); cd client-patches; shift; exec python3 "$@"' \
+      port "$unicorn" cost_026g.py "$SURVARIUM_EXE" --patched "$exe" "$name" "$@" ;;
   test)
     crate=${1:?the crate}
     shift
     cd "$top/srp-026g" && CARGO_TARGET_DIR=$target/crates CARGO_PROFILE_TEST_DEBUG=0 low ../tools/dev cargo test -q -p "$crate" --lib "$@" ;;
-  *) sed -n '2,15p' "$0"; exit 2 ;;
+  *) sed -n '2,17p' "$0"; exit 2 ;;
 esac
