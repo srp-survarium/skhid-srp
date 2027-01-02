@@ -17,7 +17,6 @@ use match_state::players::head::{self, ActiveIx, Aim, ArtefactIx, ArtefactSlots,
 use match_state::bounds::SLOTS;
 
 use super::cell::GameCell;
-use super::hook::Thread;
 use super::log::{Piece, line};
 use super::player_state::Writing;
 use super::world::read;
