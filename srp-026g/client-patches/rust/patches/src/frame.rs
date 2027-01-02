@@ -44,6 +44,20 @@ pub fn then(first: &GameMatrix, second: &GameMatrix) -> GameMatrix {
     [a, b, c, 0.0, d, e, f, 0.0, g, h, i, 0.0, x + s30, y + s31, z + s32, 1.0]
 }
 
+/// The same with the fourth float of each row as the game's product leaves it (0xEE700): it sums `second`'s fourth floats
+/// too, each times a number of `first`'s row, and for the third row and the place takes the place's first number where
+/// the row's own would be (0xEE919). Of places whose fourth floats are 0, 0, 0 and 1 these are zeros with a sign, and 1.
+pub fn then_whole(first: &GameMatrix, second: &GameMatrix) -> GameMatrix {
+    let (a, b) = (first, second);
+    let mut out = then(a, b);
+    let stray = a[12] * b[3];
+    out[3] = a[0] * b[3] + a[1] * b[7] + a[2] * b[11];
+    out[7] = a[4] * b[3] + a[5] * b[7] + a[6] * b[11];
+    out[11] = a[9] * b[7] + a[10] * b[11] + stray;
+    out[15] = a[13] * b[7] + a[14] * b[11] + b[15] + stray;
+    out
+}
+
 /// Not turned, so far away.
 pub fn moved([x, y, z]: Vec3) -> GameMatrix {
     [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, y, z, 1.0]
@@ -71,6 +85,19 @@ fn plain(value: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_product_has_the_fourth_floats_the_game_sums() {
+        let mut first: GameMatrix = core::array::from_fn(|at| -1.0 - at as f32);
+        let second = moved([5.0, 6.0, 7.0]);
+        // Three negative numbers times nought are a nought below it; the third row has one that is the place's.
+        let fourth = |m: &GameMatrix| [m[3], m[7], m[11], m[15]].map(f32::to_bits);
+        assert_eq!(fourth(&then_whole(&first, &second)), [-0.0f32, -0.0, -0.0, 1.0].map(f32::to_bits));
+        first[0] = 1.0;
+        first[12] = 1.0;
+        assert_eq!(fourth(&then_whole(&first, &second)), [0.0f32, -0.0, 0.0, 1.0].map(f32::to_bits));
+        assert_eq!(then_whole(&first, &second)[..3], then(&first, &second)[..3]);
+    }
 
     #[test]
     fn a_zero_is_never_negative() {
