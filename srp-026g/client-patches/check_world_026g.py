@@ -8,7 +8,12 @@ A case is a match in which some come and leave at any time: it goes on to a time
 input may come late; the world becomes one of the states it kept, and goes on again from there. Who plays, the rules, the
 things of the map and what goes by the world's time are stand-ins: each says what it is asked, and has a word in every state,
 which it says when it is loaded. Compared are those words in their order, who is in the world and who was when, its lists,
-its places and its kept states.
+its places and its kept states, and of each kept state the hash that a game sends to be compared with the others'
+(game_state_history_item::hash 0x325150, the game's own in both exes): the CRC-32 of who was in the world at the state's
+time, by the list of who was in it when, and of what the state has of each of those places for every game, of the bullets,
+the statistics, the things of the map, the rules with who may come back, and the effects, each with its length. What a
+state has for its own game alone, its time and whether the match is over are not in it. The statistics' part is hashed as
+one of nothing here (HASH_LEAVES_OUT): our patches add to it what the original has not.
 
 What a match did (its statistics) and its bullets have checks of their own: here is nothing in them but that they are saved
 and loaded. What our patches add to those is not compared. So has the tick of the bodies (check_world_things_026g.py)."""
@@ -19,6 +24,11 @@ from calls_026g import Check, Program
 from check_gun_026g import stands_in
 
 RUN, SAVE, LOAD, EFFECTS_GO = 0x2D21E0, 0x2D2570, 0x2D2770, 0x2D1CE0
+#: a state's hash: EAX the state, (who was in the world when); it is kept in the state once it is asked for
+HASH, HASHED = 0x325150, 0xC0BB4
+#: the parts of a state that are hashed as having nothing: what both exes do not write alike (check_match_statistics_026g.py
+#: has the statistics' bytes, with what patches 165 and 425 add to them)
+HASH_LEAVES_OUT = ("statistics",)
 PLACES, KITS, STEP, NEVER = 20, 3, 50, 0xFFFFFFFF
 
 #: the world, and in it: the inputs' events, its states, who was in it when, its lists, its rules, what it saves, and the rest
@@ -622,6 +632,12 @@ class Match:
         for which in sorted(self.saved):
             program.op(calls.CALL, TELL, eax=STATES + which * STATE)
             program.dump("state", "a state it kept", TOLD_SIZE, esi=TOLD)
+            # who was in the world then is known: a hash of what is older than all that is known would end the game
+            if self.known[0] <= self.saved[which]:
+                for part in HASH_LEAVES_OUT:
+                    program.write(STATES + which * STATE + PARTS[part][0] + 0xC, 0)
+                program.call(HASH, PRESENCE, eax=STATES + which * STATE)
+                program.dump("hash", "the hash of a state it kept", 4, esi=STATES + which * STATE + HASHED)
 
 
 def goes_on(rng):
