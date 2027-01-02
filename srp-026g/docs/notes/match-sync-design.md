@@ -305,7 +305,7 @@ match, one with the family in Rust and one without, and the server compares what
 | 4 `relays` | 0xE9..0xF5: parsed, their times resolved, given to the timeline's native functions | 0 | a Unicorn check: for every recorded relay the same callee with the same arguments as the original handler; no disagreement between the two games over a match with late inputs (a held-up game) | 0x27C280, 0x27C340, 0x27C5F0, 0x27C690, 0x27C7B0, 0x27C8D0, 0x27C980, 0x27CA30, 0x27CB50, and their readers 0x318400, 0x318540, 0x318690 if nothing else calls them (not checked) |
 | 5 `world` | 0xE5, the generations, 0xE8: gate, unpack, check, carried replay, load, receipt | 1, 4 | a first sync, a late join, a forced resync (the mismatch key) and a reconnect each end in the game's own "THE VERY FIRST SYNCHRONIZATION" or "FULL RESYNC" and the server's `Loaded` receipt for that generation; the two games agree after each | `process_set_time_request` 0x27B570, 0x27BFF0 up to 0x27C116; four sites of patches 87 and 278 |
 | 6 `session` | 0xD8's flags, 0xE3, 0xE4's gate, 0xDA, the leave, the closes | 5 | a match from the lobby to the results; a kick, a timeout and a leave in each state before play (patch 120's cases), with the family in one game and then in the other | `process_ports` 0x27B830; 0x27AE9A..0x27AEBF; the leave 0x27A828..0x27A865; patch 120's five sites; then 0x27A300 whole with its table |
-| 7 | The late join's messages (its proposal and answers) from NASM and C | 6 | a private late join and a reconnect into a running match, against the control | `late_join_026g.asm` (1,217 lines), its two C files, four jumps |
+| 7 (a package of its own, after T5) | The late join's messages (its proposal and answers) from NASM and C | 6 | a private late join and a reconnect into a running match, against the control | `late_join_026g.asm` (1,217 lines), its two C files, four jumps |
 | 8 | The world's format (section 8) | 3, 5, T4 the only transport, the state lane's switch | section 8.3 | the effects "load", "write" and "number" of section 5 |
 
 Why this order: what the server can see alone comes first (1 to 3), so each is proven by its log; the hot path (4)
@@ -431,11 +431,24 @@ Each gets its row in the engine plan's Differences when its step is built.
 | A world before any 0xE5 (`Ready`) | loaded onto the clock as it stands | skipped |
 | A set time or a world before the level is built (`Loading`) | given to the handler, which needs the match core | skipped |
 | A ping's answer and the keep-alive | not sent in a pass in which no own input went and no hash is due (R 0x27CD24..0x27CD36) | sent in the first pass after they are due |
+| A 0xE5 of an older generation than the newest taken | taken: the clock is set again | skipped (after it was counted in real matches: section 11) |
 | An upload the queue has no room for | patch 4: skipped whole | fed over the following passes |
 | A second upload asked while one goes | patch 4: sent as well, if the pool has room | dropped and counted |
 | Where a world is unpacked and written | the logic thread's stack | two buffers reserved at the first connect |
 
-## 11. Open
+## 11. Decided (2027-01-02)
+
+| Question | Decision |
+|---|---|
+| T5's families only on a connection the link runs | Yes. The link's played match is the gate for all of T5 |
+| The chunk's own id, 0xE2 | Yes. srp's reports stay in 0xE0 as they are |
+| Where the one parse lives | `net-protocol`, taking `srp-validate`'s message rules in, and the server uses that same definition: no second copy of a rule stays in `srp-validate` or `match_msgs`. The step that moves a family says which files lose their own parse |
+| The unpacked world's bound after the switch | The state's constant, taken from `match-state` by name; no number of this design's |
+| The late join's NASM and C (step 7) | A package of its own after T5 |
+| A late copy of an older 0xE5 after a newer one | Skipped: a stale generation must not set the clock again. A Difference. Counted first: step 0 logs every such arrival, and the recorded matches are read for 0xE5s out of generation order; if it happens in real matches, how often and what the original's clock then did is reported before the skip goes in |
+| What is built when | Nothing of T5 before the link has carried a match. Then step 0 alone (shadow), over recordings where that is possible and in a headless match; its disagreements are reported before step 1. The three things not read (1 to 3 below, with the server's reconnect code) are read before step 0 |
+
+## 12. Open
 
 1. How a replay feeds the dispatcher (`vostok::journaling::match_client`, `replay_link_026g.asm`) was not read. The
    design assumes it calls 0x27A300 and drops what is sent. Until that is read, T5's families are off in a replay.
