@@ -62,8 +62,8 @@ pub fn moment(spans: impl Iterator<Item = (f32, f32)> + Clone, share: f32) -> (u
     while let Some(one) = lengths.next() {
         match lengths.next() {
             Some(other) => {
-                even = one + even;
-                odd = other + odd;
+                even += one;
+                odd += other;
             }
             None => last = one,
         }

@@ -636,7 +636,7 @@ In this order, because each uses the ones before:
   1,548. An input looks up what is at hand only when a key of it changed. The search for the next input
   goes on from where the last one ended (with a full list of 128 a step takes 839 more instead of 1,396; the stock code 997);
   where a controller stands is read off its capsule; a tick copies neither the range desk nor the overdoses' places.
-  `cost_026g.py` counts it. Open: the first search of a step still walks the list from its oldest (a place kept from step
+  `count_calls_026g.py` counts it. Open: the first search of a step still walks the list from its oldest (a place kept from step
   to step is right only if what adds and drops inputs keeps it right, or if the list is known to be in the order of time,
   which is not read yet). Of a tick's 5,876 the modifiers' sums and the body are 3,200, which other parts have; the rest is
   the patches that hang in it (660 of its own code), the drugs' walk over every slot, the weapon statistics, the weight

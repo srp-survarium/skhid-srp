@@ -312,7 +312,7 @@ Settings: none of the console is read in these parts, and no number of the Rust 
 plan's section of 2k). A fuse's end is put on a grid of 50 ms from the world's first step: the 50 is a number in the
 original's code too (0x30A153 to 0x30A167), the first step its world's word (+18FBCh), which the Rust reads.
 
-What a tick costs, in instructions (`cost_026g.py` and `count_calls_026g.py`: a check's rows under Unicorn, every
+What a tick costs, in instructions (`count_calls_026g.py`: a check's rows under Unicorn, every
 instruction between a call and its return counted, what the check answers itself left out). The middle call of 40 rows:
 
 | | stock exe | the fixes alone | the first speed changes and the direct calls (291893ee10) | with the input's and the step's (6102e68e81) |
@@ -336,7 +336,7 @@ With a full list of inputs (128, patch 318; the check's rows have up to four), a
 by 1,396 with the fixes alone and by 839 with the search that goes on where the last one ended.
 
 What players have today: the same rows through revision 118's exe (50 of 80 rows, those it gets through under Unicorn),
-every instruction of a tick counted for the hook of the game's code that led to it (`cost_026g.py --sites` with revision
+every instruction of a tick counted for the hook of the game's code that led to it (`count_calls_026g.py --sites` with revision
 118's own table of sites). A tick is 8,791 instructions there, 1,799 in the stock exe and 6,322 in this branch's first exe (13363dcc65, before the
 changes for speed):
 
@@ -719,19 +719,108 @@ with them (hashed over five groups).
   `check_gun_life_026g.py`, which `check_gun_states_026g.py` has too), and the rows no longer stay away from it: a gun
   with 255 rounds is put into a world and back as any other. The three rows agree with the bound in place and the rows as
   they were; without it they are how the check notices a load that does not bound the rounds.
-- What a call costs, measured with the checks' own rows: a row is cut after its first call of a function, which is then
-  made 250 times (`native_run_026g.py`'s cycles, the fastest of 200 passes over up to 40 rows, less the same rows with one
-  call). Original against built, cycles a call: a gun's tick (0x2E09E0) 481 and 3,306; its update (0x2E0BA0) 304 and
-  7,092, and 522 and 11,282 with a posture's machine behind it; whether its user may sprint (0x2E3A10) 25 and 2,499,
-  jump (0x2E3A70) 22 and 2,352, aim (0x2E3AA0) 22 and 2,357; the posture's tick (0x2FB980) 201 and 2,548; how fast the
-  clips go (0x2DBB50) 144 and 2,247; how far the steps go (0x2DC010) 123 and 1,409; the stagger (0x2DBCD0) 33 and 288;
-  whether a gun is away (0x2E2F00) 20 and 84, usable (0x2E3800) 26 and 82, in a sprint (0x2E30A0) 36 and 262. So a
-  hook's entry and exit, with an answer from one field, cost about 60 more than the original's function. The three
-  questions at about 2,400 each build the whole gun for their answer (`InHand::gun`). Read in the code, not measured
-  apart: its make walks the list of the gun's states twice, what a state does is found by comparing its methods' address,
-  its mechanism is looked up; and a tick asks such questions several times. Nothing was made faster here.
+- What a call costs is in the next entry, in instructions: the cycles first measured here, on a busy machine, are no result.
 - Not done: a match in a game, the owner's play, the older Unicorn checks that call these parts through
   `gun_user_026g.py`, `gone-code`, `hook-entry`.
+
+### Parts 2a to 2f: what they cost, the game's settings, and what the checks did not look at
+
+2027-01-02, branch `fix/theseus-match-guns`. Its worker stopped before this entry was written: it is from that branch's
+commits, code and logs. The exe of 5cb105dc79, the original exe against the built one on one CPU, 20,000 rows each, none
+differs: `player_numbers` 104 of 104 told, `gun_numbers` 109, `gun` 192, `gun_life` 216, `gun_states` 131, `posture` 218.
+The patches crate's tests pass (1,115, 3 ignored). Written, built and native-tested. Not played.
+
+**What a call costs.** Instructions (`count_calls_026g.py`, the middle of 40 rows, seed 1). "Released 118" is the exe players
+have: the original's functions with main's hooks in them. "Before" is #5148's tree as it was (3120219148).
+
+| What | At | In the check of | Original | Released 118 | Before | Now |
+|---|---|---|---|---|---|---|
+| a gun's tick | 0x2e09e0 | `gun` | 858 | 4,546 | 3,951 | 779 |
+| its update, its user standing still | 0x2e0ba0 | `gun` | 451 | 1,854 | 7,144 | 828 |
+| its update, with how its user moves | 0x2e0ba0 | `posture` | 918 | 3,601 | 9,927 | 1,434 |
+| may its user sprint | 0x2e3a10 | `gun` | 12 | 1,392 | 2,226 | 79 |
+| jump | 0x2e3a70 | `gun` | 10 | 10 | 2,210 | 40 |
+| aim | 0x2e3aa0 | `gun` | 12 | 1,390 | 2,215 | 130 |
+| how a player moves, a tick | 0x2fb980 | `posture` | 282 | 326 | 2,472 | 396 |
+| how fast the clips go | 0x2dbb50 | `posture` | 506 | 2,872 | 2,404 | 655 |
+| how far the steps go | 0x2dc010 | `posture` | 205 | 764 | 696 | 398 |
+| what the last hits do | 0x2dbcd0 | `posture` | 42 | 912 | 723 | 103 |
+| a gun's tick, at the eye | 0x2e09e0 | `gun_numbers` | 1,086 | 4,975 | 4,640 | 1,456 |
+| a stamina's tick | 0x329790 | `player_numbers` | 352 | 824 | 498 | 429 |
+| a modifier applied | 0x2d5ae0 | `player_numbers` | 147 | 171 | 215 | 178 |
+
+What was done, in the order it paid:
+
+- A question about a gun (may its user sprint, jump, aim; what it goes on to) built the whole gun first: its make with two
+  walks of its states' list, its user, its rounds, its mechanism's look-up in a table of 256. The rule is over a trait
+  (`game-core`'s `gun::Facts`): the game's memory answers each thing as it is asked, so a question that ends at what the
+  gun does reads that alone. What the original asks of a user's body is asked in its order still, as often as it asks.
+- Three tables that every gun's tick asks (mechanisms, tuned recoil, second sights) are looked through as far as they are
+  taken. A gun that has not fired has no recoil looked up.
+- The spread's config numbers were copied at every tick: the rule's types are laid out as the game has them, and the
+  adapter hands out references.
+- A kit's sum asks the Springs with one bit test, and only about their six kinds. A player's health and drugs are looked up
+  where a skill makes them count.
+- How fast the clips go reads the two shares of its way, and a roll where it counts. A player who feels no hit: the hits' sum
+  is said without the kit and the skill.
+- Fourteen entries are bare.
+
+**What changes the sum of a kit's kind**, for whoever keeps one (each of a kit's 68 kinds is its own number, and the numbers of
+the nodes in that kind's list, added in ascending order; `vostok/modifiers.rs`):
+
+| Event | Where |
+|---|---|
+| a node joins | `KitModifiers::link`: a piece of armour that is put on (`body/armour.rs`), a body's slowdown, a stamina's two and the stagger at a birth and a load, a gun's burden as it is taken up, a battery's as it is taken and loaded, a drug that begins to work, a Spring's passive and its active; `TankModifiers::link` (a tank's, at a birth and a load), which links by itself; and `link_modifier` (0x2D5A90), which the game's own booster calls |
+| a node leaves | `KitModifiers::unlink`: a gun's and a battery's burden, a drug that is over, a Spring's passive and active; and the game's own way out of a list (`modifiers.unlink`) |
+| a linked node has another number | `KitModifiers::set`: how a broken leg slows (`body.rs`), what the last hits do (`pace.rs`, each tick that a hit is felt or ends), what tiredness costs (`stamina.rs`) |
+| all lists are empty | `KitModifiers::forget_nodes`: a birth, a round that begins again, a player's load; and the game's own constructor of a kit's record (0x2F7BB0) and `copy_kit` (0x284EA0) |
+| the kit's own numbers | the same two functions of the game: a kit's record is made, or another is copied into it |
+| another kit is the one in use | a player's kit byte (+115h) and profile (+6B8h) |
+| nothing that is told | the Springs (kinds 3, 4, 13, 19, 42, 49): what teammates share is by where they stand now, and by what state and wear their copies have; the artefact hunt's prize (movement and regeneration): who carries it. Their share is asked anew each time, a kept sum is of the rest |
+
+A list that is out of order is put in order by whoever reads its sum next, which a later reader of the list sees: a kept sum
+must still have the list put in order where the original does it.
+
+**The game's settings.** The game reads its console settings from `startup.cfg`; the exe's own value is the default. A rule
+that had one as a constant computes what the released game does not, and a check whose two exes both have the default cannot
+see it (found by a replay: a sprint jump's run-up). Each of these is read from the game's word now, and the checks' rows set
+the word to other values in both exes:
+
+| Setting | Word | Read by | Exe / startup.cfg | The rule had |
+|---|---|---|---|---|
+| `dispersion_bullet_sigma` | 0xA7108C | a shot's direction, 0x2E1DC4 | 0.5 / 0.5 | 0.5 |
+| `dispersion_buckshot_sigma` | 0xA71090 | a pellet's, 0x2E218D | 0.5 / 0.5 | 0.5 |
+| `ammo_switch_delay` | 0xA71094 | `set_next_ammo_type`, 0x2E269C | 1000 / 1000 | 1000 ms |
+| `long_jump_speed_factor` | 0xA710D4 | a jump's beginning, 0x33706F | 1.0 / 1.0 | no factor |
+| `jump_prepare_interval_length` | 0xA6FB48 | a sprint jump's run-up, 0x3375A3 | 0.1 / 0.040 | 0.1 |
+| `not_holding_breath_delay` | 0xA70944 | a held breath, 0x31D15D and 0x31D26B | 1000 / 1000 | 1 s |
+
+Every instruction of the six checks' ported ranges that names a word of the exe's writable data was listed from the original's
+code, and each word looked up in the start-up code that registers the console settings. Beside these six there are two, which
+"may it jump" (0x7EF90) reads and which are the walk's (part 1h): `cc_max_vertical_speed_to_can_jump` (0xA7AB10) and
+`cc_max_slope_angle_cos` (0x21E51D8).
+
+**What the checks did not look at.** Every word that either exe writes in a row was compared at the row's end, dumped by the
+check or not (100 rows of each check, under Unicorn), and each exclusion of the six checks was read against the original:
+
+- A shot ends the shooter's protection (patch 179, in the shot's telling): the built exe wrote it, no dump had it.
+  `gun_life` and `gun_states` give the original the shipped patch at 0x2D7843 and compare the word.
+- How many words the stand-ins were told was left out of `gun_life`'s comparison: compared now.
+- A state's sound after a load was always none, so a load that took no sound agreed. What goes with a world is random bytes
+  now, how much of it was read is compared, and the states kept at a row's end have the sounds. A reader of it that is there
+  and ends short is no row: the game stops there (the plan's Differences).
+- Whether a body can sprint asked the kit's ban before what the original asks first, so a kit's lists were put in order at
+  other times (the answer was the same): asked in the shipped game's order now.
+- A gun's machine callback and a state's ways to others (`own` of "gun" and "state"): the original has its transitions there
+  and the port none. Their one reader that still runs is the gun's destructor (0x2DF6B7, 0x38CAF0), which frees what is there
+  and takes nothing for none. The two words a state with parts takes from the stack are its inner machine's callback buffer
+  past what its invoker (0x246160) reads.
+- The recoil's words in `gun_life`: patch 274's rule, which `check_recoil_026g.py` proves.
+- Six words of `posture`: the plan's Differences (stack leftovers in a predicate's buffer; invoker 0x2E4AD0).
+
+Left over the original: the entry and the way back (18 instructions bare, 56 full); a kit's sum of a kind, some 26 a tick of a
+player, about 30 instructions each where its list is empty; what a gun's user does, reached through three pointers each time; and
+what main's patches do that the original does not.
 
 ### Handoff
 
