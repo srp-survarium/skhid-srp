@@ -234,17 +234,30 @@ impl Socket {
     }
 }
 
+/// The low 32 bits of `n / d`, `d` not 0, by the processor's own division of 64 bits by 32 (the
+/// arena links no `__udivdi3`, and the clock is read several times a frame).
+fn divided(n: u64, d: u32) -> u32 {
+    let rest = ((n >> 32) as u32) % d;
+    let quotient: u32;
+    // SAFETY: `div` of rest:low by d. rest < d, so the quotient fits 32 bits and it cannot fault.
+    unsafe {
+        core::arch::asm!("div {d:e}", d = in(reg) d, inout("eax") n as u32 => quotient, inout("edx") rest => _,
+            options(pure, nomem, nostack));
+    }
+    quotient
+}
+
 /// The machine's clock in milliseconds, the same for both threads.
 fn now(thread: &Thread) -> Millis {
-    static PER_SECOND: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
-    let mut per_second = u64::from(PER_SECOND[0].load(Relaxed)) | u64::from(PER_SECOND[1].load(Relaxed)) << 32;
-    if per_second == 0 {
-        // The same value whoever reads it first, so two first readers write the same.
-        per_second = super::clock::frequency(thread).max(1);
-        PER_SECOND[0].store(per_second as u32, Relaxed);
-        PER_SECOND[1].store((per_second >> 32) as u32, Relaxed);
+    /// The counter's ticks a millisecond, once it was asked.
+    static PER_MS: AtomicU32 = AtomicU32::new(0);
+    let mut per_ms = PER_MS.load(Relaxed);
+    if per_ms == 0 {
+        // The same value whoever asks first, so two first askers write the same.
+        per_ms = super::clock::divide(super::clock::frequency(thread), 1000).clamp(1, u64::from(u32::MAX)) as u32;
+        PER_MS.store(per_ms, Relaxed);
     }
-    Millis::new((super::clock::counter(thread) / per_second.div_ceil(1000).max(1)) as u32)
+    Millis::new(divided(super::clock::counter(thread), per_ms))
 }
 
 /// What the logic thread shows the network thread: when it last ran the link, and the link's last
@@ -615,7 +628,7 @@ impl Live {
     fn report(&self, thread: &Thread, why: Closed) {
         let faults = self.link.faults();
         let per_second = super::clock::frequency(thread).max(1);
-        let micros = |ticks: u64| (ticks.saturating_mul(1000 * 1000) / per_second) as u32;
+        let micros = |ticks: u64| super::clock::divide(ticks.saturating_mul(1000 * 1000), per_second) as u32;
         let mean = if self.cost.frames == 0 { 0 } else { micros(self.cost.ticks) / self.cost.frames };
         log::line(&[
             Piece::Text("match link: closed, "),
