@@ -23,6 +23,7 @@ pub fn hit(hit: &Hit<'_>) {
 
 /// A player died of a hit (vostok/body/hit.rs).
 pub fn killed(kill: &Kill<'_>) {
+    kill.boost_killer();
     kill.file();
     ragdoll::on_killed(kill);
     technical_skills::on_killed(kill);

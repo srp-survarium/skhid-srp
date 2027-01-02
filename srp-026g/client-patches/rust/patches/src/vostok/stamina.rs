@@ -115,6 +115,16 @@ unsafe fn settings(from: raw::StaminaBaseParameters) -> Settings {
     }
 }
 
+/// Its player killed somebody: a skill's boost of it begins now ([`Stamina::boosted`], m_last_boost_time_in_ms; the
+/// game's generate_killed_event writes it for who killed, 0x2DA1B1).
+///
+/// # Safety
+/// `player` is a live player of a match, on its own thread.
+pub(super) unsafe fn killed_somebody(player: raw::Player, now: GameTime) {
+    // SAFETY: the caller's.
+    unsafe { player.stamina().boosted().write(now.0) }
+}
+
 /// The game makes a player's, in their memory: nothing has happened to it, and nothing of it is in a kit's lists yet.
 pub fn make(ctx: &mut Context<'_>) {
     use site::stamina_make as at;

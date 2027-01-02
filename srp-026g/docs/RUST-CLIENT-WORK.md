@@ -14,7 +14,7 @@ uncommitted after part 2q as a commit of their own, and what main had got since 
 - Compiled and linked: yes. The arena is 0x54ab8c bytes (its limit 0x560000); 749,158 bytes of the game's code are traps
   (8.5 %), 193,432 of them of the match's 553,632 (702 of its 2,896 functions).
 - Proven: see the table. Each part's check ran once, the original exe against the built one on this machine's CPU.
-- Played: no. No game was started.
+- Played: a recorded match replayed headless, see "In a game"; no live match to its end yet, and never by the owner.
 - Released: no.
 
 ### What the merge decided
@@ -275,6 +275,60 @@ Not done: no game, no replay through this exe; the patches crate's tests and Cli
   counts as reached. Its one caller (0x307FF2) is a trap.
 - The numbers a check tells differ from the plan's sections of 2026-12-24 (2a: 104 where the section says 131): later
   parts moved functions from one check to another.
+
+### In a game (2027-01-02, `fix/theseus-match-play`)
+
+"Played" here means a headless game on this machine, never the owner's play.
+
+- **Started: yes, and it stopped in the lobby.** The first game ever started with this exe (#5148's tip) signed in to a
+  local server and stopped while the lobby's character was made: `a patch panicked at vostok/body.rs:47`. Every player made
+  with armour in the inventory did (fix 1). With the fix a replay makes all its players.
+- **A live match to its end: not yet.** The machine was too busy on that day for a game at low priority to keep the
+  server's clock: revision 118's own exe was dropped by the server after 160 s ("timed out", frames of up to 9.7 s). Live
+  matches, their uploaded worlds and two games in one match wait for a quiet machine.
+- **Recorded matches, replayed: yes.** Recordings of revision 118 (local bot matches, 16 places) through this exe and
+  through revision 118's, with `-dump_hashes` and every tick's world written (`SKHID_WORLD_DUMP`), compared tick by tick:
+  the worlds as bytes and the hashes. Both exes play every one to its end without a panic, a crash or an abort.
+  - A pair of runs is only alike when both load the same key frames: a plain replay takes a key frame only if a frame
+    happens to fall on it, so a slow run misses them and a fast one does not. Every pair here has
+    `SKHID_FORCED_ROLLBACK=0` (every key frame taken), or is a replay with its first key frame only (the match simulated
+    from its inputs alone).
+  - Before fix 2 this exe wrote no hash line and no world at all: the Rust step had left `-dump_hashes` out.
+  - The statistics' who-is-in-the-match mask is filled by nobody in Batteries: revision 118 has there what its memory
+    held, a run with another value than the next. Without a key frame's load two runs' hashes differ at every tick
+    although the worlds do not; worlds are compared with that word set aside. (This exe writes 0 there now, a row of the
+    plan's Differences.)
+  - Batteries on level_01, 102 s: all 2,050 ticks' worlds the same bytes, all hashes the same. The first recorded match
+    in which the Rust match and revision 118 agree from the first tick to the last.
+  - Batteries on level_01, 32 s: 677 ticks, the worlds the same.
+  - Batteries on level_01, 111 s: the same for 80.85 s, then a kill (fix 3); with that fixed the same for 84.5 s (2,027
+    ticks, bytes and hashes), then a sprint jump (fix 4); with that fixed the same to the end: 2,243 ticks both hashed,
+    none differs.
+  - The replay's key frames are the worlds the revision 118 game uploaded in the live match. This exe's world of the same
+    tick is theirs byte for byte, but for that word, at 11.5, 21.55, 32.65, 42.65, 52.9, 62.9 and 73.5 s; revision 118's
+    own replay is theirs up to 94.6 s.
+  - Revision 118's exe agrees with itself: two runs, 2,373 ticks, no hash differs.
+- **The worlds this exe saves** pass the server's check: the recording's 64 uploads and 2,235 worlds this exe wrote in the
+  replay, as kept worlds of that match: 2,299 checked, 2,299 passed, 0 refused.
+
+Fixes on the branch, each found by running the game and by no check:
+
+1. `0fb0aa63fe`: a piece of armour put on takes its wearer's kit. `Part::put_on` went from the part to its body's owner,
+   which base_player's constructor binds (0x2D7064) after it has handed the inventory its holder (0x2D6E80). The armour's
+   check makes its wearer with the owner bound already.
+2. `67bf851895`: the world's step says its hashes with `-dump_hashes` again (tick_events 0x2D2432..0x2D254C), which the hash
+   comparison of two games, patch 292's forced-rollback check and `SKHID_WORLD_DUMP` all hang on. The world's check calls
+   the step without the key and compares memory, not the log.
+3. `aba57f2700`: a kill starts the killer's stamina boost (generate_killed_event writes the killer's +73Ch, 0x2DA1B1, which
+   is their stamina's m_last_boost_time_in_ms). The events' check had that word taken out of its comparison, and the plan's
+   Differences said nobody reads it.
+4. `0d372bc1ab`: a sprint jump's run-up is hurried by the game's setting `jump_prepare_interval_length` (0xA6FB48: 0.1 in
+   the exe, 0.040 once the game has read its startup.cfg), which the rule had as the constant 0.1. No check reads
+   startup.cfg, so both of a check's exes have 0.1. The same was looked for everywhere: of the 237 console settings the
+   exe makes, 44 are read by code that is Rust now; this one alone differed between the exe and startup.cfg and was a
+   constant.
+
+Not done here: the parts' checks (their lanes run them); `player_events` without its exclusion; a live match; two games.
 
 ### Handoff
 

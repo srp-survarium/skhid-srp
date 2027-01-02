@@ -4,8 +4,9 @@ use engine_math::GameTime;
 use game_core::statistics::Place;
 use game_core::step::{Places, Steps, Stop};
 
+use super::cell::GameCell;
 use super::context::Context;
-use super::departed;
+use super::{command_line, console, departed};
 use super::hook::{Handle, Thread};
 use super::physics_world::TickedWorld;
 use super::presence::{self, Change};
@@ -193,6 +194,70 @@ impl<'t> Run<'t> {
             }
             self.state = state;
         }
+    }
+}
+
+/// Whether the game was started with `-dump_hashes`: every stop of a world's way then says in the game's log what the world
+/// is there, as a number (tick_events 0x2D2233, 0x2D2432). Two games that play one replay are compared by those lines.
+pub fn says_hashes(thread: &Thread) -> bool {
+    static ASKED: GameCell<Option<bool>> = GameCell::new(None);
+    ASKED.get(thread).unwrap_or_else(|| {
+        let said = command_line::read(thread).split(|&byte| byte == b' ').any(|word| word == b"-dump_hashes");
+        ASKED.set(thread, Some(said));
+        said
+    })
+}
+
+/// `hash : <s>.<ms> 0x<hash>` and its zero, as the game's format `hash : %d.%03d 0x%08x` writes it.
+fn hash_line(time: GameTime, hash: u32) -> [u8; 40] {
+    let mut line = [0; 40];
+    let mut at = 0;
+    let mut put = |byte: u8| {
+        line[at] = byte;
+        at += 1;
+    };
+    b"hash : ".iter().for_each(|&byte| put(byte));
+    let seconds = time.0 / 1000;
+    let mut digits = [0; 10];
+    let mut count = 0;
+    let mut rest = seconds;
+    loop {
+        digits[count] = b'0' + (rest % 10) as u8;
+        count += 1;
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    digits[..count].iter().rev().for_each(|&digit| put(digit));
+    put(b'.');
+    let ms = time.0 % 1000;
+    [ms / 100, ms / 10 % 10, ms % 10].iter().for_each(|&digit| put(b'0' + digit as u8));
+    b" 0x".iter().for_each(|&byte| put(byte));
+    (0..8).rev().for_each(|nibble| put(b"0123456789abcdef"[((hash >> (4 * nibble)) & 15) as usize]));
+    line
+}
+
+impl<'t> Run<'t> {
+    /// What the world is now, said as a number in the game's log (`-dump_hashes`; tick_events 0x2D2432..0x2D254C). As the
+    /// original it lays the world into a state that is nobody's, on the stack, and says that state's hash with its time.
+    #[cold]
+    #[inline(never)]
+    pub fn say_hash(&self, save: impl FnOnce(&MatchWorld<'t>, &State)) {
+        let mut room = core::mem::MaybeUninit::<raw::HistoryItemStorage>::uninit();
+        let scratch = raw::HistoryItemStorage::unwritten(&mut room);
+        let now = self.world.now();
+        // SAFETY: `of`'s contract; the room is a state's, made before anything is laid into it and ended before it goes.
+        let hash = unsafe {
+            raw::engine_state_make(Some(scratch));
+            save(&self.world, &State(scratch));
+            scratch.time().write(now.0);
+            let hash = raw::engine_state_hash(Some(scratch), Some(self.world.core.presence()));
+            raw::engine_state_end(Some(scratch));
+            hash
+        };
+        let line = hash_line(now, hash);
+        console::step_line(self.world.thread, core::ffi::CStr::from_bytes_until_nul(&line).expect("step: a line that ends"));
     }
 }
 
