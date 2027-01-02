@@ -27,9 +27,9 @@ use crate::vostok::shapes::{Candidate, Met, QueriedObject, QueriedWorld, Shape, 
 pub fn on_step(controller: &mut SteppedController<'_>, world: &mut QueriedWorld<'_>, dt: f32) {
     let before = controller.body();
     let mut body = before;
-    let settings = controller.settings();
+    let settings = world.walk_settings();
     let around = Around { world, body: controller, settings, underfoot: Cell::new(Underfoot::Unasked) };
-    let notes = body.step_as(&around, dt, &settings, controller.sprints());
+    let notes = body.step_as(&around, dt, settings, controller.sprints());
     match around.underfoot.get() {
         Underfoot::Unasked => {}
         Underfoot::Nothing => contact::keep(controller, None),
@@ -39,17 +39,16 @@ pub fn on_step(controller: &mut SteppedController<'_>, world: &mut QueriedWorld<
         }
     }
     let told = notes.landing.filter(|landing| {
-        controller.landings_over().is_some_and(|least| landing.is_told(&settings, least))
+        controller.landings_over().is_some_and(|least| landing.is_told(settings, least))
     });
     controller.finish(&before, &body, &notes, told);
 }
 
-/// The world as a walking body meets it: everything in it but the body's own object, under the game's settings of a walk
-/// as the step finds them.
+/// The world as a walking body meets it: everything in it but the body's own object, under the world's settings of a walk.
 struct Around<'a, 't> {
     world: &'a QueriedWorld<'t>,
     body: &'a SteppedController<'t>,
-    settings: Settings,
+    settings: &'a Settings,
     underfoot: Cell<Underfoot<'t>>,
 }
 

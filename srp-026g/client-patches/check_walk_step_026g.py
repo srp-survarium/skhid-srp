@@ -12,9 +12,10 @@ object and things its group does not meet too. Faces answer that they are walked
 It lives 32 steps: it walks, runs, turns, stands, crouches, stands up, sprints, jumps, falls, lands, its ticks whole or
 cut in parts of 1 ms and up. Then it is ended.
 
-The game's console variables of a walk (cc_...) are set in both exes before a body is made, in the words the original's
-step reads them from: for --bodies bodies as the game's startup.cfg sets them, for --others more each to values of the
-body's own (OTHER). A step that took a setting from anywhere but its word parts from the original there.
+The game's console variables of a walk (cc_...) are set in both exes before a body and its world are made, in the words
+the original's step reads them from: for --bodies bodies as the game's startup.cfg sets them, for --others more each to
+values of the body's own (OTHER). A step that took a setting from anywhere but its word parts from the original there.
+The built exe reads the words where a physics world is made, so its world is made anew for every body.
 
 Compared after every step, bit for bit: the whole controller but for what its sweeps keep for themselves, the shape
 its object was given, the collision group the spotter reads, each landing its owner is told of (its speed, and the
@@ -102,12 +103,13 @@ NAMES = {
     0x1F1D335: "cc_crouch_move_complex_test"}
 assert NAMES.keys() == SETTINGS.keys() | FLAGS.keys()
 
-#: a body's frame: its world, its sizes, whether it starts crouched, the words set in it at the start, the game's
+#: a body's frame: its world, its gravity, the world's objects with their laid proxies (how many, then each pair), the
+#: body's own proxy, its sizes, whether it starts crouched, the words set in it at the start, the game's
 #: console variables of its walk (SETTINGS' floats, then FLAGS' bytes, a word each); its steps; and after each what it
 #: is, the landings told (how many, the last one's speed, the body then), the shape's settings counted, whether it is
 #: on ground
 STEPS, STEP_SIZE, POKES = 32, 0x34, 48
-WORLD, GRAVITY, PROXY, STANDING, CROUCHING, POKED = 0, 4, 0xC, 0x10, 0x18, 0x20
+WORLD, GRAVITY, LAID, PROXY, STANDING, CROUCHING, POKED = 0, 4, 8, 0xC, 0x10, 0x18, 0x20
 CONSOLE = POKED + POKES * 8
 STEP = CONSOLE + 4 * (len(SETTINGS) + len(FLAGS))
 #: what is kept of a controller: from, bytes
@@ -257,6 +259,22 @@ lives:
     mov [body + 0x1A0], eax
     mov edi, body
     call {DESTRUCTOR}
+    cmp byte [{laid.MAKE}], 0xE9
+    jne .ended
+    push dword [frame + {WORLD}]        ; the built exe's world ends with its body: the next body's is made under the
+    call world_done                     ; console variables of its own
+    mov eax, [frame + {WORLD}]
+    mov dword [eax + {laid.OWN}], 0
+    mov esi, [frame + {LAID}]
+    mov ecx, [esi]
+.laid:                                  ; and its objects have their laid proxies again, which say their groups
+    dec ecx
+    js .ended
+    mov eax, [esi + 4 + ecx * 8]
+    mov edx, [esi + 8 + ecx * 8]
+    mov [eax + 0xC8], edx
+    jmp .laid
+.ended:
     pop edi
     pop esi
     pop ebx
@@ -430,6 +448,9 @@ class Yard:
     low: list
     #: the proxy of the body's own object
     own: int
+    #: its objects, each with its laid proxy; and where that list is in the memory (how many, then each pair)
+    objects: list
+    laid: int = 0
 
 
 @dataclass
@@ -589,7 +610,7 @@ def yard(rng, memory):
     placed = [[Thing(floor, queries.HERE, (12.5, 30.0, 12.5))]] if floor else []
     stands = [something(rng, memory, height) for _ in range(rng.choice((2, 6, 14)))]
     spots = [spot for spot, _ in stands]
-    boxes, proxies = [], []
+    boxes, proxies, objects = [], [], []
     for thing in [t for spot in placed + spots for t in spot]:
         at = tuple(a + m for a, m in zip(thing.place[1], middle))
         proxy = memory.put(b"", 0x10)
@@ -598,6 +619,7 @@ def yard(rng, memory):
         group, mask = rng.choice(((2, 0xFFFF),) * 8 + ((2, 0xFFFB), (1, 0xFFFF), (4, 0xFFFF)))
         memory.data[proxy - DATA:proxy - DATA + 8] = struct.pack("<I2H", made, group, mask)
         proxies.append(proxy)
+        objects += [made, proxy]
         boxes.append(([a - h for a, h in zip(at, thing.half)], [a + h for a, h in zip(at, thing.half)]))
     own = memory.put(struct.pack("<I2H", CONTROLLER + 0x70, 2, 0xFFFF), 0x10)
     proxies.append(own)
@@ -607,7 +629,7 @@ def yard(rng, memory):
     at = queries.laid_world(memory, *((queries.shaped(rng, len(b), "random") if b else None, b, p) for b, p in (
         (boxes[:moved], proxies[:moved]), (boxes[moved:], proxies[moved:]))), joins_later=own)
     return Yard(at, tuple(middle), [rng.choice(spot).place[1] for spot in spots], height,
-                [spot[0].place[1] for spot, low in stands if low], own)
+                [spot[0].place[1] for spot, low in stands if low], own, objects)
 
 
 # --- the bodies
@@ -694,7 +716,7 @@ def body(rng, yards, walks_by=console()):
     if rng.random() < 0.02:
         what = "broken numbers"
         poke(rng.choice((0x2C770, 0x2C774, 0x2C778)), rng.choice((math.nan, math.inf, -math.inf)))
-    head = (struct.pack("<IfII", around.at, 9.8, 0, around.own) + struct.pack("<4f", *standing, *crouching)
+    head = (struct.pack("<IfII", around.at, 9.8, around.laid, around.own) + struct.pack("<4f", *standing, *crouching)
             + b"".join(struct.pack("<2I", *p) for p in pokes.items()))
     assert len(pokes) < POKES
     head += bytes(CONSOLE - len(head)) + walks_by
@@ -776,6 +798,8 @@ def make(seed, group, others=False):
     rng, memory = random.Random(f"{seed} {group}"), queries.Memory(CODE, CODE_ROOM)
     assert (memory.put(b"", CONTROLLER_SIZE), memory.put(b"", HEAP_SIZE), memory.put(b"", ROOM_SIZE)) == (CONTROLLER, HEAP, ROOM)
     yards = [yard(rng, memory) for _ in range(25)]
+    for one in yards:                                                      # behind the yards, which stay where they were
+        one.laid = memory.put(struct.pack(f"<{1 + len(one.objects)}I", len(one.objects) // 2, *one.objects))
     if others:
         own = random.Random(f"{seed} {group} console")
         bodies = [body(rng, yards, other_console(own)) for _ in range(GROUP)]

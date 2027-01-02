@@ -22,9 +22,13 @@ use crate::raw;
 /// The game's settings of a walk as they stand: its `cc_` console variables, each from the word the original's controller
 /// read where it used it (`fields_026g.tsv`, `walk_settings` and the rows after it). Only the game's start writes them:
 /// the static initializers, then `startup.cfg`'s commands (game::on_configs_loaded 0x1EA210). The console and `user.cfg`
-/// cannot: console_commands::execute takes a variable of kind 1 from `startup.cfg` alone (0xEBAA7). So they are read
-/// when a controller is asked, as the original did, and nothing keeps a copy.
-pub fn settings(_: &Thread) -> Settings {
+/// cannot: console_commands::execute takes a variable of kind 1 from `startup.cfg` alone (0xEBAA7).
+///
+/// So they are read once where a physics world is made (`contents.rs`, `make`), which is after those commands for both
+/// worlds the game makes (the lobby's, whose menu on_configs_loaded's own chain of callbacks makes, and a match's), and a
+/// step is handed the world's ([`QueriedWorld::walk_settings`]): the same values as the original's read at each use,
+/// without the reads. A walker that is in no world is asked nothing but whether it stands, and reads them then.
+pub(in crate::vostok) fn settings() -> Settings {
     let numbers = raw::image::walk_settings();
     let switches = raw::image::walk_switches();
     let zeroed = raw::image::walk_zeroed();
@@ -201,11 +205,6 @@ impl<'t> SteppedController<'t> {
     /// Its body, before the step.
     pub fn body(&self) -> Controller {
         self.kept.body()
-    }
-
-    /// The game's settings of a walk as its step finds them.
-    pub fn settings(&self) -> Settings {
-        settings(self.thread)
     }
 
     pub fn sprints(&self) -> bool {

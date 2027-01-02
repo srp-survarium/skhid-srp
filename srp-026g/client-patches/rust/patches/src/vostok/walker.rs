@@ -141,7 +141,12 @@ pub fn put(ctx: &mut Context<'_>) {
 pub fn on_ground(ctx: &mut Context<'_>) {
     // SAFETY: at on_ground's start EAX is the controller; the answer goes back in it.
     let c = unsafe { Kept::of(site::walker_on_ground::controller(ctx).expect("walker: who stands")) };
-    ctx.set_reg(Reg::Eax, u32::from(c.body().on_ground(&settings(ctx.thread()))));
+    // SAFETY: the world a controller is in is alive while it is in it.
+    let stands = match unsafe { c.raw().world().map(|world| QueriedWorld::of(world)) } {
+        Some(world) => c.body().on_ground(world.walk_settings()),
+        None => c.body().on_ground(&settings()),
+    };
+    ctx.set_reg(Reg::Eax, u32::from(stands));
 }
 
 /// Its jump's clip is over.
