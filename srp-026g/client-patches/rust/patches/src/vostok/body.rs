@@ -181,17 +181,21 @@ impl<'t> Part<'t> {
         Hits(self.raw)
     }
 
-    /// A tick: what comes back of its health, and what is wrong with it no more.
-    fn regenerate(self, elapsed: u32, now: GameTime, sharing: srp_validate::Places) {
+    /// A tick: what comes back of its health, and what is wrong with it no more. `asked` is what the body's kit says of how
+    /// fast its parts heal, once it was asked in this tick of the body ([`Asked`]).
+    fn regenerate(self, elapsed: u32, now: GameTime, sharing: srp_validate::Places, asked: &mut Asked) {
         let owner = self.body().owner();
+        let mut told = false;
         // SAFETY: `of`'s contract; a modifier's node is a live artefact's, which changes the numbers it is given, a local of
         // the game's layout, before it returns.
         let (regeneration, hit) = unsafe {
-            let speed = self.kit().applied(Modifier::HealthRegenerationSpeed, read(self.raw.regeneration_speed()));
+            let sum = asked.sum(|| self.kit().sum(Modifier::HealthRegenerationSpeed));
+            let speed = Summed(sum).applied(Modifier::HealthRegenerationSpeed, read(self.raw.regeneration_speed()));
             let mut regeneration =
                 Regeneration { speed, delay: read(self.raw.delay()), limit: read(self.raw.regeneration_limit()) };
             for node in successors(self.raw.regeneration().head(), |node| node.next()) {
                 raw::engine_adjust_regeneration(Some(node.event()), self.name(), (&raw mut regeneration).cast());
+                told = true;
             }
             (regeneration, GameTime(read(self.raw.hit_time())))
         };
@@ -199,13 +203,18 @@ impl<'t> Part<'t> {
         artefact_skills::shared_regeneration(self.thread, owner, self.name(), sharing, &mut regeneration);
         medical::regenerate(self.thread, owner, &mut regeneration);
 
-        let Some(counted) = regeneration.counted(hit, now, elapsed) else { return };
-        if let Some(amount) = regeneration.amount(self.health(), counted) {
-            self.heal(amount, now);
+        if let Some(counted) = regeneration.counted(hit, now, elapsed) {
+            if let Some(amount) = regeneration.amount(self.health(), counted) {
+                self.heal(amount, now);
+                told = true;
+            }
+            told |= self.end_affects(Change::Ends, now, |affect| now.0 >= affect.until);
+            self.play(now);
+            self.hits().clear();
         }
-        self.end_affects(Change::Ends, now, |affect| now.0 >= affect.until);
-        self.play(now);
-        self.hits().clear();
+        if told {
+            asked.forget();
+        }
     }
 
     fn heal(self, amount: f32, now: GameTime) {
@@ -244,15 +253,18 @@ impl<'t> Part<'t> {
         unsafe { raw::engine_play_part(Some(self.raw), now.0) }
     }
 
-    /// Takes the affects that `which` says away, the last one first.
-    fn end_affects(self, change: Change, now: GameTime, which: impl Fn(Ailment) -> bool) {
+    /// Takes the affects that `which` says away, the last one first. Whether it took any.
+    fn end_affects(self, change: Change, now: GameTime, which: impl Fn(Ailment) -> bool) -> bool {
+        let mut ended = false;
         for at in (0..self.affects().len()).rev() {
             let affect = self.affects().at(at);
             if which(affect) {
                 self.tell(affect.kind, change, now);
                 self.affects().remove(at);
+                ended = true;
             }
         }
+        ended
     }
 
     /// Who listens to an affect hears what becomes of it.
@@ -504,6 +516,35 @@ impl Writer {
     written!(bool, engine_write_bool, bool);
 }
 
+/// What a body's kit says of how fast its parts heal, through one tick of the body. Every part asks the same kit for the
+/// same sum, which is the same until something changes the kit or what is linked into it: so it is asked once, and
+/// again after a part told anybody of the game's something (an artefact's regeneration, who waits for its full health,
+/// who hears of an affect's end) or healed, which our own skills hear of. What else a part's tick does is ours and reads
+/// the kit, or is its effect being played. The original asks for every part (body_part::regenerate 0x32AE00): 372
+/// instructions of a player's tick, where ours had 961.
+struct Asked(Option<f32>);
+
+impl Asked {
+    const NOTHING: Asked = Asked(None);
+
+    fn sum(&mut self, ask: impl FnOnce() -> f32) -> f32 {
+        *self.0.get_or_insert_with(ask)
+    }
+
+    fn forget(&mut self) {
+        self.0 = None;
+    }
+}
+
+/// A sum that was asked before, as the kit that gave it.
+struct Summed(f32);
+
+impl Modifiers for Summed {
+    fn sum(&self, _: Modifier) -> f32 {
+        self.0
+    }
+}
+
 /// A tick of a living player's.
 pub fn tick(ctx: &mut Context<'_>) {
     use site::body_tick as at;
@@ -524,8 +565,9 @@ pub(super) unsafe fn go_on(model: raw::MedicalDamage, thread: &Thread, now: Game
     unsafe {
         let body = Body::of(Some(model), thread);
         let sharing = artefact_skills::resonance_candidates(thread, body.owner());
+        let mut asked = Asked::NOTHING;
         for part in body.parts() {
-            part.regenerate(elapsed, now, sharing);
+            part.regenerate(elapsed, now, sharing, &mut asked);
         }
         body.raw.ticked().write(now.0);
     }
