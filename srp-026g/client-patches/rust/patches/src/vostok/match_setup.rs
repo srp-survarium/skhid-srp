@@ -154,7 +154,7 @@ pub(super) unsafe fn shot(
 ) -> (Flies, Option<raw::Player>) {
     // SAFETY: the caller's; the players the game's own lookup gives.
     unsafe {
-        let player = raw::engine_bullet_player(manager.engine(), u32::from(origin.shooter.wire()));
+        let player = bullet_flight::player_of(manager, origin.shooter);
         let named = gun_in(manager, thread, origin.shooter, origin.weapon);
         let named = named.expect("match setup: the name of a gun that fires");
         let fires = match ammo == gun.blow() {
@@ -178,13 +178,17 @@ pub(super) unsafe fn shot(
 /// rank there. None when the place has no player, the slot no gun, or the gun's list no stack at the rank: such a bullet
 /// is over. Once for a bullet, at the first load of the world it came with.
 ///
+/// With it the rank the gun itself gives what it bound: the one a world's bytes name the round by from then on. A rank
+/// past the gun's list is its blow's, whose own rank the list's length is (`weapon_core::ammunition_id` 0x2E26B0, as the
+/// original wrote a loaded bullet again).
+///
 /// # Safety
 /// `manager` is a live match's, on its thread.
-pub(super) unsafe fn bound(thread: &Thread, manager: raw::BulletManager, origin: &Origin) -> Option<Flies> {
+pub(super) unsafe fn bound(thread: &Thread, manager: raw::BulletManager, origin: &Origin) -> Option<(Flies, u8)> {
     // SAFETY: the caller's; the players the game's own lookup gives, a slot's item read as a gun only after its active
     // object's vtable says it is one.
     unsafe {
-        let player = raw::engine_bullet_player(manager.engine(), u32::from(origin.shooter.wire()))?;
+        let player = bullet_flight::player_of(manager, origin.shooter)?;
         let named = gun_in(manager, thread, origin.shooter, origin.weapon)?;
         let gun = slot_gun(player, origin.weapon)?;
         // a rank of the list is the kind of the stack there, which the slot must hold; one past the list is the gun's blow
@@ -192,7 +196,7 @@ pub(super) unsafe fn bound(thread: &Thread, manager: raw::BulletManager, origin:
             true => bullet_flight::stack_of(gun, origin.ammunition).map(|(kind, data)| (Fires::Round(kind), data))?,
             false => (Fires::Blow, gun.blow()),
         };
-        Some(met(thread, named, gun, ammo, fires))
+        Some((met(thread, named, gun, ammo, fires), raw::engine_ammo_ordinal(Some(gun), Some(ammo))))
     }
 }
 

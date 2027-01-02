@@ -948,3 +948,97 @@ pub(crate) fn encode(from: &State, place: Place, out: &mut Writer<'_>) -> Result
     }
     Ok(())
 }
+
+// What each of these says of a world, for its number (`crate::told`).
+
+crate::told::a_set!(Class, BreathState, SprintAnimation, FireAnimation, ReloadStep, ThrowStep);
+
+impl crate::told::Tells for Left {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            Left::Amount(v0) => {
+                to.byte(0);
+                crate::told::Tells::tell(v0, to);
+            }
+            Left::Condition(v0) => {
+                to.byte(1);
+                crate::told::Tells::tell(v0, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for Mechanism {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        crate::told::Tells::tell(&self.pressure, to);
+        crate::told::Tells::tell(&self.spin, to);
+        crate::told::Tells::tell(&self.heat, to);
+    }
+}
+
+impl crate::told::Tells for RushEnd {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        crate::told::Tells::tell(&self.0, to);
+    }
+}
+
+impl crate::told::Tells for Logic {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            Logic::Idle { ended } => {
+                to.byte(0);
+                crate::told::Tells::tell(ended, to);
+            }
+            Logic::Animated(v0) => {
+                to.byte(1);
+                crate::told::Tells::tell(v0, to);
+            }
+            Logic::Fire { wait, in_queue, can_reset_queue } => {
+                to.byte(2);
+                crate::told::Tells::tell(wait, to);
+                crate::told::Tells::tell(in_queue, to);
+                crate::told::Tells::tell(can_reset_queue, to);
+            }
+            Logic::FireTwice { wait, in_queue, can_reset_queue, animation } => {
+                to.byte(3);
+                crate::told::Tells::tell(wait, to);
+                crate::told::Tells::tell(in_queue, to);
+                crate::told::Tells::tell(can_reset_queue, to);
+                crate::told::Tells::tell(animation, to);
+            }
+            Logic::Melee { wait, melee_ended } => {
+                to.byte(4);
+                crate::told::Tells::tell(wait, to);
+                crate::told::Tells::tell(melee_ended, to);
+            }
+            Logic::ShotgunReload { ended, step, step_wait } => {
+                to.byte(5);
+                crate::told::Tells::tell(ended, to);
+                crate::told::Tells::tell(step, to);
+                crate::told::Tells::tell(step_wait, to);
+            }
+            Logic::ThrowGrenade { ended, step, step_wait, grenade_slot, grenade } => {
+                to.byte(6);
+                crate::told::Tells::tell(ended, to);
+                crate::told::Tells::tell(step, to);
+                crate::told::Tells::tell(step_wait, to);
+                crate::told::Tells::tell(grenade_slot, to);
+                crate::told::Tells::tell(grenade, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for AmmoSwitch {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            AmmoSwitch::Single => to.byte(0),
+            AmmoSwitch::Idle => to.byte(1),
+            AmmoSwitch::To { at, next } => {
+                to.byte(2);
+                crate::told::Tells::tell(at, to);
+                crate::told::Tells::tell(next, to);
+            }
+        }
+    }
+}

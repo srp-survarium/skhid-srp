@@ -625,11 +625,12 @@ fn unpick(player: &Player<'_>, thread: &Thread, slot: WeaponSlot, how: Unpick, w
     }
 }
 
-/// A player's part of a world begins with their record (patch 520).
-pub fn on_save(to: &player_state::Writing<'_>) {
+/// A player's part of a world begins with their record (patch 520): the record, for who gathers the player's rows.
+pub fn on_save(to: &player_state::Writing<'_>) -> Record {
     let player = &to.player;
     let record = located(player).map_or(Record::EMPTY, |(world, place)| placed_at(player.thread(), world, place).0);
     to.bytes(&record.encode());
+    record
 }
 
 /// The player's record, then its weapon slots made what the record says

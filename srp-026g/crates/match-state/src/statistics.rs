@@ -124,6 +124,9 @@ pub enum Keeps {
 #[repr(transparent)]
 pub struct HitAt(NonZeroU32);
 
+// Its one number, and never nought.
+crate::told::one_number!(HitAt(NonZeroU32), or none);
+
 impl HitAt {
     pub const fn of_ms(ms: u32) -> Option<HitAt> {
         match NonZeroU32::new(ms) {
@@ -639,4 +642,27 @@ pub(crate) fn encode(from: &State, out: &mut Writer<'_>) -> Result<(), EncodeFau
         }
     }
     Ok(())
+}
+
+// What each of these says of a world, for its number (`crate::told`).
+
+crate::told::a_set!(Winner, Keeps);
+
+impl crate::told::Tells for LastTaker {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            LastTaker::NotRecorded => to.byte(0),
+            LastTaker::Saved(v0) => {
+                to.byte(1);
+                crate::told::Tells::tell(v0, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for Left {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        crate::told::Tells::tell(&self.kit, to);
+        crate::told::Tells::tell(&self.record, to);
+    }
 }

@@ -22,13 +22,17 @@
 //! - where a world's bytes are made, a part is written from the kept world ([`Host::kept_and_room`]), never from the live
 //!   one.
 //!
+//! What a load works out of a kept state and of nothing else is kept with the state's room too ([`Derived`]): no byte
+//! of a world, good for exactly the state it was made of, and gone when that state is kept anew or comes of another
+//! game's bytes. A load of the same state again takes it from there (every drawn frame loads the newest kept state).
+//!
 //! Nothing of the game is called while the host is held: a hook that is reached from inside and asks for the host again
 //! would stop the game (`Lock`). An adapter takes what it needs out, calls, and puts the answer back.
 
 use core::mem::MaybeUninit;
 
 use engine_math::GameTime;
-use match_state::bounds::KEPT;
+use match_state::bounds::{KEPT, PLACES};
 use match_state::bullets::MAX_BULLETS;
 use match_state::ring::{Kept, Ring, Room};
 use match_state::setup::{ALL_GUNS, GunIx};
@@ -88,6 +92,19 @@ pub(super) enum Restored {
     Read,
 }
 
+/// What a load makes of a kept state and of nothing else, by place: kept beside the state's rows, so that the next load
+/// of the same state does not work it out again.
+#[derive(Clone, Copy)]
+pub(super) struct Derived {
+    /// A place's eye (`base_player` +44Ch: its head's bone at the state's time, by where it stands), once a load of
+    /// the state made it (`player_kept::head`).
+    pub(super) eyes: [Option<[f32; 16]>; PLACES],
+}
+
+impl Derived {
+    const NONE: Derived = Derived { eyes: [None; PLACES] };
+}
+
 /// The room of a match's state, as the process gives it: zeros.
 #[repr(C)]
 struct Region {
@@ -96,6 +113,8 @@ struct Region {
     received: MaybeUninit<World>,
     setup: MaybeUninit<Setup>,
     kept: [MaybeUninit<Kept>; KEPT],
+    /// What loads made of each room's state.
+    derived: [MaybeUninit<Derived>; KEPT],
     /// The bullets' shells: what the game and our other patches read of a bullet in place.
     shells: [raw::BulletStorage; MAX_BULLETS],
     /// The record the game's writer of a kept state's bullets is handed in place of the state's own.
@@ -144,6 +163,9 @@ pub(super) struct Host {
     ring: Ring<'static>,
     /// The game's kept state each room is of.
     states: [Option<StateId>; KEPT],
+    derived: &'static mut [Derived; KEPT],
+    /// The state the world's load is at work on, from its first part to its last.
+    loading: Option<Loaded>,
     shells: Shells,
     guns: LiveGuns,
     /// The address of [`Region::item`].
@@ -173,6 +195,9 @@ fn place() -> Host {
         let shells = (&raw mut (*region).shells).cast::<raw::BulletStorage>();
         let shells = Shells::new(raw::BulletStorage::first(core::slice::from_raw_parts_mut(shells, MAX_BULLETS)));
         let item = (*region).item.handle().address();
+        for derived in (&mut (*region).derived).iter_mut() {
+            derived.write(Derived::NONE);
+        }
         Host {
             world,
             setup,
@@ -180,6 +205,8 @@ fn place() -> Host {
             waits: None,
             ring,
             states: [None; KEPT],
+            derived: &mut *(&raw mut (*region).derived).cast::<[Derived; KEPT]>(),
+            loading: None,
             shells,
             guns: LiveGuns([None; ALL_GUNS]),
             item,
@@ -262,6 +289,8 @@ impl Host {
         self.waits = None;
         self.ring.clear();
         self.states = [None; KEPT];
+        self.derived.fill(Derived::NONE);
+        self.loading = None;
         self.shells.clear();
         self.guns = LiveGuns([None; ALL_GUNS]);
     }
@@ -298,8 +327,25 @@ impl Host {
     pub(super) fn keep(&mut self, part: Part, state: StateId, time: GameTime) {
         ours(part);
         let room = self.room_for(state, time);
+        // the state is what the world is now: what loads made of what it was before is of no state any more
+        self.derived[room.index()] = Derived::NONE;
         self.world.time.set(time);
         self.ring.keep_part(room, part, time, self.world);
+    }
+
+    /// The world's load begins on a state, or is through with it.
+    pub(super) fn loads(&mut self, state: Option<Loaded>) {
+        self.loading = state;
+    }
+
+    /// What loads made of the state the world's load is at work on, a world of `time`: to take from or to add to. None
+    /// when no load is at work, when the state is one of another game's world (its room is given it only where its
+    /// first part of ours is restored, so what a room held under its address before is not its own), or when no room
+    /// keeps a world of that time for it.
+    pub(super) fn derived_of_load(&mut self, time: GameTime) -> Option<&mut Derived> {
+        let Some(Loaded::Kept(state)) = self.loading else { return None };
+        let room = self.room_of(state).filter(|room| self.ring.time_of(*room) == Some(time))?;
+        Some(&mut self.derived[room.index()])
     }
 
     /// Reads a world of another game, where the game reads it: each part that is ours, from its bytes into the room that
@@ -346,6 +392,7 @@ impl Host {
                 );
                 self.waits = None;
                 let room = self.room_for(state, time);
+                self.derived[room.index()] = Derived::NONE;
                 for part in OURS.iter() {
                     self.ring.keep_part(room, part, time, self.received);
                 }

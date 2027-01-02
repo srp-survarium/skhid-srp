@@ -88,6 +88,9 @@ impl Nth {
 #[repr(transparent)]
 pub struct Few(NonZeroU8);
 
+// Its one number, and none of it nought.
+crate::told::one_number!(Few(NonZeroU8), or none);
+
 impl Few {
     fn of<const W: usize>(number: Optional<W>) -> Option<Few> {
         NonZeroU8::new((number.get()? as u8).wrapping_add(1)).map(Few)
@@ -412,6 +415,26 @@ pub struct Laid {
     pub shape: Shape,
 }
 
+/// The operands a lexeme has at the top, at most: what a world's two bits of them say.
+pub const TOP_OPERANDS: u8 = 3;
+
+/// How many operands a lexeme's records are at the top. The records stand as a world lists them: an operand, and
+/// behind a change what it changes from and what to, each an operand of its own with all of its. `shape.operand_count`
+/// is this number (a world's), `operands.count` the number of records. None when a change lacks its two.
+pub fn top_operands(records: &[Operand]) -> Option<u8> {
+    let mut top = 0u8;
+    let mut records = records.iter();
+    while let Some(first) = records.next() {
+        top = top.checked_add(1)?;
+        // What is still to come of this operand: two for each change met.
+        let mut to_come = if first.is_change() { 2usize } else { 0 };
+        while to_come > 0 {
+            to_come = if records.next()?.is_change() { to_come + 1 } else { to_come - 1 };
+        }
+    }
+    Some(top)
+}
+
 /// A tree being laid anew ([`Trees::lay`]): lexeme after lexeme, each with its operands. What
 /// of the room asked for is not used is given back when this is let go, so the trees' operands
 /// stand one tree after another whatever was laid.
@@ -434,6 +457,12 @@ impl Laying<'_> {
                 capacity: self.room,
             });
         }
+        let Some(top) = top_operands(operands).filter(|top| *top <= TOP_OPERANDS) else {
+            return Err(Full {
+                table: "a lexeme's operands at the top, each change with what it changes from and to",
+                capacity: usize::from(TOP_OPERANDS),
+            });
+        };
         let Laid {
             playing,
             clip_due,
@@ -449,7 +478,7 @@ impl Laying<'_> {
                 weight_due,
                 moved,
                 shape: Shape {
-                    operand_count: operands.len() as u8,
+                    operand_count: top,
                     ..shape
                 },
                 operands: Operands {
@@ -791,4 +820,16 @@ pub(crate) fn encode(trees: &Trees, place: Place, out: &mut [u8]) -> Result<Opti
     wire::write(&mut says, out)
         .map(Some)
         .map_err(EncodeFault::Tree)
+}
+
+// What each of these says of a world, for its number (`crate::told`).
+
+crate::told::a_set!(Nth, Settles);
+
+impl crate::told::Tells for Clip {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        crate::told::Tells::tell(&self.id, to);
+        crate::told::Tells::tell(&self.nth, to);
+        crate::told::Tells::tell(&self.spare, to);
+    }
 }

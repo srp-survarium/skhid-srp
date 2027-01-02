@@ -3,6 +3,62 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## The match's state: the bullets proven against the original, the parts' costs, the players' first stage
+
+2027-01-02, `feat/theseus-match-state-parts`, onto `feat/theseus-match-base` (#5156). For #5145. PLAN-RUST-ENGINE.md, "The
+match's state in Rust: how", has the cost tables, the order and the rule for what a load keeps of a state.
+
+- Written and built (`tools/port exe`: links, the arena under its limit):
+  - The bullets' checks on a staged match (`check_bullet_flight_026g.py`, `check_bullet_manager_026g.py`; their words say
+    what is compared and why not a bullet's own memory): a world with nobody in it around the manager, the match's state
+    begun at its own sites, a state kept and loaded by the world's save and load, a bullet changed only through a world's
+    bytes read as another game's.
+  - Four differences of the columns' bullets from the original, which those checks told, each made the original's: a
+    hit's damage written into the bullet by who takes the hit; the rank of a round past its gun's list, the number of a
+    material the match has not, and a bullet that is over already, each in a bullet read of another game's world.
+  - `match-state`: a bullet's rows as the rule counts with them and the place pass (moved from the patches), generated
+    matches against the objects' way (`tests/bullets.rs`), and each part's cost in instructions over the recorded worlds
+    of a full server (`tests/corpus.rs`, `MATCH_STATE_COST=1`).
+  - The first result kept beside a state: a loaded player's eye (`vostok/player_kept.rs`, `match_host::Derived`).
+  - The first stage of the players' kept state in rows, as a check beside the save: a player's head gathered straight
+    from the object (`vostok/player_rows.rs`, `SKHID_CHECK_ROWS=1`).
+- Tested:
+  - `match-state`'s generated bullets: 400 matches, 33,452 shots, 79,186 flights, 1,933 loads, 945 worlds read of bytes,
+    the table full in 40: the columns and the objects' way agree in every bit.
+  - `match-state`'s corpus: 146 recordings, 9,089 worlds, 7,167 pass the format's check, all 7,167 read and write back as
+    the same bytes and restore as the same world.
+  - The two checks, by groups of their rows on the original and the built exe on this machine's CPU, without their
+    turned sums and branches (the machine is at a load of 100; a group of 500 rows takes two minutes of it): see the table.
+- Proven: not yet. The whole checks (20,000 rows each, and how many of the original's turned sums and branches the rows
+  tell) have not run on an exe with all four fixes.
+- Played: no. No game was started: the same replay through this exe and #5148's, hash by hash, waits for the rig that
+  plays one. Released: no.
+
+| exe | check | rows | differ | what differs |
+|---|---|---|---|---|
+| the base's (975cdefc8d, built 2026-12-30) | flight, 540 rows | 540 | 187 | the hit's damage; the rank past the list; the material |
+| exe 1 (before the three fixes of a read bullet; SHA-256 `9e3f46b7…256d`) | flight, groups 1 and 2 | 1,000 | 35 | only the material the match has not |
+| exe 1 | manager, groups 0 to 3 | 1,100 | 28 | only a read bullet that is over: its tracer, and the statistics told of it |
+
+### Found
+
+- A kept state's own room for its bullets' bytes is 2400h: 133 bullets. A match has room for 192 in the air. The
+  original writes past the room with more (the plan's Differences, "more bullets than there is room for"); the columns
+  keep 192 and write their bytes into a room of their own. No check row keeps a world with more than 133.
+- The sampled stacks the cost table's "before" is made of are revision 118's. #5148's exe has the rules in Rust: its own
+  loads and saves are to be counted by instructions when a replay plays on it.
+- A whole hash of the columns' world is 1.5 million instructions, 20 times a second: dearer than the copy of bytes it
+  replaces. The trees' writer is half of it.
+
+### Handoff
+
+- The whole flight and manager checks on an exe with the four fixes; `check_blast_026g.py` is unchanged and was not run.
+- `check_world_026g.py` and `check_world_roundtrip_026g.py` need the same stage (the match's state begun, VirtualAlloc
+  answered) on this design: the staged match is in `check_bullet_flight_026g.py` (`Match.stage`, `STAGE`).
+- Replays on this exe: once plain against #5148's hashes, once with `SKHID_CHECK_KEPT=1` and `SKHID_CHECK_ROWS=1`.
+- The players' next stage: the head's rows kept and loaded (a load scatters them), then the items and the rest gathered.
+  A carried battery's rows are not gathered yet.
+
 ## The match's state: one base for the parts that follow
 
 2026-12-30, `feat/theseus-match-base`, onto `integrate/theseus-match` (#5148). For #5145. It joins the host and the bullets

@@ -29,6 +29,7 @@
 //! and the kind of ammunition at that rank of its list.
 
 use engine_math::{GameTime, Vec3};
+use game_core::bullet::{Falloff, Stretch};
 use srp_validate::world as wire;
 use srp_validate::world::{Context, Frame};
 use srp_validate::writer::Writer;
@@ -38,6 +39,7 @@ use crate::column::Cell;
 use crate::error::{DecodeFault, EncodeFault};
 use crate::id::{Place, PlaceSet, WeaponSlot};
 use crate::setup::{GunIx, RoundIx};
+use crate::told::Unsaid;
 use crate::{fixed, group, index, row, state_row, table};
 
 /// The bullets a match has room for: the game's pool of them (the module's words).
@@ -70,7 +72,7 @@ row! {
         pub life_time: f32 = 0.0,
         pub flown: f32 = 0.0,
         /// What the air takes of the start's speed a second: its round's, no byte of a world.
-        pub drag: f32 = 0.0,
+        pub drag: Unsaid<f32> = Unsaid(0.0),
     }
 
     /// Where a bullet is now and how fast: what its stretch gives at its `life_time`. No byte
@@ -179,9 +181,9 @@ state_row! {
 table! {
     pub struct Bullets[BulletIx; MAX_BULLETS] of Bullet {
         hot flight: Flight,
-        hot here: Here,
+        derived here: Here,
         /// `None`: read from a world's bytes and not bound yet. A bullet that was shot here has one.
-        hot config: Option<Config>,
+        derived config: Option<Config>,
         cold power: Power,
         cold origin: Origin,
     }
@@ -236,6 +238,66 @@ impl Bullets {
     }
 }
 
+impl Bullet {
+    /// The bullet as its rule counts with it (`game_core::bullet`): its rows taken out for a
+    /// flight.
+    pub fn state(&self) -> game_core::bullet::Bullet {
+        let Bullet { flight, here, power, origin, .. } = self;
+        game_core::bullet::Bullet {
+            stretch: flight.stretch(),
+            born: flight.born,
+            life: flight.life_time,
+            position: here.position,
+            velocity: here.velocity,
+            flown: flight.flown,
+            damage: power.damage,
+            pierce: power.pierce,
+            falloff: Falloff { most: power.max_damage_speed, least: power.min_damage_speed },
+            turns: u32::from(origin.trajectory_changes),
+            ricochets: origin.ricochets,
+        }
+    }
+
+    /// Makes the rows what the rule left of the bullet. A bullet has at most 30 stretches
+    /// (`game_core::bullet`), which a world's byte holds.
+    pub fn put(&mut self, state: &game_core::bullet::Bullet) {
+        self.flight.start = state.stretch.start;
+        self.flight.velocity = state.stretch.velocity;
+        self.flight.drag = Unsaid(state.stretch.drag);
+        self.flight.born = state.born;
+        self.flight.life_time = state.life;
+        self.flight.flown = state.flown;
+        self.here.position = state.position;
+        self.here.velocity = state.velocity;
+        self.power.damage = state.damage;
+        self.power.pierce = state.pierce;
+        self.power.max_damage_speed = state.falloff.most;
+        self.power.min_damage_speed = state.falloff.least;
+        self.origin.trajectory_changes = state.turns as u8;
+        self.origin.ricochets = state.ricochets;
+    }
+}
+
+impl Flight {
+    /// The stretch as the rule has it.
+    pub fn stretch(&self) -> Stretch {
+        Stretch { start: self.start, velocity: self.velocity, drag: self.drag.0 }
+    }
+}
+
+/// Puts every bullet where its stretch has it: where it is and how fast are no bytes of a
+/// world, and a load makes them of what is. One pass over the bullets' two hot columns, which
+/// reads nothing else and writes each bullet's own row: its iterations are independent.
+pub fn place(flights: &[Flight], heres: &mut [Here], gravity: Vec3) {
+    for (flight, here) in flights.iter().zip(heres) {
+        let stretch = flight.stretch();
+        *here = Here {
+            position: stretch.position(gravity, flight.life_time),
+            velocity: stretch.velocity(gravity, flight.life_time),
+        };
+    }
+}
+
 /// The bytes of a section that are the bullets' own, for `count` of them: its head and the
 /// bullets. The lamps and the fire follow them.
 pub const fn flying_len(count: usize) -> usize {
@@ -263,7 +325,7 @@ fn decode_bullets(read: &wire::Bullets<'_>, into: &mut State) -> Result<(), Deco
                 born: GameTime(bullet.born_time_ms()),
                 life_time: bullet.life_time().get(),
                 flown: bullet.flown_distance().get(),
-                drag: 0.0,
+                drag: Unsaid(0.0),
             },
             here: Here { position: Vec3::ZERO, velocity: Vec3::ZERO },
             config: None,

@@ -1776,3 +1776,137 @@ fn encode_artefact(from: &State, artefact: ArtefactIx, walk: &mut Walk, out: &mu
     .write(out)?;
     Ok(())
 }
+
+// What each of these says of a world, for its number (`crate::told`).
+
+crate::told::a_set!(Contact, Hold, Kind);
+
+impl crate::told::Tells for HeldKind {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            HeldKind::Grenade(v0) => {
+                to.byte(0);
+                crate::told::Tells::tell(v0, to);
+            }
+            HeldKind::Trap(v0) => {
+                to.byte(1);
+                crate::told::Tells::tell(v0, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for Stage {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            Stage::Armed(v0) => {
+                to.byte(0);
+                crate::told::Tells::tell(v0, to);
+            }
+            Stage::Fired => to.byte(1),
+            Stage::Disarmed => to.byte(2),
+        }
+    }
+}
+
+impl crate::told::Tells for Current {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        crate::told::Tells::tell(&self.finishes, to);
+        crate::told::Tells::tell(&self.groups, to);
+        crate::told::Tells::tell(&self.index, to);
+    }
+}
+
+impl crate::told::Tells for Growth {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        crate::told::Tells::tell(&self.next_spawn, to);
+        crate::told::Tells::tell(&self.containers, to);
+        crate::told::Tells::tell(&self.artefacts, to);
+    }
+}
+
+impl crate::told::Tells for Group {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            Group::KeepAll { zones } => {
+                to.byte(0);
+                crate::told::Tells::tell(zones, to);
+            }
+            Group::Switched { next_recharge, zones } => {
+                to.byte(1);
+                crate::told::Tells::tell(next_recharge, to);
+                crate::told::Tells::tell(zones, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for Thrower {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            Thrower::Nobody => to.byte(0),
+            Thrower::Place(v0) => {
+                to.byte(1);
+                crate::told::Tells::tell(v0, to);
+            }
+            Thrower::SpongeII(v0) => {
+                to.byte(2);
+                crate::told::Tells::tell(v0, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for ArtefactState {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            ArtefactState::Free { cool_ms } => {
+                to.byte(0);
+                crate::told::Tells::tell(cool_ms, to);
+            }
+            ArtefactState::Spawning { container, left_ms } => {
+                to.byte(1);
+                crate::told::Tells::tell(container, to);
+                crate::told::Tells::tell(left_ms, to);
+            }
+            ArtefactState::Ready { container } => {
+                to.byte(2);
+                crate::told::Tells::tell(container, to);
+            }
+            ArtefactState::Taken { cool_ms } => {
+                to.byte(3);
+                crate::told::Tells::tell(cool_ms, to);
+            }
+            ArtefactState::Active { cool_ms, reached, left_ms } => {
+                to.byte(4);
+                crate::told::Tells::tell(cool_ms, to);
+                crate::told::Tells::tell(reached, to);
+                crate::told::Tells::tell(left_ms, to);
+            }
+            ArtefactState::ActiveOnyx { cool_ms, reached, left_ms, absorb } => {
+                to.byte(5);
+                crate::told::Tells::tell(cool_ms, to);
+                crate::told::Tells::tell(reached, to);
+                crate::told::Tells::tell(left_ms, to);
+                crate::told::Tells::tell(absorb, to);
+            }
+            ArtefactState::Disabled { cool_ms } => {
+                to.byte(6);
+                crate::told::Tells::tell(cool_ms, to);
+            }
+            ArtefactState::Dropped { cool_ms } => {
+                to.byte(7);
+                crate::told::Tells::tell(cool_ms, to);
+            }
+            ArtefactState::Armed { cool_ms, armed } => {
+                to.byte(8);
+                crate::told::Tells::tell(cool_ms, to);
+                crate::told::Tells::tell(armed, to);
+            }
+            ArtefactState::Exploded { cool_ms } => {
+                to.byte(9);
+                crate::told::Tells::tell(cool_ms, to);
+            }
+        }
+    }
+}

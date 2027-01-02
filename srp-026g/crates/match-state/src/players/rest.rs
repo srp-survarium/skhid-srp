@@ -770,3 +770,18 @@ pub(crate) fn encode(from: &State, place: Place, out: &mut Writer<'_>) -> Result
         wire::AfterItemsFault::Turn => EncodeFault::Unsayable("a turn record its reader does not take back"),
     })
 }
+
+// What each of these says of a world, for its number (`crate::told`).
+
+impl crate::told::Tells for TurnHead {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        crate::told::Tells::tell(&self.time, to);
+        crate::told::Tells::tell(&self.feet, to);
+    }
+}
+
+impl crate::told::Tells for SpringMovement {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        crate::told::Tells::tell(&self.0, to);
+    }
+}

@@ -1,28 +1,37 @@
-#!/usr/bin/env python3
 """Patch 496 (bullet_manager, the Rust bullets in the air over crates/game-core): the bullets of a match of the original exe,
 with what we ship in it, and of the built one, on this machine's CPU (calls_026g.py):
 
     python check_bullet_manager_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
 
-A case is a match of check_bullet_flight_026g.py's with room for one to nine bullets, things that earlier ones left to show,
-and what happens to its bullets: more shots than there is room for, ticks, the match's end, and a world saved, and loaded where
-others are in the air or none. Compared are the manager with its list, its pool and its rooms, the records, and what the
-bullets' tracers, the statistics and the queue were asked, with who was in the air then."""
+A case is a match of check_bullet_flight_026g.py's (its words on what is compared hold here), things that earlier bullets left
+to show, and what happens to its bullets: shots, in some cases more than a match has room for (192: the oldest gives way),
+ticks, the match's end, and the world kept and loaded where others are in the air or none, or read of its bytes as another
+game's with bullets changed in them. Compared are the bytes each kept world is written as (every bullet in the air in its
+order, the manager's time, chance and next id), the manager's own three words, what the statistics and the queue were
+asked with the record of the bullet they were handed, and which bullets have a tracer.
+
+A state the game keeps has room for 133 bullets as bytes (2400h), so no row keeps a world with more in the air: a row that
+fills the match's room shoots bullets that stand still behind those that fly, and keeps its world once a tick took them out."""
 import struct
 
 import calls_026g as calls
 import check_bullet_flight_026g as flight
+import check_world_026g as world
 from calls_026g import Check, Program
-from check_bullet_flight_026g import (AGAIN, BEGIN, BULLET, EMIT, HEAD, IGNORED, LOAD, MANAGER, OWNER, RECORD, SAID, SAVE, SAYS,
-                                      STATISTICS, TICK, Match, f32, replaced, vector)
+from check_bullet_flight_026g import (BEGIN, BODY, DEALT, HEAD, KEPT_MOST, OURS, RECORD, ROOMS, SAID, SAYS, TICK, TRACERS, Match, f32,
+                                      real, replaced, vector)
 
 #: forgets all: what a match's end calls
 FORGET = 0x322920
 #: an entry of the queue: its call, whose table is there, the next entry, and what the call holds
-SHOWN, ENTRY, NEXT, HOLDS = calls.EXTRA + 0xE80, 0x60, 0x4C, 0x50
+SHOWN, ENTRY, NEXT, HOLDS = OURS + 0xE80, 0x60, 0x4C, 0x50
 FREED = 0xE0210
 #: whether there are 256 bullets, for more than one thread: a match has room for 192
 PARALLEL = 0x321D5E, 0x321E65
+#: the room a case's things have: a match's bullets in the original, and its world's bytes, twice
+MOST = 0x14000
+#: a bullet's speed at the start of its stretch, in a world's bytes
+SPEED = 16
 
 
 def queue(rng, program, count):
@@ -37,11 +46,11 @@ def queue(rng, program, count):
 
 
 def of_a_match(rng):
-    program = Program("a match's bullets")
-    rooms = rng.choice((1, 2, 3, 3, 4, 5, 6, 7, 8, 9))
-    match = Match(rng, program, rooms)
-    whole = MANAGER + rooms * (4 + BULLET)
-    loads = rng.random() < 0.4
+    program = Program("a match's bullets", MOST)
+    fills = rng.random() < 0.06
+    loads = rng.random() < 0.5                                         # a full match too: a load lets go of more than the
+    reads = loads and not fills and rng.random() < 0.4                 # pool has left, so what it lets go of must be free again
+    match = Match(rng, program, sane=reads)
 
     def has(at, *words):
         program.things = replaced(program.things, at, struct.pack(f"<{len(words)}I", *words))
@@ -50,59 +59,83 @@ def of_a_match(rng):
         has(match.manager + stack, queue(rng, program, count), rng.getrandbits(32))
     for round in match.rounds:
         has(round + 0x268 + 0x48, 0xABCDEF00 | rng.choice((0, 0, 1)))
-    if rng.random() < 0.2:
-        has(match.core + STATISTICS, 0)
-    if not loads and rng.random() < 0.2:
-        has(match.manager + 0x90, 0)
-    bullets = [match.manager + MANAGER + 4 * rooms + BULLET * n for n in range(rooms)]
-    program.call(BEGIN, match.way(rng), bullets[0])
-    now = rng.getrandbits(24)
+    if rng.random() < 0.2:                                             # nobody counts what the match does
+        program.write(world.STATISTICS_AT, 0)
+    program.call(BEGIN, match.way(rng))
+    shot = 0
 
-    def shots(count):
+    def shots(count, still=None):
+        nonlocal shot
         for _ in range(count):
             # along an axis some of its speeds are nothing, as all are of one that is over
             speed = rng.choice((300.0, -40.0, 1.2, 0.5))
-            velocity = rng.choice(([speed, 0.0, 0.0], [0.0, speed, 0.0], [0.0, -0.0, speed], [0.0, -0.0, 0.0], vector(rng, 300)))
-            program.call(EMIT, match.manager, program.put(f32(*vector(rng, 90))), program.put(f32(*velocity)),
-                         rng.choice(match.rounds) + 0x268, now, rng.choice(match.players) + OWNER,
-                         rng.choice(match.players) + IGNORED, 0xAB00 | rng.choice((0, 1)), edi=match.gun)
+            moving = ([speed, 0.0, 0.0], [0.0, speed, 0.0], [0.0, -0.0, speed], vector(rng, 300))
+            velocity = rng.choice((*moving, *(() if reads else ([0.0, -0.0, 0.0],))))
+            if still is not None:
+                velocity = [0.0, -0.0, 0.0] if still else rng.choice(moving)
+            match.shoot(rng, velocity, rng.choice(match.rounds) + 0x268, start=vector(rng, 90))
+            shot += 1
 
-    def tick(ms):
-        program.call(TICK, ms, now, 0xAB00 | (rng.random() < 0.9), ecx=match.manager)
+    def kept(state, what):
+        """The world is kept, and all its bullets compared: no more than were shot."""
+        match.keep(state)
+        written, length = match.bytes_of(state, min(shot, KEPT_MOST))
+        match.compare(written, length, min(shot, KEPT_MOST), what)
+        return written, length
 
-    def seen(manager, size):
-        if program.left + size <= calls.LEFT_SIZE - 4 * SAYS - 0x300:
-            program.dump("bullets", "the bullets", size, esi=manager)
+    def words():
+        program.dump("chance", "the match's chance and its next bullet's id", 8, esi=match.manager)
+        program.dump("chance", "the bullets' time", 4, esi=match.manager + 0xB4)
+        program.dump("tracers", "which bullets have a tracer", 32, esi=TRACERS)
 
-    shots(rng.randrange(1, rooms + 3))
-    for bullet in rng.sample(bullets, min(rooms, 2)):
-        program.write(bullet + 0x54, rng.choice((0, 0x80000000, 0x40A00000, 0xC0A00000, 0x7FC00000)))
-        program.write(bullet + 0x34 + 4 * rng.randrange(3), rng.choice((0, 0x80000000, 0x3F800000, 0x7FC00000)))
-    tick(0)                                                            # nobody flies: those are over that stood still
-    seen(match.manager, whole)
-    if rng.random() < 0.5:
-        shots(rng.randrange(3))
+    if reads:                                                          # every bullet of the world that is read is in the air:
+        shots(rng.randrange(1, 7))                                     # no tick took one out before it is kept
+    elif fills:                                                        # more than there is room for: the oldest give way
+        flying = ROOMS - rng.randrange(66, 80)
+        shots(flying, still=False)
+        shots(ROOMS - flying + rng.randrange(1, 5), still=True)
+        words()
+        match.tick(0)                                                  # nobody flies: those are over that stood still
+        shot = flying
+        kept(0, "a world's bytes of a match that was full")
+    else:
+        shots(rng.randrange(1, 9))
+        match.tick(0)
+        kept(0, "a world's bytes after the first shots")
+    words()
+    if not reads and rng.random() < 0.5:
+        shots(rng.randrange(3), still=False if fills else None)
         for _ in range(rng.randrange(1, 3)):
-            step = rng.choice((50, 50, rng.randrange(1, 200)))
-            now += step
-            tick(step)
-        seen(match.manager, whole)
+            match.tick(rng.choice((50, 50, rng.randrange(1, 200))))
+        words()
+    if loads and fills:                                                # the room for what is compared holds two such worlds,
+        match.keep(1)                                                  # not four: its bytes were compared when it was full
+    elif loads:
+        written, length = kept(1, "a world's bytes that is kept")
     if loads:
-        saved = program.put(b"", HEAD + RECORD * rooms + 3 & ~3)
-        packet = program.put(struct.pack("<4I", 0, saved, HEAD + RECORD * rooms + 3 & ~3, 0))
-        program.call(SAVE, program.put(struct.pack("<6I", 0, 0, 0, 0, 0, packet)), edi=match.manager)
-        program.dump("saved", "the bullets' record", HEAD + RECORD * rooms + 3 & ~3, esi=saved)
-        program.dump("saved", "how long a record is", 4, esi=packet + 12)
-        into, there = match.manager, rooms
-        if rng.random() < 0.4:
-            into, there = match.bullets(rng, rooms), rooms
-        reader = program.put(struct.pack("<3I", saved, saved, HEAD + RECORD * rooms))
-        program.call(LOAD, reader, eax=into)
-        program.dump("saved", "how much of a record is read", 4, esi=reader + 4)
-        seen(into, MANAGER + there * (4 + BULLET))
+        if reads:                                                      # as another game's, with bullets that a hit or a wall changed
+            for bullet in rng.sample(range(shot), min(shot, 2)):
+                at = written + BODY + HEAD + RECORD * bullet
+                program.write(at + DEALT, rng.choice((0, 0x80000000, real(5.0), real(-5.0))))
+                program.write(at + SPEED + 4 * rng.randrange(3), rng.choice((0, 0x80000000, real(1.0))))
+        how = rng.choice(("at once", "others", "none"))
+        if how == "others":                                            # others are in the air where it is loaded
+            shots(rng.randrange(1, 4))
+            match.tick(rng.choice((0, 50)))
+        elif how == "none":
+            program.call(FORGET, edi=match.manager)
+        if reads:
+            match.read(2, written, length)
+        else:
+            match.become(1)
+        words()
+        kept(3, "a world's bytes after a load")
+        if not fills and rng.random() < 0.6:
+            match.tick(rng.choice((50, 50, rng.randrange(1, 200))))
+            kept(4, "a world's bytes a tick after a load")
     if rng.random() < 0.3:
         program.call(FORGET, edi=match.manager)
-        seen(match.manager, whole)
+    words()
     program.dump("said", "how much was asked, and all of it", 8, esi=SAID - 8)
     program.dump("said", "what was asked", 4 * SAYS, esi=SAID)
     return program
@@ -124,7 +157,9 @@ torn: says 0, "Xv-w"
 stands {SHOWN}
     dd torn, shows, 0, shows
 """,
-    patched=flight.CHECK.patched)
+    patched=flight.CHECK.patched,
+    room=flight.CHECK.room,
+    both=flight.CHECK.both)
 
 if __name__ == "__main__":
     calls.main(CHECK, __doc__, 496, "the built exe's matches have the original's bullets")

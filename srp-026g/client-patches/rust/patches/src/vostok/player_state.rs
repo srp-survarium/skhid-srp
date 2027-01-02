@@ -8,6 +8,7 @@ use super::carry_runtime;
 use super::context::Context;
 use super::modifiers::KitModifiers;
 use super::parse::Reader;
+use super::player_kept;
 use super::player_life;
 use super::player_tick::FOR_ANOTHER;
 use super::saving::Saving;
@@ -50,6 +51,11 @@ impl<'t> Writing<'t> {
                 kept: told.kept().expect("state: where their clips are kept"),
             }
         }
+    }
+
+    /// The world's writer of their state: for who holds what was written against rows (`player_rows`).
+    pub(super) fn writer(&self) -> raw::BufferWriter {
+        self.writer
     }
 
     /// Another patch's record.
@@ -433,7 +439,8 @@ impl<'t> Reading<'t> {
             let mut stands = [0.0; 16];
             raw::engine_tree_place(player.animation_tree(), stands.as_mut_ptr(), player.address() as *const _);
             write_floats(player.transform(), stands);
-            raw::engine_player_head(Some(player));
+            // the eye is of the state alone: a load of the same state before left it beside the state
+            player_kept::head(player, thread, self.now);
             player_life::forget_the_move(player);
             if self.player.alive() {
                 let controller = player_life::controller(player);

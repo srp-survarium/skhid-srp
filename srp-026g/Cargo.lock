@@ -597,6 +597,7 @@ dependencies = [
  "map-cache",
  "mapdata",
  "mapdata-srchash",
+ "match-state",
  "range-desk",
  "recoil",
  "research-rule",

@@ -8,7 +8,11 @@ A case is a match of up to twenty places with statistics somewhere in it, and wh
 of every sort, hits, shots, damage, traps, artefacts, what is done with batteries anywhere between two containers; a match
 that starts or ends; statistics made and cleared; or a world's section saved, and loaded over others. Compared are the
 handler with all its statistics, what a world has of them, and, in their order, what the hud hears of the points, with the
-record as it stands then."""
+record as it stands then.
+
+Two things the built exe does otherwise, each stated word for word (`nobody_in`, `made_as`): who is in the match is nobody
+once statistics are made and once a match starts, where the original leaves the word as its memory was; and the function
+that counted a battery's events is not bound, where the original's constructor binds it."""
 import struct
 
 import calls_026g as calls
@@ -39,14 +43,23 @@ PLAYERS, PLAYER = SAVED + SAVED_SIZE, 0xC00
 BATTERIES, BATTERY, MOST_BATTERIES = PLAYERS + PLACES * PLAYER, 0x10, 10
 CONTAINERS, CONTAINER = BATTERIES + MOST_BATTERIES * BATTERY, 0x170
 ITEMS = CONTAINERS + 3 * CONTAINER
-STANDING, ENDS, LAID_SIZE = ITEMS + 0x28, ITEMS + 0x38, 0xA0 + 3 * CONTAINER + 0x40
+STANDING, ENDS = ITEMS + 0x28, ITEMS + 0x38
+# where a container stands: it is something to use, whose first shape says so (usable_object::get_transform 0x2F8440: its
+# geometries at +38h, a geometry's ghost and the ghost's Bullet object at +18h each, the object's transform at +10h)
+SHAPES, SHAPE = ENDS + 8, 0xA0
+GEOMETRY, GHOST, OBJECT, GEOMETRY_TABLES, USABLE_PLACE = 0x10, 0x34, 0x50, (0xA13428, 0xA13454), 0x2F8440
+LAID_SIZE = 0xA0 + 3 * CONTAINER + 0x40 + 3 * SHAPE
 MINE = BATTERIES + LAID_SIZE - CORE
 # in the statistics: a battery's record, and what follows the ten
 BATTERY_RECORD, FIRST_BATTERY, CONTAINERS_AT = 0x100, MANAGER + 0x20, MANAGER + 0xA20
 
 #: what stands at EXTRA, each a jump long
-SAVED_LIFE, LOADED_LIFE, METHODS, MOVES, LAY, SUM, SPOIL, PUSH, HEARS, WHO = (calls.EXTRA + 8 * n for n in range(10))
-#: a battery's and a container's method that says where it is: +24h and +44h of their tables
+SAVED_LIFE, LOADED_LIFE, METHODS, MOVES, LAY, SUM, SPOIL, PUSH, HEARS, WHO, NOBODY_IN, MADE_AS = (
+    calls.EXTRA + 8 * n for n in range(12))
+#: the function that counted a battery's events in the original, and the table of its kind: what its constructor binds
+COUNTER_TABLE = 0xA12F68 | 1
+#: a battery's and a container's method that says where it is: +24h and +44h of their tables. The container's is the game's
+#: own, of all that is used
 BATTERY_METHODS, CONTAINER_METHODS = METHODS - 0x24, METHODS + 4 - 0x44
 
 #: the exe's import of GetCurrentThreadId, which the weapons' tables ask
@@ -58,7 +71,7 @@ EXTRA = f"""
 %endmacro
     entry saved_life
     entry loaded_life
-    dd battery_at, container_at
+    dd battery_at, {USABLE_PLACE:#x}
     entry moves
     entry lay
     entry sum
@@ -66,6 +79,8 @@ EXTRA = f"""
     entry pushes
     dd 0, hears
     entry who
+    entry nobody_in
+    entry made_as
 
 %macro log 1                             ; a word more
     push eax
@@ -81,18 +96,64 @@ EXTRA = f"""
 who:                                     ; the one thread there is
     mov eax, 1
     ret
+; Who is in the match, which a world has: the original's constructor and its start of a match leave the word as it was, ours
+; make it nobody (docs/PLAN-RUST-ENGINE.md, Differences). Each exe must have its own, and then both have ours.
+nobody_in:                               ; (where the word is, what it was before)
+    mov eax, [esp + 4]
+    mov ecx, [eax]
+    cmp byte [{MAKE:#x}], 0xE9
+    je .ours
+    cmp ecx, [esp + 8]
+    jne .wrong
+    mov dword [eax], 0
+    ret
+.ours:
+    test ecx, ecx
+    jnz .wrong
+    ret
+.wrong:
+    ud2
+; What else a constructor leaves otherwise: the original binds the function that counts a battery's events (its table, the
+; function, the statistics, and four words of its stack), ours has no such function and leaves the six words as they were.
+made_as:                                 ; (the statistics, the six words as they were)
+    push esi
+    push edi
+    mov edi, [esp + 12]
+    add edi, {MANAGER}
+    mov esi, [esp + 16]
+    cmp byte [{MAKE:#x}], 0xE9
+    je .ours
+    cmp dword [edi], {COUNTER_TABLE:#x}
+    jne .wrong
+    cmp dword [edi + 8], {COUNTED:#x}
+    jne .wrong
+    mov eax, [esp + 12]
+    cmp [edi + 12], eax
+    jne .wrong
+    mov dword [edi], 0
+    add edi, 8
+    mov ecx, 6
+    rep movsd
+    pop edi
+    pop esi
+    ret
+.ours:
+    cmp dword [edi], 0
+    jne .wrong
+    add edi, 8
+    mov ecx, 6
+    repe cmpsd
+    jne .wrong
+    pop edi
+    pop esi
+    ret
+.wrong:
+    ud2
 battery_at:                              ; (a transform): where it is
     mov eax, [esp + 4]
     movq xmm0, [ecx + 4]
     movq [eax + 0x30], xmm0
     mov edx, [ecx + 12]
-    mov [eax + 0x38], edx
-    ret 4
-container_at:
-    mov eax, [esp + 4]
-    movq xmm0, [ecx + 0x160]
-    movq [eax + 0x30], xmm0
-    mov edx, [ecx + 0x168]
     mov [eax + 0x38], edx
     ret 4
 moves:                                   ; (a battery, x, y, z)
@@ -361,12 +422,25 @@ class Match:
         batteries = b"".join(struct.pack("<I3f", BATTERY_METHODS, *self.on_the_way()) for _ in range(MOST_BATTERIES))
         teams = rng.choice(((0, 1), (1, 0), (2, 1, 0), (0, 2, 1)))
         containers = b"".join(
-            struct.pack("<I", CONTAINER_METHODS) + bytes(0x154) + struct.pack("<I4x3f4x", team, *(self.sides[team] if team < 2 else (7.0, 8.0, 9.0)))
-            for team in teams).ljust(3 * CONTAINER, b"\0")
+            struct.pack("<I52x2I", CONTAINER_METHODS, SHAPES + SHAPE * n, 1).ljust(0x158, b"\0") + struct.pack("<I20x", team)
+            for n, team in enumerate(teams)).ljust(3 * CONTAINER, b"\0")
+        shapes = b"".join(self.shape(SHAPES + SHAPE * n, self.sides[team] if team < 2 else (7.0, 8.0, 9.0))
+                          for n, team in enumerate(teams)).ljust(3 * SHAPE, b"\0")
         self.items = [BATTERIES + BATTERY * battery for battery in rng.sample(range(MOST_BATTERIES), MOST_BATTERIES)]
         lists = struct.pack("<10I", *self.items) + struct.pack("<4I", *(CONTAINERS + CONTAINER * n for n in range(4)))
         ends = struct.pack("<2I", ITEMS + 4 * self.many, STANDING + 4 * len(teams))
-        return batteries + containers + lists + ends
+        return batteries + containers + lists + ends + shapes
+
+    @staticmethod
+    def shape(at, place):
+        """A shape that stands somewhere, with no turn: the list of it, its geometry, its ghost and the ghost's Bullet object,
+        whose space has the game's z the other way round."""
+        x, y, z = place
+        stands = struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, -z, 0)
+        return (struct.pack("<I", at + GEOMETRY).ljust(GEOMETRY, b"\0")
+                + (struct.pack("<2I", *GEOMETRY_TABLES).ljust(0x18, b"\0") + struct.pack("<I", at + GHOST)).ljust(GHOST - GEOMETRY, b"\0")
+                + struct.pack("<24xI", at + OBJECT).ljust(OBJECT - GHOST, b"\0")
+                + (bytes(0x10) + stands).ljust(SHAPE - OBJECT, b"\0"))
 
     def time(self):
         """About when the last things were."""
@@ -413,7 +487,7 @@ class Match:
         struct.pack_into("<6f", image, SHARED + CONTAINERS_AT, *self.sides[0], *self.sides[1])
         word(SHARED + RULE, RULES + 0x10 if self.batteries else 0, OPTIONS)
         word(SHARED + LISTENER, 0xA07551, 0, 0x26DEA0, 0, HANDLER)
-        there = rng.getrandbits(PLACES)
+        self.there = there = rng.getrandbits(PLACES)
         word(SHARED + TAIL, rng.getrandbits(PLACES), there, OPTIONS, rng.getrandbits(32), 0, 0, rng.getrandbits(16), self.winner,
              self.places)
         struct.pack_into(f"<{PLACES}H", image, SCORES, *(rng.choice((0, rng.randrange(400), 0xFFFF)) for _ in range(PLACES)))
@@ -465,7 +539,11 @@ class Match:
         by, by_kit = self.by()
         of, of_kit = self.cell()
         category = self.category if rng.random() < 0.3 else rng.randrange(30)
-        told = [self.now, by, 0, rng.randrange(500), 0xCC00 | category, 0, 0, by_kit, 0xCC00 | of, 0, 0, of_kit, 0,
+        # where the two stand, as generate_killed_event tells it: each a float3 of its own (0x2DA278..0x2DA2B4, 0x2DA438),
+        # the killer's all zeros when nobody did it (0x2DA28E)
+        where = lambda: self.program.put(struct.pack("<3f", *(rng.uniform(-200, 200) for _ in range(3))))
+        by_at = self.program.put(bytes(12)) if by & 0xFF == NOBODY else where()
+        told = [self.now, by, 0, rng.randrange(500), 0xCC00 | category, by_at, 0, by_kit, 0xCC00 | of, where(), 0, of_kit, 0,
                 self.yes(), self.yes(), self.yes(), 0]
         self.program.call(PUSH, self.program.put(struct.pack("<17I", *told)), len(told), KILLED, ecx=HANDLER)
 
@@ -523,6 +601,7 @@ def of_a_start(rng):
     match = Match(rng, "a match that starts")
     match.lay()
     match.program.call(START, CORE, OPTIONS, ecx=HANDLER)
+    match.program.call(NOBODY_IN, HANDLER + SHARED + ACTIVE, match.there)
     match.goes_on(rng.choice((0, 2)))
     return match.ends()
 
@@ -542,6 +621,8 @@ def of_new_ones(rng):
     if rng.random() < 0.5:
         at = program.put(image[:SHARED_SIZE])
         program.gives(program.call(MAKE, edi=at), "the statistics made")
+        program.call(NOBODY_IN, at + ACTIVE, struct.unpack_from("<I", image, ACTIVE)[0])
+        program.call(MADE_AS, at, program.put(image[MANAGER + 8:MANAGER + 0x20]))
         program.keep("made", "statistics made", at, SHARED_SIZE)
     else:
         at = program.put(image)
@@ -584,8 +665,7 @@ def goes(va, at, was):
 
 CHECK = Check(
     kinds=((of_a_match, 0.6), (of_a_start, 0.08), (of_an_end, 0.1), (of_new_ones, 0.04), (of_a_world, 0.18)),
-    # who counts the batteries' events, which nobody asks any more
-    own={"made": (MANAGER, *range(MANAGER + 8, MANAGER + 0x20, 4))},
+    own={},
     ported=((0x26D880, 0x26D8CC), (0x26D8D0, 0x26D9B8), (0x26DA00, 0x26DA48), (0x26DA50, 0x26DA77), (0x26DA80, 0x26DA99),
             (0x26DAA0, 0x26DABE), (0x26DAC0, 0x26DAD4), (0x26DAE0, 0x26DAF0), (0x26DAF0, 0x26DB11), (0x26DB20, 0x26DB3E),
             (0x26DB40, 0x26DB51), (0x26DB60, 0x26DB7A), (0x26DB80, 0x26DC2A), (0x26DC30, 0x26DDBB), (0x2F4B40, 0x2F4C12),

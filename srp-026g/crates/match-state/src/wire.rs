@@ -232,6 +232,11 @@ fn state_parts(world: &World, place: Place, out: &mut [u8]) -> Result<StateEnds,
     let head = out.at();
     players::items::encode(&world.items, place, &mut out).map_err(|fault| (Part::Items(place), fault))?;
     let items = out.at();
+    // A state's reader takes a controller exactly when the head says its player lives; the rest's rows say by
+    // themselves whether they have one. A state in which the two are not one fact is written by nobody.
+    if world.heads.players.life[place].alive != world.rest.controller(place).is_some() {
+        return Err((Part::Rest(place), EncodeFault::Unsayable("a living player without a controller, or a dead one with one")));
+    }
     players::rest::encode(&world.rest, place, &mut out).map_err(|fault| (Part::Rest(place), fault))?;
     Ok(StateEnds { head, items, rest: out.at() })
 }
@@ -280,6 +285,14 @@ pub fn encode_state_part(world: &World, place: Place, part: StatePart, out: &mut
         StatePart::Rest => players::rest::encode(&world.rest, place, &mut out).map_err(|fault| (Part::Rest(place), fault)),
     }
     .map_err(part_error)?;
+    Ok(out.at())
+}
+
+/// Writes the head of the state of the player at `place` from the heads' rows alone, and says how many bytes it took:
+/// for who holds that part by itself.
+pub fn encode_head(heads: &players::head::State, place: Place, out: &mut [u8]) -> Result<usize, EncodeError> {
+    let mut out = Writer::new(out);
+    players::head::encode(heads, place, &mut out).map_err(|fault| part_error((Part::Head(place), fault)))?;
     Ok(out.at())
 }
 

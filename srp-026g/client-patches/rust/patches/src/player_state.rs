@@ -4,18 +4,21 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::Context;
+use crate::vostok::player_rows;
 use crate::vostok::player_state::{Reading, Writing};
 use crate::{artefact_carry, artefact_skills, observer_turn, second_sights, srp_modifiers, weapon_pickup};
 
 /// A world keeps what they are.
 pub fn on_save(ctx: &mut Context<'_>) {
     let to = Writing::of(ctx);
-    weapon_pickup::on_save(&to);
+    let pickup = weapon_pickup::on_save(&to);
     to.everything();
     observer_turn::on_save(&to);
     artefact_carry::on_save(&to);
     second_sights::on_save(&to);
     artefact_skills::on_movement_save(&to);
+    // the first stage of a player's kept state in rows: gathered beside the save, and held against it (a switch)
+    player_rows::on_saved(&to, pickup);
 }
 
 /// They are as a world has them.

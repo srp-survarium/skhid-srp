@@ -837,3 +837,17 @@ impl Setup {
         })
     }
 }
+
+// What each of these says of a world, for its number (`crate::told`).
+
+impl crate::told::Tells for Fires {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            Fires::Blow => to.byte(0),
+            Fires::Round(v0) => {
+                to.byte(1);
+                crate::told::Tells::tell(v0, to);
+            }
+        }
+    }
+}

@@ -794,6 +794,81 @@ pub(crate) fn encode(from: &State, out: &mut Writer<'_>) -> Result<(), EncodeFau
     Ok(())
 }
 
+// What each of these says of a world, for its number (`crate::told`).
+
+impl crate::told::Tells for Phase {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            Phase::Inactive => to.byte(0),
+            Phase::WaitingForPlayers { since } => {
+                to.byte(1);
+                crate::told::Tells::tell(since, to);
+            }
+            Phase::Countdown { since } => {
+                to.byte(2);
+                crate::told::Tells::tell(since, to);
+            }
+            Phase::InProcess { since } => {
+                to.byte(3);
+                crate::told::Tells::tell(since, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for BatteryAt {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            BatteryAt::Carried => to.byte(0),
+            BatteryAt::InContainer { container, spotted } => {
+                to.byte(1);
+                crate::told::Tells::tell(container, to);
+                crate::told::Tells::tell(spotted, to);
+            }
+            BatteryAt::Lying { spotted } => {
+                to.byte(2);
+                crate::told::Tells::tell(spotted, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for Mode {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            Mode::Gather(v0) => {
+                to.byte(0);
+                crate::told::Tells::tell(v0, to);
+            }
+            Mode::TimedGather { head, timed } => {
+                to.byte(1);
+                crate::told::Tells::tell(head, to);
+                crate::told::Tells::tell(timed, to);
+            }
+            Mode::Tdm(v0) => {
+                to.byte(2);
+                crate::told::Tells::tell(v0, to);
+            }
+            Mode::Research(v0) => {
+                to.byte(3);
+                crate::told::Tells::tell(v0, to);
+            }
+            Mode::FreeForAll => to.byte(4),
+            Mode::FreezeTag => to.byte(5),
+            Mode::ArtefactHunt => to.byte(6),
+            Mode::CatchTheBattery => to.byte(7),
+            Mode::ArmsRace(v0) => {
+                to.byte(8);
+                crate::told::Tells::tell(v0, to);
+            }
+            Mode::Range(v0) => {
+                to.byte(9);
+                crate::told::Tells::tell(v0, to);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! The modes no recorded world has: Catch the Artifact, Arms Race and a shooting range. Each

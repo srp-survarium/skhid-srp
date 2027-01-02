@@ -153,8 +153,8 @@ impl<'t> Body<'t> {
 
             let damage = part.hit(hit, id, dealt.damage(), read(hit.raw.piercing()));
             if let Some(bullet) = hit.bullet() {
-                let most = bullet_flight::dealt(self.thread, bullet);
-                bullet_flight::deals(self.thread, bullet, if most > damage { most } else { damage });
+                let most = bullet_flight::dealt(bullet);
+                bullet_flight::deals(bullet, if most > damage { most } else { damage });
             }
             self.tell_hurt(hit, damage);
             if damage > 0.0 {
@@ -417,7 +417,7 @@ impl<'t> Victim<'t> {
             let pain = body.part(c"pain".as_ptr().cast());
             let pain_before = pain.health().now;
             let bullet = hit.bullet();
-            let first = bullet.is_some_and(|bullet| bullet_flight::dealt(self.thread, bullet) == 0.0);
+            let first = bullet.is_some_and(|bullet| bullet_flight::dealt(bullet) == 0.0);
             if !body.hit(hit) {
                 return;
             }

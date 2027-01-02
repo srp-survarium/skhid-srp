@@ -148,6 +148,52 @@ impl World {
     }
 
     /// Marks a part's columns unchanged: it was kept as it is.
+    /// Feeds what one part says of a world: to the hash's stream, or to what takes the bytes themselves.
+    pub fn tell_part<S: crate::told::Sink>(&self, part: Part, to: &mut S) {
+        match part {
+            Part::Heads => self.heads.tell(to),
+            Part::Items => self.items.tell(to),
+            Part::Rest => self.rest.tell(to),
+            Part::Trees => self.trees.tell(to),
+            Part::Bullets => self.bullets.tell(to),
+            Part::Statistics => self.statistics.tell(to),
+            Part::Objects => self.objects.tell(to),
+            Part::Rules => self.rules.tell(to),
+            Part::Effects => self.effects.tell(to),
+        }
+    }
+
+    /// The number of what one part says of a world ([`crate::told`]).
+    pub fn part_number(&self, part: Part) -> u32 {
+        let mut to = crate::told::Stream::new();
+        self.tell_part(part, &mut to);
+        to.finish()
+    }
+
+    /// The world's number over its rows: of who is in it and of each part's number, in the order of [`Part`]. Without
+    /// the world's time, as the number of its bytes is ([`crate::hash`]): a report says the time beside it.
+    pub fn number(&self) -> u32 {
+        Self::number_of(*self.places.get(), Part::ALL.map(|part| self.part_number(part)))
+    }
+
+    /// [`World::number`] the plain way, every value fed by itself: what the tests hold the fast way to.
+    pub fn number_slowly(&self) -> u32 {
+        let parts = Part::ALL.map(|part| {
+            let mut to = crate::told::Stream::slowly();
+            self.tell_part(part, &mut to);
+            to.finish()
+        });
+        Self::number_of(*self.places.get(), parts)
+    }
+
+    /// The same of parts' numbers taken before: a part that has not changed since keeps its number.
+    pub fn number_of(places: PlaceSet, parts: [u32; Part::ALL.len()]) -> u32 {
+        let mut to = crate::told::Stream::new();
+        crate::told::Tells::tell(&places, &mut to);
+        parts.iter().for_each(|part| to.word(*part));
+        to.finish()
+    }
+
     pub fn settle_part(&mut self, part: Part) {
         match part {
             Part::Heads => self.heads.settle(),

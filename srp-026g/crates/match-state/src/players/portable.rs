@@ -343,3 +343,109 @@ pub(crate) fn encode(portable: &Portable, out: &mut Writer<'_>) -> Result<(), En
     view(portable)?.write(out)?;
     Ok(())
 }
+
+// What each of these says of a world, for its number (`crate::told`).
+
+crate::told::a_set!(SprintWay, Way);
+
+impl crate::told::Tells for SprintStep {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            SprintStep::Prepare { wait, time_scale, prepare_ended } => {
+                to.byte(0);
+                crate::told::Tells::tell(wait, to);
+                crate::told::Tells::tell(time_scale, to);
+                crate::told::Tells::tell(prepare_ended, to);
+            }
+            SprintStep::Start { wait, preface_ended, jump_ended } => {
+                to.byte(1);
+                crate::told::Tells::tell(wait, to);
+                crate::told::Tells::tell(preface_ended, to);
+                crate::told::Tells::tell(jump_ended, to);
+            }
+            SprintStep::Landing { wait, landing_ended } => {
+                to.byte(2);
+                crate::told::Tells::tell(wait, to);
+                crate::told::Tells::tell(landing_ended, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for ShortStep {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            ShortStep::Start { wait, animation_ended } => {
+                to.byte(0);
+                crate::told::Tells::tell(wait, to);
+                crate::told::Tells::tell(animation_ended, to);
+            }
+            ShortStep::Landing { wait } => {
+                to.byte(1);
+                crate::told::Tells::tell(wait, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for ShortJump {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            ShortJump::OnSite => to.byte(0),
+            ShortJump::FromSite { way, on_site_weight } => {
+                to.byte(1);
+                crate::told::Tells::tell(way, to);
+                crate::told::Tells::tell(on_site_weight, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for Jump {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            Jump::Sprint { way, from_right_leg, step } => {
+                to.byte(0);
+                crate::told::Tells::tell(way, to);
+                crate::told::Tells::tell(from_right_leg, to);
+                crate::told::Tells::tell(step, to);
+            }
+            Jump::Short { jump, from_right_leg, step } => {
+                to.byte(1);
+                crate::told::Tells::tell(jump, to);
+                crate::told::Tells::tell(from_right_leg, to);
+                crate::told::Tells::tell(step, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for Selector {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        match self {
+            Selector::StandOnSite => to.byte(0),
+            Selector::StandRun => to.byte(1),
+            Selector::StandSprint => to.byte(2),
+            Selector::StandJump(v0) => {
+                to.byte(3);
+                crate::told::Tells::tell(v0, to);
+            }
+            Selector::CrouchOnSite => to.byte(4),
+            Selector::CrouchWalk => to.byte(5),
+            Selector::Dead { ready_to_be_deactivated, animation } => {
+                to.byte(6);
+                crate::told::Tells::tell(ready_to_be_deactivated, to);
+                crate::told::Tells::tell(animation, to);
+            }
+        }
+    }
+}
+
+impl crate::told::Tells for Portable {
+    fn tell<S: crate::told::Sink>(&self, to: &mut S) {
+        crate::told::Tells::tell(&self.seed, to);
+        crate::told::Tells::tell(&self.selector, to);
+        crate::told::Tells::tell(&self.hits, to);
+        crate::told::Tells::tell(&self.right_leg_is_supporting, to);
+    }
+}
