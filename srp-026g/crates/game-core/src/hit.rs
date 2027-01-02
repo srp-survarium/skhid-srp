@@ -112,7 +112,7 @@ pub fn friendly_anomaly(damage: f32, health: Health, kit: &impl Modifiers) -> Op
         return None;
     }
     let kept = kit.applied(Modifier::FriendlyAnomaly, health.most);
-    (kept > health.now - damage).then(|| health.now - kept)
+    (kept > health.now - damage).then_some(health.now - kept)
 }
 
 /// What the pain that follows from a hit does so soon after `last`, the hit before it.
