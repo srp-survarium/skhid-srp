@@ -1216,6 +1216,10 @@ def _hooks(tomls, functions, sites, exe):
 #   a `pointer` row         the same by the function an object keeps (a tick list's node).
 # The handler is the same code with the same words, so what it does is the same; what differs is what nobody of ours
 # reads: the registers it does not set come back to a hook's native caller as they came, and to our own as Rust's.
+# Each such call first looks whether the game's address still leads to the hook's entry (the jump's five bytes, which
+# the build wrote): where anything else stands there since, the call goes to the address as before. So whatever is
+# written over a hooked function at run time is honoured: a check's stand-in for a neighbour of the part it checks
+# (calls_026g.py's rows write jumps of their own at the game's addresses), or a patch that would ever do so.
 # Left to the game's address: a function whose exit is no `ret` of the row's own cleanup, a site that holds a register
 # the row does not give or the word of its return address, and an answer in ST0 (no handler can give one). A site's
 # words of the stack are a made-up struct that sites of several functions share: one that has more words than the row
@@ -1349,6 +1353,23 @@ def direct_text(direct):
     for _, _, found, _ in direct.values():
         for va, h in found:
             handlers[h["entry"]] = (va, h)
+    lines += ["", "    // The hooks' entries (hook_entries_026g.asm), for their addresses alone: never called from here.",
+              '    unsafe extern "C" {']
+    lines += [f"        fn {entry}();" for entry in sorted(handlers)]
+    lines += ["    }",
+              "",
+              "    /// Whether the game's code at `at` is still the jump to `entry` that the build wrote there. Anything else",
+              "    /// (a stand-in that a check wrote over the function, another jump) is the game's to run, by its address.",
+              "    #[inline(always)]",
+              "    fn leads(at: u32, entry: unsafe extern \"C\" fn()) -> bool {",
+              "        // SAFETY: five bytes of the game's code at a site a hook of ours is written at: mapped and readable for as",
+              "        // long as the game runs.",
+              "        let (jump, to) = unsafe { ((at as usize as *const u8).read(), ((at + 1) as usize as *const u32).read_unaligned()) };",
+              "        jump == 0xE9 && to == (entry as *const () as usize as u32).wrapping_sub(at + 5)",
+              "    }"]
+    for _, _, found, _ in direct.values():
+        for va, h in found:
+            handlers[h["entry"]] = (va, h)
     for entry, (va, h) in sorted(handlers.items()):
         lines += ["",
                   f"    /// `{h['patch']}::{h['handler']}`, which stands at {va:#x} ({h['site_name']}), with the machine of a call of ours.",
@@ -1389,12 +1410,16 @@ def direct_text(direct):
         lines += [f"        regs.{a.lower()} = {words[a]};" for a in f["args"] if not a.startswith("ESP+")]
         lines.append("        let mut xmm = Xmm::ZERO;")
         if how == "address":
-            (_, h), = found
-            lines.append(f"        at_{h['entry']}(&mut regs, &mut xmm);")
+            (va, h), = found
+            lines += [f"        if !leads({va:#x}, {h['entry']}) {{",
+                      "            // SAFETY: the caller's; something else stands at the address now: the game's way to it.",
+                      f"            return unsafe {{ {native} }};",
+                      "        }",
+                      f"        at_{h['entry']}(&mut regs, &mut xmm);"]
         else:
             lines.append("        match asked {")
-            lines += [f"            {va:#x} => at_{h['entry']}(&mut regs, &mut xmm)," for va, h in found]
-            lines += ["            // SAFETY: the caller's; none of ours: the game's own, by its own way.",
+            lines += [f"            {va:#x} if leads({va:#x}, {h['entry']}) => at_{h['entry']}(&mut regs, &mut xmm)," for va, h in found]
+            lines += ["            // SAFETY: the caller's; none of ours, or one that something else stands at now: the game's way.",
                       f"            _ => return unsafe {{ {native} }},",
                       "        }"]
         answer = _answer(ret, f["result"])
