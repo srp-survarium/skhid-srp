@@ -431,15 +431,16 @@ impl Head {
             let (aim, life) = (aim_of(player), life_of(player));
             let mut room = [0u32; MAX_STORED];
             let left = stored_of(player, &mut room);
+            // a number's bits are held and said: the arena has no writer of a number with a point
             let bits = |aim: &Aim| (aim.look_pitch.to_bits(), aim.rotation_y.to_bits(), aim.actions, aim.input_rotation);
             assert!(
                 bits(&aim) == bits(&self.aim) && life == self.life && left == self.stored(),
-                "rows: place {} was given {:?}, {:?} and the amounts {:?}, and has {:?}, {:?} and {:?}",
+                "rows: place {} was given {:?} (the bits of its pitch and its yaw, its actions, its input's turn), {:?} and the amounts {:?}, and has {:?}, {:?} and {:?}",
                 self.place.wire(),
-                self.aim,
+                bits(&self.aim),
                 self.life,
                 self.stored(),
-                aim,
+                bits(&aim),
                 life,
                 left,
             );
@@ -525,10 +526,10 @@ impl Head {
         };
         assert!(
             bits(&has) == bits(&self.stamina),
-            "rows: the stamina of place {} was given {:?} and is {:?}",
+            "rows: the stamina of place {} was given {:?} (its four times; the bits of its value and of its two speeds; whether it is low) and is {:?}",
             self.place.wire(),
-            self.stamina,
-            has,
+            bits(&self.stamina),
+            bits(&has),
         );
     }
 
