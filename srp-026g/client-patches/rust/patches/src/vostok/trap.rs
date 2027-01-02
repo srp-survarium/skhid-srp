@@ -22,7 +22,7 @@ use super::ticks::{self, TickList};
 use super::usables::Usable;
 use super::world::{floats, read, write_floats};
 use super::{artefact_skills, item, technical};
-use crate::frame::GameMatrix;
+use crate::frame::{GameMatrix, moved, then_whole};
 use crate::raw::{self, image, site};
 
 /// What the ray of who lays one is of the physics world, and what it meets.
@@ -519,10 +519,9 @@ impl<'t> Set<'t> {
                 return Spot::Not(place);
             }
             let shape = self.traps().next().and_then(|trap| trap.raw.sensor().geometries()?.at(0).geometry()?.ghost()?.shape());
-            let (mut above, mut free) = (place, [0.0; 16]);
-            for (number, off) in above[12..15].iter_mut().zip((ray * -OFF_GROUND).to_array()) {
-                *number += off;
-            }
+            // As the game has it: the place times one that is so far off (0x3066B2), which leaves other zeros than a sum.
+            let above = then_whole(&place, &moved((ray * -OFF_GROUND).to_array()));
+            let mut free = [0.0; 16];
             let [group, mask] = LAID;
             let has_room = raw::engine_recover(Some(physics), shape, above.as_ptr(), free.as_mut_ptr(), group, mask);
             if has_room != 0 { Spot::Free(free) } else { Spot::Not(place) }
