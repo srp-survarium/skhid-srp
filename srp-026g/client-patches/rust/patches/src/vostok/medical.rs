@@ -61,11 +61,21 @@ impl<'t> Player<'t> {
     fn modifiers(self) -> Option<raw::PlayerParamsModifiersContainer> {
         kit_modifiers(self.at)
     }
+    /// The same kit is asked many times a tick (how fast its player goes, what hits do to that, each drug), and a parse
+    /// looks at sixteen ranks: the last one parsed is kept with what it came to.
     fn skills(self) -> Skills {
+        let Some(modifiers) = self.modifiers() else { return Skills::default() };
         // SAFETY: generated modifier fields belong to the live current kit.
-        self.modifiers()
-            .and_then(|m| unsafe { Skills::parse(*m.medical_ranks(), *m.combo_ranks()) })
-            .unwrap_or_default()
+        let (medical, combo): (f32, f32) = unsafe { (*modifiers.medical_ranks(), *modifiers.combo_ranks()) };
+        let ranks = (medical.to_bits(), combo.to_bits());
+        if let Some((of, skills)) = PARSED.get(self.thread)
+            && of == ranks
+        {
+            return skills;
+        }
+        let skills = Skills::parse(medical, combo).unwrap_or_default();
+        PARSED.set(self.thread, Some((ranks, skills)));
+        skills
     }
     /// The pain relief of its drugs in use, each source told apart.
     pub(super) fn relieved(self) -> Relieved {
@@ -341,6 +351,8 @@ enum Dose {
     Applying,
 }
 static DOSE: GameCell<Dose> = GameCell::new(Dose::Idle);
+/// The ranks last parsed, by their two floats' bits, and the skills they are: what a parse is of and nothing else.
+static PARSED: GameCell<Option<((u32, u32), Skills)>> = GameCell::new(None);
 /// Whether the hit dealt now is an overdose's.
 pub fn dose_in_flight(thread: &Thread) -> bool {
     DOSE.get(thread) == Dose::Applying
@@ -581,7 +593,9 @@ pub(super) unsafe fn medicine_heal(thread: &Thread, player: raw::Player, item: r
 /// `at` is a live player, on the thread that ticks them.
 pub(super) unsafe fn stopping(at: raw::Player, thread: &Thread, sum: f32) -> f32 {
     let player = Player::new(thread, at);
-    player.skills().stopping_power(sum, player.painkiller())
+    let skills = player.skills();
+    // Without Unflinching a painkiller leaves the sum as it is (times 1): the drugs in use are asked of who has it.
+    if skills.has_unflinching() { skills.stopping_power(sum, player.painkiller()) } else { sum }
 }
 /// Modifier 13 `reload_speed`, which every reload state's clip speed takes.
 const RELOAD_SPEED: u32 = 13;
@@ -715,7 +729,9 @@ pub(super) fn regenerate(thread: &Thread, player: raw::Player, tick: &mut game_c
 pub(super) unsafe fn speed(at: raw::Player, thread: &Thread) -> (f32, f32) {
     let player = Player::new(thread, at);
     let skills = player.skills();
-    (drug_speed_of(player, &skills), skills.hurt_speed(player.health()))
+    // Without Adrenalin it is 1 at any health: the health, which is looked up by its part's name, is asked of who has it.
+    let hurt = if skills.has_adrenalin() { skills.hurt_speed(player.health()) } else { 1.0 };
+    (drug_speed_of(player, &skills), hurt)
 }
 
 /// The first of `speed`'s two alone: who asks only for what a drug adds does not look up the health for it.

@@ -450,9 +450,15 @@ impl<'t> State<'t> {
                 }
                 _ => {}
             }
-            // a world may come without what goes with it
-            let effects = RuleReader::from_raw(self.hands.thread, effects);
-            self.make_sounds(effects.parse(|from| from.u8()).unwrap_or(NONE));
+            // A world of another game comes without what goes with it. What a game kept for itself has a sound for each
+            // state it saved: one that ends before that is none a game makes.
+            let last = match effects {
+                None => NONE,
+                Some(_) => RuleReader::from_raw(self.hands.thread, effects)
+                    .parse(|from| from.u8())
+                    .expect("gun: what goes with a world ends before a state's sound"),
+            };
+            self.make_sounds(last);
         }
     }
 

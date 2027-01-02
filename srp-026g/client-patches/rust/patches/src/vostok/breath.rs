@@ -54,6 +54,11 @@ unsafe fn write_breath(raw: raw::BreathVibrationCalculator, breath: &Breath) {
     }
 }
 
+/// A time of the game's, ms, in seconds.
+fn seconds(ms: u32) -> f32 {
+    ms as f32 * 0.001
+}
+
 /// # Safety
 /// `player` is live.
 unsafe fn lungs(player: raw::Player) -> Lungs {
@@ -108,12 +113,12 @@ pub(super) unsafe fn tick(weapon: raw::Weapon, thread: &Thread, spread: f32, ela
         let shooter = Shooter {
             lungs: &lungs(player),
             kit: &KitModifiers::of_player(player, thread),
-            aims: true,
             holds: read(player.actions()) & keys == keys,
+            keeps: seconds(read(raw::image::breath_setting().not_holding_delay())),
             tired: read(player.stamina().tired()) != 0,
         };
         let mut breath = read_breath(weapon.breath());
-        let told = breath.tick(&gun, &shooter, spread, elapsed_ms as f32 * 0.001);
+        let told = breath.tick(&gun, &shooter, spread, seconds(elapsed_ms));
         let steady = technical::steady(player);
         breath.sway = breath.sway.map(|sway| sway * steady);
         write_breath(weapon.breath(), &breath);

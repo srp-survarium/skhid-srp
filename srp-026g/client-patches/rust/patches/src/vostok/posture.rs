@@ -6,7 +6,7 @@ use core::ffi::CStr;
 use core::iter::successors;
 
 use game_core::anomaly::Deed;
-use game_core::gun::Doing;
+use game_core::gun::{Doing, Rule};
 use game_core::modifiers::{Modifier, Modifiers};
 use game_core::posture::{
     Body, ClipSpeed, Jump, Keys, Leap, Legs, Part, Posture, hurry, tries_to_sprint, way_to_die,
@@ -132,22 +132,25 @@ impl Body for Mover<'_> {
         unsafe { read(self.player.stagger().value()) }
     }
 
-    fn may_not_sprint(&self) -> bool {
+    fn carries_a_prize(&self) -> bool {
         crate::artefact_hunt::may_not_sprint(&Player { this: self.player, thread: self.thread })
-            // SAFETY: as above.
-            || unsafe { KitModifiers::of_player(self.player, self.thread) }.has(Modifier::MaxCarriedWeightUltimate)
+    }
+
+    fn kit_forbids_sprint(&self) -> bool {
+        // SAFETY: as above.
+        unsafe { KitModifiers::of_player(self.player, self.thread) }.has(Modifier::MaxCarriedWeightUltimate)
     }
 
     fn hands_let_sprint(&self) -> bool {
         match self.held().expect("posture: empty hands") {
-            Held::Gun(hands) => hands.gun().can_sprint(),
+            Held::Gun(hands) => hands.can_sprint(),
             Held::Battery(_) => false,
         }
     }
 
     fn hands_let_jump(&self) -> bool {
         match self.held().expect("posture: empty hands") {
-            Held::Gun(hands) => hands.gun().can_jump(),
+            Held::Gun(hands) => hands.can_jump(),
             // SAFETY: as above: a battery in the hands does something.
             Held::Battery(battery) => unsafe {
                 read(battery.machine_current().expect("posture: what a battery does").kind()) == CARRIED
@@ -222,7 +225,7 @@ impl<'t> Moves<'t> {
             self.leaping().go_on();
         }
         if let Some(hands) = self.mover.gun() {
-            let aims = now.aims(&self.mover) && hands.gun().can_aim();
+            let aims = now.aims(&self.mover) && hands.can_aim();
             // SAFETY: `of`'s contract.
             unsafe {
                 match (read(hands.weapon.aimed()) != 0, aims) {
@@ -483,7 +486,10 @@ impl<'t> Leaping<'t> {
         // SAFETY: `Moves::of`'s contract; a walked leap has the speed of its clip.
         unsafe {
             let speed = read(player.speed());
-            let leap = Leap::of(mover.keys().way(), || speed >= mover.of_steps() && tries_to_sprint(&mover));
+            // a long one at the game's share of the most a step goes (its setting `long_jump_speed_factor`, read at each
+            // jump: 0x33706F), or faster
+            let long = || speed >= mover.of_steps() * read(image::long_jump_setting().speed_factor()) && tries_to_sprint(&mover);
+            let leap = Leap::of(mover.keys().way(), long);
             let jump = Jump::new(leap, read(self.moves.at.right_leg()) == 0, speed, || ClipSpeed {
                 made_for: read(player.jump_speeds().add(leap as usize)),
                 least: read(player.least_jump_speed()),

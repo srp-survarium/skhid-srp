@@ -54,13 +54,20 @@ pub struct Speeds {
     pub least: Shares,
 }
 
+impl Gait {
+    /// Which of the thirteen shares is this way's: none for one who stands, whose share is 1.
+    pub const fn share(self, aims: bool) -> Option<usize> {
+        match self {
+            Gait::Still => None,
+            Gait::Goes { low, heading } => Some(6 * low as usize + 3 * aims as usize + heading as usize),
+            Gait::Sprints => Some(12),
+        }
+    }
+}
+
 impl Shares {
     fn of(&self, gait: Gait, aims: bool) -> f32 {
-        match gait {
-            Gait::Still => 1.0,
-            Gait::Goes { low, heading } => self.0[6 * usize::from(low) + 3 * usize::from(aims) + heading as usize],
-            Gait::Sprints => self.0[12],
-        }
+        gait.share(aims).map_or(1.0, |share| self.0[share])
     }
 }
 
@@ -108,19 +115,24 @@ fn at_least(value: f32, least: f32) -> f32 {
 impl Speeds {
     /// How fast the clips of going somewhere play, of the speed they are made for.
     pub fn of_clips(&self, gait: Gait, aims: bool, rolls: Rolls, kit: &impl Modifiers, boost: Boost) -> f32 {
-        let factor = rolls.factor(gait);
-        let (wanted, least) = (self.wanted.of(gait, aims) * factor, self.least.of(gait, aims) * factor);
-        let mut speed = if aims {
-            kit.applied_together(&[(Modifier::MovementSpeed, 1.0), (Modifier::MovementSpeedWhenAiming, 1.0)], wanted)
-        } else {
-            kit.applied(Modifier::MovementSpeed, wanted)
-        };
-        // a kit that lets nobody move lets no drug
-        if boost.drug > 0.0 && speed > 0.0 && wanted > 0.0 {
-            speed += wanted * boost.drug;
-        }
-        at_least(speed * boost.gun, least) * boost.hurt * boost.oxygen
+        of_clips(self.wanted.of(gait, aims), self.least.of(gait, aims), gait, aims, rolls, kit, boost)
     }
+}
+
+/// The same, of the two shares of the way alone ([`Gait::share`]): what a player goes at, and what nothing slows them under.
+pub fn of_clips(wanted: f32, least: f32, gait: Gait, aims: bool, rolls: Rolls, kit: &impl Modifiers, boost: Boost) -> f32 {
+    let factor = rolls.factor(gait);
+    let (wanted, least) = (wanted * factor, least * factor);
+    let mut speed = if aims {
+        kit.applied_together(&[(Modifier::MovementSpeed, 1.0), (Modifier::MovementSpeedWhenAiming, 1.0)], wanted)
+    } else {
+        kit.applied(Modifier::MovementSpeed, wanted)
+    };
+    // a kit that lets nobody move lets no drug
+    if boost.drug > 0.0 && speed > 0.0 && wanted > 0.0 {
+        speed += wanted * boost.drug;
+    }
+    at_least(speed * boost.gun, least) * boost.hurt * boost.oxygen
 }
 
 /// Speeds of going forward, metres a second.
@@ -161,6 +173,13 @@ pub struct Staggering {
 impl Staggering {
     pub fn is_felt(&self, blow: Blow, now: GameTime) -> bool {
         self.lasts > now.elapsed(blow.at) as f32 * 0.001
+    }
+
+    /// What no blow comes to, which is most ticks of most players: [`stagger`](Self::stagger) of none, without asking the
+    /// kit or the skill. Both take a share of the sum, and a share of nothing is nothing, for every kit whose numbers are
+    /// numbers.
+    pub fn rest(&self) -> f32 {
+        0.0 - if self.most > 0.0 { 0.0 } else { self.most }
     }
 
     /// What the blows still felt come to, added up in their order: 0 or less. A Spring and a skill take from the sum of them.
@@ -242,6 +261,22 @@ mod tests {
         assert_eq!(staggering.stagger([blow(0.25), blow(0.125)].into_iter(), &PLAIN, all), -0.375);
         assert_eq!(staggering.stagger([blow(0.25), blow(0.5)].into_iter(), &PLAIN, all), -0.5);
         assert_eq!(staggering.stagger([].into_iter(), &PLAIN, all).to_bits(), 0.0f32.to_bits());
+        // no blow: the short way has the long one's bits, whatever the kit, the skill and the most
+        static SYNERGIES: [[(Modifier, f32); 1]; 6] = {
+            const fn of(synergy: f32) -> [(Modifier, f32); 1] {
+                [(Modifier::ArtefactSynergy, synergy)]
+            }
+            [of(-3.0), of(-1.0), of(-0.5), of(0.0), of(0.25), of(7.0)]
+        };
+        for most in [0.5, 0.0, -0.0, -0.25, f32::MIN_POSITIVE] {
+            for synergy in &SYNERGIES {
+                for share in [0.0, 0.6, 1.0] {
+                    let one = Staggering { most, lasts: 1.0 };
+                    let long = one.stagger([].into_iter(), &Kit(synergy), |sum| sum * share);
+                    assert_eq!(long.to_bits(), one.rest().to_bits(), "{most} {synergy:?} {share}");
+                }
+            }
+        }
         // the most is of what is left of them
         assert_eq!(staggering.stagger([blow(0.25), blow(0.5)].into_iter(), &PLAIN, |sum| sum * 0.5), -0.375);
         let spring = Kit(&[(Modifier::ArtefactSynergy, -1.0)]);

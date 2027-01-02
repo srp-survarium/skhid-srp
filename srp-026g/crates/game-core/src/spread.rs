@@ -51,7 +51,12 @@ impl Eased {
 }
 
 /// A number for each way to stand and move, as the configs name them; for a gun at the hip and at the eye where that counts.
+///
+/// The numbers of a player's and a gun's config are read at every tick of every gun, and a shot's: these five types are laid
+/// out as the game has them in memory (twelve, fifteen, thirteen and eight floats on end), so that who has the game's memory
+/// hands out a reference and copies nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(C)]
 pub struct Postures {
     pub idle: Held,
     pub walk: Held,
@@ -59,9 +64,12 @@ pub struct Postures {
     pub jump: f32,
     pub crouch: Held,
     pub crouch_walk: Held,
+    /// Lying down, which the configs have and nobody does.
+    pub prone: Held,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(C)]
 pub struct Held {
     pub hip: f32,
     pub aimed: f32,
@@ -69,6 +77,7 @@ pub struct Held {
 
 /// The player's config, `dispersion`.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(C)]
 pub struct Character {
     pub spread: Postures,
     /// The least there is with no breath left at all.
@@ -79,6 +88,7 @@ pub struct Character {
 
 /// The same, `skill_influence`: how much of the shooter's skill with a gun counts.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(C)]
 pub struct Influence {
     pub skill: Postures,
     pub low_stamina: f32,
@@ -86,6 +96,7 @@ pub struct Influence {
 
 /// The gun's config, `dispersion`: the names are its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(C)]
 pub struct Gun {
     pub base_dispersion: f32,
     pub one_shoot_dispersion_amount: f32,
@@ -297,7 +308,17 @@ mod tests {
     }
 
     fn postures([idle, walk, run, jump, crouch, crouch_walk]: [f32; 6]) -> Postures {
-        Postures { idle: held(idle), walk: held(walk), run, jump, crouch: held(crouch), crouch_walk: held(crouch_walk) }
+        Postures { idle: held(idle), walk: held(walk), run, jump, crouch: held(crouch), crouch_walk: held(crouch_walk), prone: held(0.0) }
+    }
+
+    #[test]
+    fn a_config_is_laid_out_as_the_game_has_it() {
+        use core::mem::{align_of, offset_of, size_of};
+        assert_eq!((size_of::<Postures>(), size_of::<Character>(), size_of::<Influence>(), size_of::<Gun>()), (48, 60, 52, 32));
+        assert_eq!((align_of::<Character>(), align_of::<Influence>(), align_of::<Gun>()), (4, 4, 4));
+        assert_eq!((offset_of!(Postures, run), offset_of!(Postures, crouch), offset_of!(Postures, prone)), (16, 24, 40));
+        assert_eq!((offset_of!(Character, low_stamina), offset_of!(Influence, low_stamina)), (48, 48));
+        assert_eq!((offset_of!(Gun, speed_of_aiming), offset_of!(Gun, aim_multiplier)), (12, 28));
     }
 
     #[test]

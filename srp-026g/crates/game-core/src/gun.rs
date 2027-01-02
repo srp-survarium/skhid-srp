@@ -56,9 +56,6 @@ pub struct Make {
     pub aims_while_chambering: bool,
     pub sprints: bool,
     pub double_handed: bool,
-    /// Whether its user can throw and strike with it in their hands.
-    pub throws: bool,
-    pub strikes: bool,
 }
 
 /// What is in a gun.
@@ -187,15 +184,14 @@ pub enum Swap {
 }
 
 impl Choice {
-    /// How long one can go on choosing, ms.
-    const TIME: u32 = 1000;
-
     pub const fn settled(&self) -> bool {
         self.now == self.next
     }
 
-    /// Its user asks for the next kind they have. `has`: whether there is a stack of a kind, be it an empty one.
-    pub fn ask(&mut self, now: GameTime, has: impl Fn(u8) -> bool) {
+    /// Its user asks for the next kind they have. `has`: whether there is a stack of a kind, be it an empty one; `delay`:
+    /// how long one can go on choosing, ms (the game's setting `ammo_switch_delay`, which it reads at each press: 1000, as
+    /// its exe and its startup.cfg have it).
+    pub fn ask(&mut self, now: GameTime, delay: u32, has: impl Fn(u8) -> bool) {
         if self.kinds < 2 {
             return;
         }
@@ -205,7 +201,7 @@ impl Choice {
                 break;
             }
         }
-        self.at = now.after(Choice::TIME);
+        self.at = now.after(delay);
     }
 
     /// Whether the time to choose is over with another kind chosen.
@@ -270,27 +266,123 @@ pub struct Mechanism {
     pub spent: bool,
 }
 
-/// A gun in its user's hands.
+/// A gun in its user's hands, as its rule asks about it: each thing where it counts, and no more of it. Who answers reads what
+/// is asked for and nothing else, so a question that hangs on one thing costs that one. Nothing here changes the gun.
+///
+/// A gun is asked several times a tick by each player: what it does (always), what its user holds and how they stand (most
+/// times), what is in it (when a key asks for a shot or a load), whether it can throw or strike (when a key asks for that).
+pub trait Facts {
+    fn make(&self) -> Make;
+    /// Whether its user can throw with it in their hands, and strike with it: so for as long as there is the gun.
+    fn throws(&self) -> bool;
+    fn strikes(&self) -> bool;
+    fn doing(&self) -> Doing;
+    /// Whether it has done that.
+    fn done(&self) -> bool;
+    fn rounds(&self) -> Rounds;
+    /// What it is loaded from.
+    fn ammunition(&self) -> Option<Stack>;
+    fn choice(&self) -> Choice;
+    /// It has a new kind of ammunition and is loaded with it unasked.
+    fn loads_itself(&self) -> bool;
+    /// At the eye, or on its way there;
+    fn aimed(&self) -> bool;
+    /// not wholly down from it.
+    fn raised(&self) -> bool;
+    /// The arms are back from a sprint.
+    fn at_hand(&self) -> bool;
+    fn alive(&self) -> bool;
+    fn keys(&self) -> Keys;
+    fn stance(&self) -> Stance;
+    fn movement(&self) -> Movement;
+    /// Whether their arms go with the sprint already.
+    fn arms_sprint(&self) -> bool;
+    fn broken_arms(&self) -> u8;
+    /// Another thing is to be in their hands, and nothing they do keeps this one there.
+    fn puts_away(&self) -> bool;
+    fn mechanism(&self) -> Mechanism;
+}
+
+/// A gun in its user's hands, all of it at once: for what has it so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gun {
     pub make: Make,
+    pub throws: bool,
+    pub strikes: bool,
     pub doing: Doing,
-    /// Whether it has done that.
     pub done: bool,
     pub rounds: Rounds,
-    /// What it is loaded from.
     pub ammunition: Option<Stack>,
     pub choice: Choice,
-    /// It has a new kind of ammunition and is loaded with it unasked.
     pub loads_itself: bool,
-    /// At the eye, or on its way there;
     pub aimed: bool,
-    /// not wholly down from it.
     pub raised: bool,
-    /// The arms are back from a sprint.
     pub at_hand: bool,
     pub user: User,
     pub mechanism: Mechanism,
+}
+
+impl Facts for Gun {
+    fn make(&self) -> Make {
+        self.make
+    }
+    fn throws(&self) -> bool {
+        self.throws
+    }
+    fn strikes(&self) -> bool {
+        self.strikes
+    }
+    fn doing(&self) -> Doing {
+        self.doing
+    }
+    fn done(&self) -> bool {
+        self.done
+    }
+    fn rounds(&self) -> Rounds {
+        self.rounds
+    }
+    fn ammunition(&self) -> Option<Stack> {
+        self.ammunition
+    }
+    fn choice(&self) -> Choice {
+        self.choice
+    }
+    fn loads_itself(&self) -> bool {
+        self.loads_itself
+    }
+    fn aimed(&self) -> bool {
+        self.aimed
+    }
+    fn raised(&self) -> bool {
+        self.raised
+    }
+    fn at_hand(&self) -> bool {
+        self.at_hand
+    }
+    fn alive(&self) -> bool {
+        self.user.alive
+    }
+    fn keys(&self) -> Keys {
+        self.user.keys
+    }
+    fn stance(&self) -> Stance {
+        self.user.stance
+    }
+    fn movement(&self) -> Movement {
+        self.user.movement
+    }
+    fn arms_sprint(&self) -> bool {
+        self.user.sprints
+    }
+    fn broken_arms(&self) -> u8 {
+        self.user.broken_arms
+    }
+    fn puts_away(&self) -> bool {
+        self.user.puts_away
+    }
+    fn mechanism(&self) -> Mechanism {
+        self.mechanism
+    }
 }
 
 /// What its user could do, asked only when it counts: the kit that answers puts its numbers in order then, as the game's.
@@ -309,156 +401,186 @@ pub const fn is_held(double_handed: bool, broken_arms: u8) -> bool {
     !(double_handed && broken_arms == BOTH)
 }
 
+/// Whether one whose arms go with a sprint, and who moves so, sprints and wants to go on.
+pub fn is_sprinting(arms_sprint: bool, movement: Movement, body: &impl Body) -> bool {
+    arms_sprint && movement != Movement::Jump && body.tries_to_sprint()
+}
+
 impl User {
     /// Whether they sprint, their arms too, and want to go on.
     pub fn is_sprinting(&self, body: &impl Body) -> bool {
-        self.sprints && self.movement != Movement::Jump && body.tries_to_sprint()
+        is_sprinting(self.sprints, self.movement, body)
     }
 }
 
-impl Gun {
+/// The rule of a gun, over whatever answers for one. What its user's body is asked ([`Body`]) is asked where it was and as
+/// often: the rest is in the order that costs least, which changes no answer.
+pub trait Rule: Facts {
     /// What it goes on to do now, if not what it does.
-    pub fn next(&self, body: &impl Body) -> Option<Doing> {
-        self.doing.next().iter().copied().find(|&next| self.may(next, body))
+    fn next(&self, body: &impl Body) -> Option<Doing> {
+        // how its user moves is asked by most of what may come next: once
+        let (doing, jumps) = (self.doing(), self.jumps());
+        doing.next().iter().copied().find(|&next| self.may(doing, next, jumps, body))
     }
 
-    fn may(&self, next: Doing, body: &impl Body) -> bool {
+    #[doc(hidden)]
+    fn may(&self, doing: Doing, next: Doing, jumps: bool, body: &impl Body) -> bool {
         use Doing::*;
-        let (make, user) = (&self.make, &self.user);
-        match (self.doing, next) {
-            (_, Show) => !user.puts_away && self.done,
-            (Show | Fire, Hide) => self.is_put_away() && self.done,
-            (_, Hide) => self.is_put_away(),
-            (_, Chamber) if !make.has_chamber => false,
-            (Idle | Throw, Chamber) => self.chambers(body),
+        match (doing, next) {
+            (_, Show) => !self.puts_away() && self.done(),
+            (Show | Fire, Hide) => self.is_put_away(jumps) && self.done(),
+            (_, Hide) => self.is_put_away(jumps),
+            (_, Chamber) if !self.make().has_chamber => false,
+            (Idle | Throw, Chamber) => self.chambers(jumps, body),
             // a new magazine has put a round there
-            (Reload, Chamber) if make.chambers_itself => false,
-            (_, Chamber) => self.chambers(body) && self.done,
-            (Idle | Throw, Fire) => self.fires(),
-            (_, Fire) => self.fires() && self.done,
-            (Idle, Reload) => (self.is_to_load() || self.mechanism.pumped) && self.loads(body),
-            (Chamber, Reload) => (self.is_to_load() || self.mechanism.pumped) && self.loads(body) && self.done,
-            (_, Reload) => self.loads(body) && (self.is_to_load() || self.rounds.all() == 0) && self.done,
-            (Hide, Idle) => !user.alive,
-            (Show, Idle) => self.done || !user.alive,
-            (Reload | Chamber, Idle) => self.done || self.jumps() || !user.alive,
+            (Reload, Chamber) if self.make().chambers_itself => false,
+            (_, Chamber) => self.chambers(jumps, body) && self.done(),
+            (Idle | Throw, Fire) => self.fires(jumps),
+            (_, Fire) => self.fires(jumps) && self.done(),
+            (Idle, Reload) => (self.is_to_load() || self.mechanism().pumped) && self.loads(jumps, body),
+            (Chamber, Reload) => (self.is_to_load() || self.mechanism().pumped) && self.loads(jumps, body) && self.done(),
+            (_, Reload) => self.loads(jumps, body) && (self.is_to_load() || self.rounds().all() == 0) && self.done(),
+            (Hide, Idle) => !self.alive(),
+            (Show, Idle) => self.done() || !self.alive(),
+            (Reload | Chamber, Idle) => self.done() || jumps || !self.alive(),
             (Throw, Idle) => true,
-            (_, Idle) => self.done,
-            (_, Throw) => make.throws && !self.jumps() && self.at_hand && body.has_grenade() && user.broken_arms < BOTH,
-            (_, Strike) => make.strikes && !self.jumps() && !self.aimed && user.keys.strike,
+            (_, Idle) => self.done(),
+            // whether it can at all is asked last: that is looked up, and a key asks for it seldom
+            (_, Throw) => !jumps && self.at_hand() && self.throws_with(body) && self.broken_arms() < BOTH,
+            (_, Strike) => self.keys().strike && !jumps && !self.aimed() && self.strikes(),
         }
     }
 
+    #[doc(hidden)]
+    fn throws_with(&self, body: &impl Body) -> bool {
+        body.has_grenade() && self.throws()
+    }
+
+    #[doc(hidden)]
     fn jumps(&self) -> bool {
-        self.user.movement == Movement::Jump
+        self.movement() == Movement::Jump
     }
 
-    fn is_held(&self) -> bool {
-        is_held(self.make.double_handed, self.user.broken_arms)
+    #[doc(hidden)]
+    fn held(&self) -> bool {
+        is_held(self.make().double_handed, self.broken_arms())
     }
 
-    fn is_put_away(&self) -> bool {
-        self.user.alive && !self.jumps() && self.at_hand && self.user.puts_away && !self.raised
+    #[doc(hidden)]
+    fn is_put_away(&self, jumps: bool) -> bool {
+        self.alive() && !jumps && self.at_hand() && self.puts_away() && !self.raised()
     }
 
-    fn chambers(&self, body: &impl Body) -> bool {
-        self.user.alive
-            && !self.jumps()
-            && !self.is_to_jump(body)
-            && !self.rounds.chambered
-            && self.rounds.loaded > 0
-            && self.choice.settled()
+    #[doc(hidden)]
+    fn chambers(&self, jumps: bool, body: &impl Body) -> bool {
+        self.alive() && !jumps && !self.to_jump(jumps, body) && {
+            let rounds = self.rounds();
+            !rounds.chambered && rounds.loaded > 0 && self.choice().settled()
+        }
     }
 
-    fn fires(&self) -> bool {
-        let has_round = if self.make.has_chamber { self.rounds.chambered } else { self.rounds.loaded > 0 };
-        self.is_held()
-            && !self.jumps()
-            && self.at_hand
-            && self.user.keys.fire
-            && has_round
-            && self.choice.settled()
-            && !self.mechanism.spent
+    #[doc(hidden)]
+    fn fires(&self, jumps: bool) -> bool {
+        self.held() && !jumps && self.at_hand() && self.keys().fire && {
+            let rounds = self.rounds();
+            let has_round = if self.make().has_chamber { rounds.chambered } else { rounds.loaded > 0 };
+            has_round && self.choice().settled() && !self.mechanism().spent
+        }
     }
 
+    #[doc(hidden)]
     fn is_to_load(&self) -> bool {
-        self.user.keys.reload || (self.user.keys.fire && self.rounds.all() == 0) || self.loads_itself
+        let keys = self.keys();
+        keys.reload || (keys.fire && self.rounds().all() == 0) || self.loads_itself()
     }
 
-    fn loads(&self, body: &impl Body) -> bool {
-        self.is_held()
-            && self.user.alive
-            && !self.jumps()
-            && !self.is_to_jump(body)
-            && !self.is_to_sprint(body)
-            && (self.mechanism.pumped || self.takes_rounds())
+    #[doc(hidden)]
+    fn loads(&self, jumps: bool, body: &impl Body) -> bool {
+        self.held()
+            && self.alive()
+            && !jumps
+            && !self.to_jump(jumps, body)
+            && !self.to_sprint(jumps, body)
+            && (self.mechanism().pumped || self.takes_rounds())
     }
 
+    #[doc(hidden)]
     fn takes_rounds(&self) -> bool {
-        let most = u32::from(self.make.capacity) + u32::from(self.make.has_chamber && !self.make.chambers_itself);
-        self.rounds.loaded < self.make.capacity
-            && u32::from(self.rounds.all()) < most
-            && self.ammunition.is_some_and(|stack| stack.left() != 0)
-            && self.choice.settled()
+        let (make, rounds) = (self.make(), self.rounds());
+        let most = u32::from(make.capacity) + u32::from(make.has_chamber && !make.chambers_itself);
+        rounds.loaded < make.capacity
+            && u32::from(rounds.all()) < most
+            && self.ammunition().is_some_and(|stack| stack.left() != 0)
+            && self.choice().settled()
     }
 
     /// Their legs are to jump, and the gun does not let them yet.
-    fn is_to_jump(&self, body: &impl Body) -> bool {
-        !self.jumps() && self.user.stance != Stance::Crouching && body.tries_to_jump()
+    #[doc(hidden)]
+    fn to_jump(&self, jumps: bool, body: &impl Body) -> bool {
+        !jumps && self.stance() != Stance::Crouching && body.tries_to_jump()
     }
 
-    fn is_to_sprint(&self, body: &impl Body) -> bool {
-        !self.jumps() && body.tries_to_sprint() && !self.user.sprints
+    #[doc(hidden)]
+    fn to_sprint(&self, jumps: bool, body: &impl Body) -> bool {
+        !jumps && body.tries_to_sprint() && !self.arms_sprint()
     }
 
+    #[doc(hidden)]
     fn is_to_aim(&self) -> bool {
-        self.user.stance.aims(self.user.movement) && self.user.keys.aim && self.user.broken_arms != BOTH
+        self.keys().aim && self.stance().aims(self.movement()) && self.broken_arms() != BOTH
     }
 
     /// Whether its user may sprint with what it does,
-    pub fn can_sprint(&self) -> bool {
-        let idles = match self.doing {
+    fn can_sprint(&self) -> bool {
+        let idles = match self.doing() {
             Doing::Idle => true,
             // a sprint goes on through a strike
-            Doing::Strike => !self.at_hand,
+            Doing::Strike => !self.at_hand(),
             _ => false,
         };
-        !self.mechanism.runs && self.make.sprints && !self.raised && !self.is_to_aim() && idles
+        idles && self.make().sprints && !self.raised() && !self.is_to_aim() && !self.mechanism().runs
     }
 
     /// jump,
-    pub fn can_jump(&self) -> bool {
-        matches!(self.doing, Doing::Idle | Doing::Reload | Doing::Chamber)
+    fn can_jump(&self) -> bool {
+        matches!(self.doing(), Doing::Idle | Doing::Reload | Doing::Chamber)
     }
 
     /// and aim.
-    pub fn can_aim(&self) -> bool {
-        let steady = match self.doing {
+    fn can_aim(&self) -> bool {
+        let steady = match self.doing() {
             Doing::Idle | Doing::Fire => true,
-            Doing::Chamber => self.make.aims_while_chambering,
+            Doing::Chamber => self.make().aims_while_chambering,
             _ => false,
         };
-        !self.mechanism.hip_only && !self.user.puts_away && self.at_hand && steady
+        steady && self.at_hand() && !self.puts_away() && !self.mechanism().hip_only
     }
 
     /// Whether what it does now lets its user go on to what they wait for, or stops them: `before` what it did till now.
-    pub fn lets_go(&self, before: Doing, body: &impl Body) -> bool {
-        (self.is_to_sprint(body) && self.can_sprint())
-            || (self.is_to_jump(body) && self.can_jump())
+    fn lets_go(&self, before: Doing, body: &impl Body) -> bool {
+        let jumps = self.jumps();
+        (self.to_sprint(jumps, body) && self.can_sprint())
+            || (self.to_jump(jumps, body) && self.can_jump())
             || (self.is_to_aim() && self.can_aim())
-            || (self.aimed && !self.can_aim())
-            || (before == Doing::Strike && self.doing != Doing::Strike)
+            || (self.aimed() && !self.can_aim())
+            || (before == Doing::Strike && self.doing() != Doing::Strike)
     }
 
     /// Whether it has nothing to shoot, with a kind of ammunition to look for.
-    pub fn wants_ammunition(&self) -> bool {
-        self.choice.kinds >= 2
-            && self.choice.settled()
-            && self.rounds.all() == 0
-            && self.ammunition.expect("gun: its ammunition").left() == 0
-            && (self.user.keys.fire || self.user.keys.reload)
+    fn wants_ammunition(&self) -> bool {
+        let choice = self.choice();
+        choice.kinds >= 2
+            && choice.settled()
+            && self.rounds().all() == 0
+            && self.ammunition().expect("gun: its ammunition").left() == 0
+            && {
+                let keys = self.keys();
+                keys.fire || keys.reload
+            }
     }
 }
+
+impl<F: Facts + ?Sized> Rule for F {}
 
 #[cfg(test)]
 mod tests {
@@ -471,12 +593,12 @@ mod tests {
         aims_while_chambering: false,
         sprints: true,
         double_handed: true,
-        throws: true,
-        strikes: true,
     };
     const FIRES: Keys = Keys { fire: true, reload: false, aim: false, strike: false };
     const GUN: Gun = Gun {
         make: MAKE,
+        throws: true,
+        strikes: true,
         doing: Doing::Show,
         done: false,
         rounds: Rounds { loaded: 0, chambered: false },
@@ -562,7 +684,7 @@ mod tests {
     #[test]
     fn the_next_kind_of_ammunition_is_one_there_is() {
         let mut choice = Choice { kinds: 3, now: 0, next: 0, at: GameTime::NEVER };
-        choice.ask(GameTime(50), |kind| kind != 1);
+        choice.ask(GameTime(50), 1000, |kind| kind != 1);
         assert_eq!((choice.next, choice.at), (2, GameTime(1050)));
         assert!(!choice.due(GameTime(1000)) && choice.due(GameTime(1050)) && !choice.due(GameTime(1100)));
         // none of it left, and the gun has some of its own yet

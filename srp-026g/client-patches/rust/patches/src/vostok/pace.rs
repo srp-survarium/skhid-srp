@@ -2,7 +2,7 @@
 //! gun make of them, and what the last hits do. The rule is game-core's.
 
 use engine_math::GameTime;
-use game_core::pace::{Blow, Boost, Forward, Gait, Rolls, Shares, Speeds, Staggering, of_steps};
+use game_core::pace::{Blow, Boost, Forward, Gait, Heading, Rolls, Staggering, of_clips, of_steps};
 
 use super::context::{Context, Reg};
 use super::modifiers::KitModifiers;
@@ -46,6 +46,8 @@ pub fn stagger(ctx: &mut Context<'_>) {
 
 /// Less than this is no change.
 const SAME: f32 = 1.0e-5;
+/// A player's config has so many speeds, and as many least ones.
+const SHARES: usize = 13;
 
 impl Mover<'_> {
     fn kit(&self) -> KitModifiers<'_> {
@@ -55,30 +57,33 @@ impl Mover<'_> {
 
     fn of_clips(&self, gait: Gait, aims: bool) -> f32 {
         let (player, thread) = (self.player, self.thread);
-        // SAFETY: `Mover::of`'s contract: a player has its config's speeds.
-        let (speeds, boost) = unsafe {
+        // SAFETY: `Mover::of`'s contract: a player has its config's speeds, thirteen of each, and a way's share is one of them.
+        let ((wanted, least), boost) = unsafe {
             let (drug, hurt) = medical::speed(player, thread);
             let gun = self.gun().map_or(1.0, |hands| mechanism::speed(thread, hands.weapon));
-            (
-                Speeds { wanted: Shares(floats(player.speeds())), least: Shares(floats(player.least_speeds())) },
-                Boost { drug, gun, hurt, oxygen: technical::speed(player) },
-            )
+            let shares = match gait.share(aims) {
+                Some(share) if share < SHARES => (read(player.speeds().add(share)), read(player.least_speeds().add(share))),
+                Some(_) => panic!("pace: a share past the thirteen"),
+                None => (1.0, 1.0),
+            };
+            (shares, Boost { drug, gun, hurt, oxygen: technical::speed(player) })
         };
+        // a roll is looked up where it counts: the crouch's for who is low, the other for who goes back
         let rolls = match gait {
-            Gait::Goes { .. } => {
-                let of = |kind| srp_modifiers::of(thread, player, kind);
-                Rolls { crouch: of(SrpModifier::CrouchSpeed), backpedal: of(SrpModifier::BackpedalSpeed) }
+            Gait::Goes { low, heading } => {
+                let of = |counts: bool, kind| if counts { srp_modifiers::of(thread, player, kind) } else { 0.0 };
+                Rolls { crouch: of(low, SrpModifier::CrouchSpeed), backpedal: of(heading == Heading::Back, SrpModifier::BackpedalSpeed) }
             }
             Gait::Still | Gait::Sprints => Rolls::default(),
         };
-        speeds.of_clips(gait, aims, rolls, &self.kit(), boost)
+        of_clips(wanted, least, gait, aims, rolls, &self.kit(), boost)
     }
 
     pub(super) fn of_steps(&self) -> f32 {
         // SAFETY: `Mover::of`'s contract: a player has its config's speeds.
         let (forward, drug) = unsafe {
             let [walks, sprints, least_of_walks, least_of_sprints] = floats(self.player.forward_speeds());
-            let forward = if self.gun().is_some_and(|hands| hands.user().is_sprinting(&hands)) {
+            let forward = if self.gun().is_some_and(|hands| hands.is_sprinting()) {
                 Forward { wanted: sprints, least: least_of_sprints }
             } else {
                 Forward { wanted: walks, least: least_of_walks }
@@ -107,7 +112,11 @@ impl Mover<'_> {
                     felt += 1;
                 }
                 hits.set_end(Some(first.at(felt)));
-                slows = staggering.stagger((0..felt).map(blow), &self.kit(), |sum| medical::stopping(player, self.thread, sum));
+                slows = if felt == 0 {
+                    staggering.rest()
+                } else {
+                    staggering.stagger((0..felt).map(blow), &self.kit(), |sum| medical::stopping(player, self.thread, sum))
+                };
             }
             let node = player.stagger();
             if SAME > (read(node.value()) - slows).abs() {

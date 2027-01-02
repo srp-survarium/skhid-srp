@@ -14,7 +14,7 @@ import check_player_hit_026g as hit
 from calls_026g import COPY_AT, Check, Program
 from check_gun_026g import AT_HAND, CHAMBER, CHAMBERS, CLIP_OVER, COUNT, DOES, FIRE, FREES, GRENADE_SLOT, HIDE, HOLDS_NOTHING, KEYS, \
     LOADS_ITSELF, OWN, RELOAD, RESTS, ROUNDS, SHOOT, SPENT, STOP_SOUNDS, STRIKE, STRIKE_OVER, THROW, UPDATE, WANTED, stands_in
-from check_gun_life_026g import CHECK as OF_A_LIFE, GIVE, LOGGED, LOG, PUT_AWAY, SHOW, TOLD, Life
+from check_gun_life_026g import CHECK as OF_A_LIFE, GIVE, LOGGED, LOG, PROTECTED, PUT_AWAY, SHOW, TOLD, Life
 from check_gun_numbers_026g import ACTIONS, AIMED, ALIVE, BROKEN, KEPT, MOTION, POSTURE, RECOIL
 
 #: a state's, up to the clips that a case puts behind it; a recoil
@@ -56,7 +56,7 @@ class Doing(Life):
 
     def begins_to(self, what):
         rng, program, weapon = self.rng, self.program, self.weapon
-        self.what, self.shots = what, 0
+        self.what = what
         self.rests()
         some = max(1, min(self.capacity, rng.choice((1, 2, self.capacity))))
         if what == RELOAD:
@@ -110,7 +110,6 @@ class Doing(Life):
         self.hears(event, clip, rng.choice((self.weapon, self.player)) if rng.random() < right else self.clips)
 
     def shoots_its_own(self):
-        self.shots += 1
         self.hears_its_own(SHOOT, 0.95)
 
     def left(self):
@@ -164,10 +163,9 @@ class Doing(Life):
             self.holds(*rng.sample(("fire", "fire", "aim", "reload", "strike"), rng.choice((0, 0, 1, 2))))
 
     def is_put_back(self):
-        """A world has it, and it is put back as that has it: nobody's before, as it is then. Never with less than no rounds:
-        a world has no more in a gun than it takes (the site deserialize.magazine)."""
-        if self.what == FIRE and self.shots > 1:
-            return
+        """A world has it, and it is put back as that has it: nobody's before, as it is then. With less than no rounds too,
+        after a shot with none left: a world has 255 in it then, and the gun as many as it takes (patch 115, which the
+        original has here as we ship it: check_gun_life_026g.py's `rounds_loaded`)."""
         self.recoils(True)
         self.is_saved()
         self.program.call(PUT_AWAY, 1, ecx=self.weapon)
@@ -192,6 +190,7 @@ def of_what_it_does(rng):
     doing.is_kept()
     program.dump("inventory", "what its user has", 0x190, esi=doing.inventory)
     program.dump("log", "what was told", LOGGED, esi=LOG)
+    program.dump("wounds", "until when nothing hurts its user", 4, esi=doing.wounds + PROTECTED)
     for item in doing.items:
         program.dump("item", "its ammunition", 4, esi=item + COUNT)
         program.dump("item", "how often its ammunition is kept", 4, esi=item + KEPT)
@@ -212,6 +211,7 @@ STATES = ((0x2507D0, 0x250920), (0x250B50, 0x250D00), (0x250F30, 0x251130), (0x2
 CHECK = Check(
     kinds=((of_what_it_does, 1.0),),
     own=OF_A_LIFE.own,
+    faint=OF_A_LIFE.faint,
     ported=STATES,
     entry=UPDATE,
     told=1.0,

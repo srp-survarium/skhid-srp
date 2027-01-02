@@ -66,9 +66,10 @@ pub struct Breath {
 pub struct Shooter<'a, M> {
     pub lungs: &'a Lungs,
     pub kit: &'a M,
-    pub aims: bool,
     /// Whether they hold the breath's key, with the aim's.
     pub holds: bool,
+    /// How long they hold a breath yet after its key is up, s: the game's setting `not_holding_breath_delay`.
+    pub keeps: f32,
     pub tired: bool,
 }
 
@@ -80,9 +81,6 @@ pub struct Told {
     /// There is none left: it takes all the stamina.
     pub winded: bool,
 }
-
-/// How long a breath is held after its key is up, s.
-const DELAY: f32 = 1.0;
 
 impl Breath {
     /// The gun comes to the eye.
@@ -110,33 +108,47 @@ impl Breath {
 
     /// The gun leaves the eye: a breath is held no more.
     pub fn end(&mut self, lungs: &Lungs, kit: &impl Modifiers) -> Told {
-        let held = self.breathe(&Shooter { lungs, kit, aims: false, holds: false, tired: false });
+        let held = match self.breathing {
+            Breathing::Holding => Some(self.let_go(Breathing::Normal, lungs, kit)),
+            Breathing::Short if self.penalty == 1.0 => {
+                self.breathing = Breathing::Normal;
+                None
+            }
+            Breathing::Normal | Breathing::Short => None,
+        };
         Told { held, winded: false }
     }
 
     /// From one way to breathe to the next: whether the breath is held now, if that changed.
     fn breathe(&mut self, shooter: &Shooter<'_, impl Modifiers>) -> Option<bool> {
         let next = match self.breathing {
-            Breathing::Normal if shooter.holds && shooter.aims && !shooter.tired && self.penalty == 0.0 => Breathing::Holding,
-            Breathing::Holding if self.delay == 0.0 || !shooter.aims => Breathing::Normal,
+            Breathing::Normal if shooter.holds && !shooter.tired && self.penalty == 0.0 => Breathing::Holding,
+            Breathing::Holding if self.delay == 0.0 => Breathing::Normal,
             Breathing::Holding if 0.0 >= self.reserve => Breathing::Short,
             Breathing::Short if self.penalty == 1.0 => Breathing::Normal,
             same => same,
         };
-        let before = core::mem::replace(&mut self.breathing, next);
-        match (before, next) {
+        match (self.breathing, next) {
             (Breathing::Holding, Breathing::Holding) => None,
-            (Breathing::Holding, _) => {
-                self.reserve = reserve(shooter.lungs, shooter.kit);
-                self.delay = 0.0;
-                Some(false)
-            }
+            (Breathing::Holding, _) => Some(self.let_go(next, shooter.lungs, shooter.kit)),
             (_, Breathing::Holding) => {
-                self.delay = DELAY;
+                self.breathing = next;
+                self.delay = shooter.keeps;
                 Some(true)
             }
-            _ => None,
+            _ => {
+                self.breathing = next;
+                None
+            }
         }
+    }
+
+    /// A held breath is let go, for `next`: it is held no more.
+    fn let_go(&mut self, next: Breathing, lungs: &Lungs, kit: &impl Modifiers) -> bool {
+        self.breathing = next;
+        self.reserve = reserve(lungs, kit);
+        self.delay = 0.0;
+        false
     }
 
     /// What the time does to it.
@@ -151,7 +163,7 @@ impl Breath {
                 self.reserve = left(self.reserve - passed);
                 let stops = lungs.dispersion_to_time_to_hold_breath_ratio * spread + lungs.base_time_to_hold_breath;
                 self.speed = left(self.speed - passed / stops);
-                self.delay = if shooter.holds { DELAY } else { left(self.delay - passed) };
+                self.delay = if shooter.holds { shooter.keeps } else { left(self.delay - passed) };
             }
             Breathing::Short => {
                 self.penalty = whole(passed / lungs.time_to_get_penalty_for_shortbreathing + self.penalty);
@@ -221,7 +233,7 @@ mod tests {
 
     #[test]
     fn a_breath_held_to_the_end_takes_the_stamina() {
-        let shooter = Shooter { lungs: &LUNGS, kit: &Plain, aims: true, holds: true, tired: false };
+        let shooter = Shooter { lungs: &LUNGS, kit: &Plain, holds: true, keeps: 1.0, tired: false };
         let mut breath = Breath::start(&LUNGS, &Plain);
         let mut tick = |shooter| breath.tick(&GUN, &shooter, 1.0, 0.05);
         assert_eq!(tick(shooter), Told { held: Some(true), winded: false });
@@ -236,7 +248,7 @@ mod tests {
 
     #[test]
     fn a_breath_is_held_a_second_after_its_key() {
-        let shooter = Shooter { lungs: &LUNGS, kit: &Plain, aims: true, holds: true, tired: false };
+        let shooter = Shooter { lungs: &LUNGS, kit: &Plain, holds: true, keeps: 1.0, tired: false };
         let mut breath = Breath::start(&LUNGS, &Plain);
         breath.tick(&GUN, &shooter, 0.0, 0.05);
         let lets_go = Shooter { holds: false, ..shooter };
@@ -244,6 +256,6 @@ mod tests {
         assert!((20..=22).contains(&ticks), "{ticks}");
         // or till the gun leaves the eye
         breath.tick(&GUN, &shooter, 0.0, 0.05);
-        assert_eq!(breath.tick(&GUN, &Shooter { aims: false, ..shooter }, 0.0, 0.05).held, Some(false));
+        assert_eq!(breath.end(&LUNGS, &Plain).held, Some(false));
     }
 }

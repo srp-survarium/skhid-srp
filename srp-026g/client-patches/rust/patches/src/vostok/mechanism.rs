@@ -126,20 +126,27 @@ enum Slot {
     Taken(Entry),
 }
 
-struct Table([Slot; SLOTS]);
+/// The guns that have a mechanism. Every gun is asked for its own at each tick and each question about it, and most have
+/// none: the slots past `used` are free, so a stock gun's answer is as long as the guns with a mechanism are many, and
+/// nothing in a match without one.
+struct Table {
+    slots: [Slot; SLOTS],
+    /// One past the last slot that is taken.
+    used: usize,
+}
 
 impl Table {
-    const NEW: Self = Self([Slot::Free; SLOTS]);
+    const NEW: Self = Self { slots: [Slot::Free; SLOTS], used: 0 };
 
     fn find(&self, weapon: u32) -> Option<&Entry> {
-        self.0.iter().find_map(|slot| match slot {
+        self.slots.get(..self.used)?.iter().find_map(|slot| match slot {
             Slot::Taken(e) if e.weapon == weapon => Some(e),
             _ => None,
         })
     }
 
     fn find_mut(&mut self, weapon: u32) -> Option<&mut Entry> {
-        self.0.iter_mut().find_map(|slot| match slot {
+        self.slots.get_mut(..self.used)?.iter_mut().find_map(|slot| match slot {
             Slot::Taken(e) if e.weapon == weapon => Some(e),
             _ => None,
         })
@@ -150,16 +157,18 @@ impl Table {
             *existing = entry;
             return;
         }
-        if let Some(free) = self.0.iter_mut().find(|s| matches!(s, Slot::Free)) {
-            *free = Slot::Taken(entry);
+        if let Some(free) = self.slots.iter().position(|s| matches!(s, Slot::Free)) {
+            self.slots[free] = Slot::Taken(entry);
+            self.used = self.used.max(free + 1);
         }
     }
 
     fn remove(&mut self, weapon: u32) {
-        for slot in &mut self.0 {
-            if matches!(slot, Slot::Taken(e) if e.weapon == weapon) {
-                *slot = Slot::Free;
-                break;
+        let taken = self.slots.iter().take(self.used).position(|slot| matches!(slot, Slot::Taken(e) if e.weapon == weapon));
+        if let Some(taken) = taken {
+            self.slots[taken] = Slot::Free;
+            while self.used > 0 && matches!(self.slots[self.used - 1], Slot::Free) {
+                self.used -= 1;
             }
         }
     }
@@ -925,6 +934,34 @@ pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_table_is_looked_through_as_far_as_it_is_taken() {
+        let entry = |weapon| Entry {
+            weapon,
+            spec: MechanismSpec { kind: MechanismKind::Clockwork, hip_only: false, is_flamethrower: false, shot_cost: 1, pump_gain: 1 },
+            state: MechanismState::initial(MechanismKind::Clockwork),
+        };
+        let mut table = Table::NEW;
+        assert!(table.find(0x100).is_none() && table.used == 0);
+        for weapon in [0x100, 0x200, 0x300] {
+            table.insert(entry(weapon));
+        }
+        table.insert(entry(0x200));
+        assert_eq!((table.used, table.find(0x300).map(|e| e.weapon)), (3, Some(0x300)));
+        // a hole in the middle stays within what is looked through, and the next gun takes it
+        table.remove(0x200);
+        assert!(table.used == 3 && table.find(0x200).is_none() && table.find_mut(0x300).is_some());
+        table.insert(entry(0x400));
+        assert_eq!((table.used, table.find(0x400).map(|e| e.weapon)), (3, Some(0x400)));
+        // the last ones gone, the free slots behind them are looked through no more
+        table.remove(0x300);
+        table.remove(0x400);
+        assert_eq!((table.used, table.find(0x100).map(|e| e.weapon)), (1, Some(0x100)));
+        table.remove(0x999);
+        table.remove(0x100);
+        assert!(table.used == 0 && table.find(0x100).is_none());
+    }
 
     #[test]
     fn ballistic_scales_match_green_and_red_zones() {

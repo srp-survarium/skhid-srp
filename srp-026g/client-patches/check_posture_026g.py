@@ -26,6 +26,18 @@ OF_CLIPS, OF_STEPS, STAGGER_AT = 0x2DBB50, 0x2DC010, 0x2DBCD0
 # the game's own, which the case has stand-ins for: what looks at the clips that play, and what else of what is held a world has
 # and is put away
 LOOK, MAKE_LOOK, ELSE_LOADED, ELSE_PUT_AWAY = 0x39EDE0, 0x344440, 0x330A20, 0x2E57E0
+#: Behind the jump the game makes the three ways between its parts, 30h each. Each has a predicate, a plain function (0x372420),
+#: in a buffer of 24 bytes that is copied from the stack (0x1EE923): its invoker (0x2E4AD0) reads the first word of it, and the
+#: next two are what the stack held. The original's own differ with its stack, and ours holds other leftovers since an entry of
+#: ours takes less of it (docs/PLAN-RUST-ENGINE.md, Differences)
+LEFT_ON_THE_STACK = frozenset(0x260 + 0x30 * way + at for way in range(3) for at in (0x1C, 0x20))
+#: The game's console setting of a long jump, which its startup.cfg may set: at this share of the most a step goes, or
+#: faster, a jump forward is a long one. A row sets it to something else, in both exes: no port has it as a constant
+LONG_JUMP_FACTOR = 0xA710D4
+#: and the setting of how long the clips before a jump out of a sprint take to come in, s, which hurries the step before
+#: it: 0.1 in the exe, 0.040 in the game's startup.cfg (a port had 0.1 as a constant, and every such jump parted from the
+#: released game)
+JUMP_PREPARE = 0xA6FB48
 #: where a player has the clips that play: what is counted there is who looks at them
 PLAYING = 0xE850
 #: the numbers of a kit that the game has no use for, and our own skills and modifiers have
@@ -107,6 +119,8 @@ class Moving(Whole):
             if rng.random() < 0.8:
                 self.pours(at, word(OF_A_CALL) + word(0) + word(name) + word(0))
         self.is_well()
+        program.write(LONG_JUMP_FACTOR, struct.unpack("<I", floats(rng.choice((1.0, 1.0, 0.1, 2.5))))[0])
+        program.write(JUMP_PREPARE, struct.unpack("<I", floats(rng.choice((0.04, 0.04, 0.1, 0.25))))[0])
         # they go aside too, and up a slope; how their speed is mixed of a walk's and of one who aims
         for at, most in ((FALLING - 4, 9), (FALLING + 4, 9), (NORMAL, 3), (NORMAL + 8, 3)):
             program.write(self.controller + NUMBERS + at, struct.unpack("<I", floats(rng.uniform(-most, most)))[0])
@@ -377,7 +391,7 @@ def of_a_pace(rng):
 
 CHECK = Check(
     kinds=((of_moves, 0.3), (of_a_leap, 0.2), (of_a_pace, 0.15), (of_a_gun_in_use, 0.35)),
-    own=OWN,
+    own={**OWN, "states": LEFT_ON_THE_STACK},
     ported=((0x7EF90, 0x7F048), (0x7F050, 0x7F0F1), (0x2D5BC0, 0x2D5CC8), (0x2D5CD0, 0x2D5CF5), (0x2D6420, 0x2D6468), (0x329710, 0x32978D),
             (0x329C60, 0x329CC1), (0x2D7920, 0x2D7990), (OF_CLIPS, 0x2DBC9D), (STAGGER_AT, 0x2DBE45), (0x2DBF40, 0x2DC00E), (OF_STEPS, 0x2DC0AF), (0x2F0980, 0x2F0A70),
             (TICK, 0x2FB9F2), (START, 0x2FBB11), (LISTEN, 0x2FBBAC), (SAVE, 0x2FBC14), (0x2FBC20, 0x2FBF90), (0x2FC000, 0x2FC01F),

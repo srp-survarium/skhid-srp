@@ -611,6 +611,9 @@ impl Skills {
     pub fn has_adrenalin(self) -> bool {
         self.adrenalin != 0
     }
+    pub fn has_unflinching(self) -> bool {
+        self.unflinching != 0
+    }
     pub fn use_time(self, native: f32) -> f32 {
         native * (1.0 - f32::from(self.bandaging) * 0.05)
     }

@@ -18,7 +18,7 @@ import check_player_events_026g as events
 import check_player_hit_026g as hit
 from calls_026g import BYTE, COPY, Check, Program
 from check_gun_026g import AMMO_SLOTS, AT_HAND, CLIP, CLIP_OVER, COUNT, HEARD, HEARD_SIZE, KEYS, KINDS, OF_A_GUN, OWN, RESTS, ROUNDS, \
-    SETUP, SHOOT, SPEED, STANDS_STILL, STRIKE_OVER, STUNNED, UPDATE, WEIGHT, WORLD_OF_A_GUN, Whole, stands_in
+    SETUP, SHOOT, SIGMAS, SWITCH_DELAY, SPEED, STANDS_STILL, STRIKE_OVER, STUNNED, UPDATE, WEIGHT, WORLD_OF_A_GUN, Whole, stands_in
 from check_gun_numbers_026g import ACTIONS, ALIVE, BREATH, BROKEN, CLIPS, DISPERSION, FIRST_KIT, HOLDS, KEPT, KIT_BYTE, MOTION, NEVER, PLAYER, POSTURE, PROGRESS, \
     RANDOM, RECOIL, SPREAD, STAMINA, TIRED, WEAPON, floats, patched, word
 from check_player_numbers_026g import APPLY
@@ -27,6 +27,14 @@ GIVE, START, SHOW, PUT_AWAY, IS_AWAY, IS_USABLE, IS_SPRINTING, USER_DIES, AWAITS
     0x2E2990, 0x2E2A30, 0x2E2CC0, 0x2E2DB0, 0x2E2F00, 0x2E3800, 0x2E30A0, 0x2E3390, 0x2E0D00, 0x2E25C0, 0x2E23A0, 0x2E3130, \
     0x2E3490
 BULLET = 0x322830
+#: where the original takes the rounds a world has of a gun, and goes on: there we ship patch 115's bound (README.md), which is
+#: a rule of the port's type. The original has it here too, so a world with more rounds than its gun takes is compared as well
+ROUNDS_LOADED, ROUNDS_ARE_LOADED = 0x2E34F5, 0x2E34FB
+#: where the original has told all who listen to a shot, and goes on to its match's count: there we ship patch 179 (README.md),
+#: which is a plain call of the port's: a shot ends the shooter's protection. The original has it here too
+SHOT_TOLD, SHOT_IS_TOLD = 0x2D7843, 0x2D784C
+#: of a player's wounds, until when nothing hurts them: never, for none
+PROTECTED, MODEL = 0x32C, 0x2E0
 # a player's: how they shoot, their numbers, the time, the jump they are in, their eyes
 SHOOTER, CHARACTER, INFLUENCE, TIME, JUMP, EYES = 0x110, 0x1F8, 0x234, 0x324, 0x338, 0x44C
 # a gun's: its item, that one's entry, wear and condition; whether it is loaded when it is taken up, its bullets, its burden
@@ -35,8 +43,9 @@ ITEM, ENTRY, WEAR, CONDITION, LOADS, BULLETS, BURDEN = 0x10, 0x26C, 0x240, 0x270
 KICK, KICKS = 0x430, (0.065, 0.084, 0.056, 0.093, 0.028, 0.035, 0.8, 1.0, 1.0, 0.8, 5.0, 10.0, 0.0, 0.01)
 #: a jump's flag and its fall, of a body that is not all in its case: the rest of it is in the memory an exe hands out
 JUMPS, FALLS = 0x2C70C, 0x2C770
-# what is written down: how much of it there is room for, and where
-LOG, LOGGED = HEARD + HEARD_SIZE, 0x700
+# what is written down: how much of it there is room for, and where. Four times three shots of three pellets are 540 words,
+# and a world's and the clips' are some dozens more: a row that is told more stops (`full`)
+LOG, LOGGED = HEARD + HEARD_SIZE, 0x1000
 #: the methods of what stands in for the clips, the gun, and who shoots
 OF_CLIPS = calls.EXTRA + 0x600
 #: what makes a saved run nothing
@@ -94,6 +103,11 @@ class Life(Whole):
             self.is_at(weapon, (AMMO_SLOTS, word(rng.choice((0, program.put(word(0x17) * 3))))), (KINDS, bytes((1, 0, 0))))
         self.now = rng.choice((0, 50, rng.randrange(1 << 23)))
         self.saved_at = None
+        self.is_at(self.wounds, (PROTECTED, word(rng.choice((NEVER, 0, rng.randrange(1 << 23))))))
+        # the game's settings of a shot and of a switch of ammunition, which are not always what the exe has
+        for at, value in ((SIGMAS, rng.choice((0.5, 0.5, 0.25, 0.8))), (SIGMAS + 4, rng.choice((0.5, 0.5, 0.3, 0.9)))):
+            program.write(at, struct.unpack("<I", floats(value))[0])
+        program.write(SWITCH_DELAY, rng.choice((1000, 1000, 300, 2500)))
         breaths = weapon + BREATH + 8 - calls.FRAME - calls.THINGS
         self.breaths = struct.unpack_from("<2I", program.things, breaths)
 
@@ -259,10 +273,15 @@ class Life(Whole):
         program = self.program
         reader = self.reader(self.saved_at, WORLD)
         self.recoils(True)
-        beside = self.rng.choice((0, self.reader(self.effects, 0), self.reader(self.effects, 0x10), self.reader(self.effects, 0x10)))
+        # What goes with a world is there whole or not at all: a game keeps it for itself, and writes a sound for each state
+        # that it saves. Whatever sound that was: what it does takes it as it is, and the states kept at the end have it.
+        self.pours(self.effects, bytes(self.rng.randrange(256) for _ in range(0x10)))
+        beside = self.rng.choice((0, self.reader(self.effects, 0x10), self.reader(self.effects, 0x10)))
         program.call(LOAD, reader, beside, 0x5678, ecx=self.weapon)
         self.listeners()
         program.dump("saved", "how much of a world is read", 4, esi=reader + 4)
+        if beside:
+            program.dump("saved", "how much of what goes with it is read", 4, esi=beside + 4)
         program.dump("numbers", "a gun a world had", WEAPON - SPREAD, esi=self.weapon + SPREAD)
         program.gives_float(program.call(APPLY, 0.0, 1.0, eax=self.kit, esi=0x3E), "what weighs on its user")
         self.recoils(None)
@@ -295,6 +314,7 @@ def of_a_life(rng):
     life.is_kept()
     life.match.dump()
     program.dump("log", "what was told", LOGGED, esi=LOG)
+    program.dump("wounds", "until when nothing hurts its user", 4, esi=life.wounds + PROTECTED)
     for state in life.breaths:
         program.dump("breath", "whose breath it is", 4, esi=state + 0x1C)
     for item in life.items:
@@ -395,6 +415,21 @@ load_run: inc dword [ecx + 4]
     pop esi
     ret
 run: db "run", 0
+shot_told:                              ; esi: who shoots, 110h into the player: nothing protects them from now on
+    mov ecx, [esi + {wounds:#x}]
+    jecxz .none
+    mov dword [ecx + {protected:#x}], -1
+.none: mov ecx, [esi + 0x10]
+    mov ebx, [ecx + 0x18fa8]
+    jmp {shot_is_told:#x}
+rounds_loaded:                          ; cl: the rounds a world has, edi: the gun. More than it takes are as many as it takes
+    pushfd
+    cmp cl, [edi + 0x5E4]
+    jbe .takes
+    mov cl, [edi + 0x5E4]
+.takes: popfd
+    mov [edi + 0x5E5], cl
+    jmp {rounds_are_loaded:#x}
 clips_of: logs 1, 1
 clips_start: logs 2, 1
 clips_listen: logs 3, 1
@@ -423,7 +458,8 @@ bullet: opens 18
     movzx eax, byte [esp + 36]
     put eax
     closes 32
-""".format(log=LOG, full=LOG + LOGGED - 0x50, extra=calls.EXTRA - calls.DATA, write_u8=0x1F3DE0)
+""".format(log=LOG, full=LOG + LOGGED - 0x50, extra=calls.EXTRA - calls.DATA, write_u8=0x1F3DE0, rounds_are_loaded=ROUNDS_ARE_LOADED,
+           wounds=MODEL - SHOOTER, protected=PROTECTED, shot_is_told=SHOT_IS_TOLD)
 
 
 def told_of(table, *methods):
@@ -432,7 +468,7 @@ def told_of(table, *methods):
 
 CHECK = Check(
     kinds=((of_a_life, 1.0),),
-    own={**OWN, "gun": OWN["gun"] | frozenset(range(RECOIL + 0xC, RECOIL + 0x48, 4)), "log": frozenset((0,))},
+    own={**OWN, "gun": OWN["gun"] | frozenset(range(RECOIL + 0xC, RECOIL + 0x48, 4))},
     ported=((AWAITS, 0x2E0DD7), (SHOT, 0x2E25BC), (SPRINT_OVER, 0x2E264E), (0x2E27C0, 0x2E2934), (GIVE, 0x2E2A26), (START, 0x2E2CBD),
             (SHOW, 0x2E2DA6), (PUT_AWAY, 0x2E2EFA), (IS_AWAY, 0x2E2F27), (IS_SPRINTING, 0x2E30CA), (SAVE, 0x2E338D),
             (USER_DIES, 0x2E3483), (LOAD, 0x2E37F2), (IS_USABLE, 0x2E383B),
@@ -442,6 +478,9 @@ CHECK = Check(
             (0x31DA30, 0x31DAFC), (0x31DB00, 0x31DBF6), (0x331FF0, 0x3320AB), (0x3320B0, 0x332138)),
     entry=SAVE,
     told=1.0,
+    # where a breath has swung back to, of one wholly out of breath: 1 less a sine that is 1 to its last bits, as
+    # check_gun_026g.py has it (the plan's Differences, 2b)
+    faint=(("gun", BREATH + 0x44),),
     untold=frozenset((
         # who listens to a channel is a small object of the game's own, which it puts away again
         0x2E0D82, 0x2E0D86, 0x2E0D8F, 0x2E2CDF, 0x2E2D38, 0x2E2D3C, 0x2E2D45, 0x2E36FE, 0x2E3702, 0x2E370B,
@@ -454,6 +493,7 @@ CHECK = Check(
         0x31DBE2, 0x31DBEC,                                                # a word of the three states that nobody reads
     )),
     setup=SETUP + STANDS_STILL + hit.NO_STATISTICS + stands_in(BULLET, "bullet") + stands_in(0x3320AB, "save_run") + stands_in(0x332138, "load_run")
+    + stands_in(ROUNDS_LOADED, "rounds_loaded") + stands_in(SHOT_TOLD, "shot_told")
     + told_of(OF_A_GUN, (0x94, "lies"), (0xA4, "flash"), (0xA8, "shows"), (0xAC, "hides")),
     extra=TOLD,
     room=hit.MORE_ROOM,

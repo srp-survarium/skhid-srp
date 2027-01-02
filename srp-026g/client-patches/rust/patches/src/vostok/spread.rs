@@ -3,7 +3,7 @@
 
 use engine_math::{GameTime, Vec3};
 use game_core::scatter::{Draws, Eyes};
-use game_core::spread::{Character, Eased, Gun, Held, Influence, Movement, Postures, Rules, Shooter, Spread, Stance};
+use game_core::spread::{Character, Eased, Gun, Influence, Movement, Rules, Shooter, Spread, Stance};
 
 use super::context::Context;
 use super::hook::Thread;
@@ -19,9 +19,9 @@ use crate::second_sights;
 struct InHand<'t> {
     raw: raw::DispersionCalculator,
     weapon: raw::Weapon,
-    gun: Gun,
-    character: Character,
-    influence: Influence,
+    gun: &'t Gun,
+    character: &'t Character,
+    influence: &'t Influence,
     kit: KitModifiers<'t>,
 }
 
@@ -37,15 +37,15 @@ impl<'t> InHand<'t> {
                 raw,
                 weapon,
                 gun: gun(weapon),
-                character: character(raw.character().expect("spread: the shooter's numbers")),
-                influence: influence(raw.influence().expect("spread: the shooter's skill")),
+                character: numbers(raw.character().expect("spread: the shooter's numbers").postures()),
+                influence: numbers(raw.influence().expect("spread: the shooter's skill").postures()),
                 kit: KitModifiers::of_player(weapon.user().expect("spread: a shooter"), thread),
             }
         }
     }
 
     fn rules(&self) -> Rules<'_, KitModifiers<'t>> {
-        Rules { gun: &self.gun, character: &self.character, influence: &self.influence, kit: &self.kit }
+        Rules { gun: self.gun, character: self.character, influence: self.influence, kit: &self.kit }
     }
 
     fn state(&self) -> Spread {
@@ -116,60 +116,26 @@ unsafe fn write_state(raw: raw::DispersionCalculator, state: &Spread) {
     }
 }
 
+/// A gun's own numbers: eight floats its constructor wrote, which nothing writes again.
+///
 /// # Safety
-/// `weapon` is a live gun.
-unsafe fn gun(weapon: raw::Weapon) -> Gun {
-    // SAFETY: the caller's: eight floats its constructor wrote.
-    let [
-        base_dispersion,
-        one_shoot_dispersion_amount,
-        reload_dispersion_amount,
-        speed_of_aiming,
-        growth_speed,
-        max_dispersion,
-        from_the_hip_multiplier,
-        aim_multiplier,
-    ] = unsafe { floats(weapon.spread_parameters()) };
-    Gun {
-        base_dispersion,
-        one_shoot_dispersion_amount,
-        reload_dispersion_amount,
-        speed_of_aiming,
-        growth_speed,
-        max_dispersion,
-        from_the_hip_multiplier,
-        aim_multiplier,
-    }
+/// `weapon` is a live gun, and stays so for `'t`.
+unsafe fn gun<'t>(weapon: raw::Weapon) -> &'t Gun {
+    // SAFETY: the caller's.
+    unsafe { numbers(weapon.spread_parameters()) }
 }
 
-/// The game has a prone stance in its configs which nobody takes.
-fn postures(numbers: [f32; 12]) -> Postures {
-    let [idle, idle_aim, walk, walk_aim, run, jump, crouch, crouch_aim, crouch_walk, crouch_walk_aim, _prone, _prone_aim] = numbers;
-    let held = |hip, aimed| Held { hip, aimed };
-    Postures {
-        idle: held(idle, idle_aim),
-        walk: held(walk, walk_aim),
-        run,
-        jump,
-        crouch: held(crouch, crouch_aim),
-        crouch_walk: held(crouch_walk, crouch_walk_aim),
-    }
-}
-
+/// The numbers of a config where they lie: the rule's types are laid out as the game has them (game-core's spread.rs says
+/// so, and its test), so nothing is copied at a tick. A gun has eight, a player's `dispersion` fifteen and its
+/// `skill_influence` thirteen.
+///
 /// # Safety
-/// `raw` is a live player's config's.
-unsafe fn character(raw: raw::CharacterDispersionParams) -> Character {
-    // SAFETY: the caller's: fifteen floats.
-    let (numbers, [low_stamina, injury_penalty_for_double_handed, injury_penalty_for_one_handed]) =
-        unsafe { (floats(raw.postures()), floats(raw.rest())) };
-    Character { spread: postures(numbers), low_stamina, injury_penalty_for_double_handed, injury_penalty_for_one_handed }
-}
-
-/// # Safety
-/// As [`character`].
-unsafe fn influence(raw: raw::CharacterDispersionSkillInfluence) -> Influence {
-    // SAFETY: the caller's: thirteen floats.
-    unsafe { Influence { skill: postures(floats(raw.postures())), low_stamina: read(raw.low_stamina()) } }
+/// `at` leads to as many floats as `T` is made of, which are alive and not written for `'t`: a config's, loaded once.
+unsafe fn numbers<'t, T>(at: *mut f32) -> &'t T {
+    let at = at.cast::<T>();
+    assert!(at.is_aligned(), "spread: a config's numbers lie on a word");
+    // SAFETY: the caller's; it is aligned.
+    unsafe { &*at }
 }
 
 /// # Safety
@@ -282,7 +248,9 @@ pub(super) unsafe fn shot(weapon: raw::Weapon, thread: &Thread, eyes: &Eyes) -> 
         }
         let steady = technical::steady(weapon.user().expect("spread: a shooter"));
         let spread = state(weapon.spread()).of_shot(own(weapon), aim == 1.0) * steady;
-        draw(weapon, |draws| draws.shot(eyes, spread))
+        // the game reads its setting at each shot: its startup.cfg may have another than the exe
+        let sigma = read(raw::image::shot_settings().bullet_sigma());
+        draw(weapon, |draws| draws.shot(eyes, spread, sigma))
     }
 }
 
@@ -295,7 +263,8 @@ pub(super) unsafe fn pellet(weapon: raw::Weapon, shot: Vec3) -> Vec3 {
     unsafe {
         let apart = read(weapon.retained_ammo().expect("spread: ammunition").ammo_data().pellet_spread());
         let spread = (apart != 0.0).then(|| gun(weapon).base_dispersion * apart);
-        draw(weapon, |draws| draws.pellet(shot, spread))
+        let sigma = read(raw::image::shot_settings().buckshot_sigma());
+        draw(weapon, |draws| draws.pellet(shot, spread, sigma))
     }
 }
 

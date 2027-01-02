@@ -694,6 +694,45 @@ with a player's +73Ch compared; `check_gone_026g.py` too.
   `check_resonance_movement` starts the emulator in the middle of a function (0x2DB47E) and meets an exception. Not
   looked into yet; its other statements after that one have not run.
 
+### Parts 2d, 2e and 2f
+
+2027-01-02, on the exe of 8aed4ef4c9 (branch `fix/theseus-match-guns`, which changes checks and documents only;
+SHA-256 `59b1b82f…8fb1`, the same bytes as the exe of 9b40b03968 above), the original exe against the built one on one
+CPU, each in full. The posture's check ran before the two gun checks changed: its program and rows are the same bytes
+with them (hashed over five groups).
+
+| Part | Check | Rows | Differ | Told |
+|---|---|---|---|---|
+| 2d | `check_gun_life_026g.py` | 20,000 | 0 | 216 of 216 |
+| 2e | `check_gun_states_026g.py` | 20,000 | 0 | 131 of 131 |
+| 2f | `check_posture_026g.py` | 20,000 | 0 | 218 of 218 |
+
+- No fault of the port was found: nothing of the Rust changed.
+- `check_gun_states_026g.py` as it was gave 3 rows of 20,000 that differ (groups 9, 11 and 20 of seed 485): the rounds of a
+  gun a world had, 255 in the original and the gun's capacity in the built exe. A shot with none left leaves 255 in a gun
+  in both exes, and a world has 255 then. Where the original takes them from a world (`mov [edi+5E5h],cl`, 0x2E34F5) main
+  has patch 115's hook (`deserialize.magazine`: more than the gun takes become what it takes), and the port has the same
+  as a rule of its load (`vostok/gun_life.rs`, `saved.loaded.min(capacity)`). So the built exe is the exe as we ship it,
+  and the unpatched original is not. The rows were meant to stay away from such a world and did not: a gun kept its 255
+  rounds from one thing it did into the next.
+- The checks state that now: the original is given the shipped bound at 0x2E34F5 (`rounds_loaded` in
+  `check_gun_life_026g.py`, which `check_gun_states_026g.py` has too), and the rows no longer stay away from it: a gun
+  with 255 rounds is put into a world and back as any other. The three rows agree with the bound in place and the rows as
+  they were; without it they are how the check notices a load that does not bound the rounds.
+- What a call costs, measured with the checks' own rows: a row is cut after its first call of a function, which is then
+  made 250 times (`native_run_026g.py`'s cycles, the fastest of 200 passes over up to 40 rows, less the same rows with one
+  call). Original against built, cycles a call: a gun's tick (0x2E09E0) 481 and 3,306; its update (0x2E0BA0) 304 and
+  7,092, and 522 and 11,282 with a posture's machine behind it; whether its user may sprint (0x2E3A10) 25 and 2,499,
+  jump (0x2E3A70) 22 and 2,352, aim (0x2E3AA0) 22 and 2,357; the posture's tick (0x2FB980) 201 and 2,548; how fast the
+  clips go (0x2DBB50) 144 and 2,247; how far the steps go (0x2DC010) 123 and 1,409; the stagger (0x2DBCD0) 33 and 288;
+  whether a gun is away (0x2E2F00) 20 and 84, usable (0x2E3800) 26 and 82, in a sprint (0x2E30A0) 36 and 262. So a
+  hook's entry and exit, with an answer from one field, cost about 60 more than the original's function. The three
+  questions at about 2,400 each build the whole gun for their answer (`InHand::gun`). Read in the code, not measured
+  apart: its make walks the list of the gun's states twice, what a state does is found by comparing its methods' address,
+  its mechanism is looked up; and a tick asks such questions several times. Nothing was made faster here.
+- Not done: a match in a game, the owner's play, the older Unicorn checks that call these parts through
+  `gun_user_026g.py`, `gone-code`, `hook-entry`.
+
 ### Handoff
 
 Open before a merge: every check in the list above, on an exe of this branch; main's four checks named under "Found"
