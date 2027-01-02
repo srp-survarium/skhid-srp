@@ -482,6 +482,30 @@ pub fn started(ctx: &Context<'_>) -> Option<Batteries> {
     unsafe { raw::site::battery_match_start::manager(ctx) }.map(Batteries::of)
 }
 
+/// The statistics of a match that starts, at `statistics.match_start`: no
+/// world has been written from them or loaded into them yet.
+pub struct Starting<'t> {
+    shared: raw::SharedStatistics,
+    thread: PhantomData<&'t Thread>,
+}
+
+impl<'t> Starting<'t> {
+    pub fn at(ctx: &'t Context<'_>) -> Option<Starting<'t>> {
+        // SAFETY: start_match's handler, alive on the game's thread; its
+        // shared statistics are inline in it.
+        let shared = unsafe { raw::site::statistics_match_start::handler(ctx)?.shared() };
+        Some(Starting { shared, thread: PhantomData })
+    }
+
+    /// No place is in the match: `m_active_in_match_players_mask` is 0,
+    /// as the Team Deathmatch rule's own mask is until its first entry.
+    pub fn nobody_in_match(&self) {
+        // SAFETY: the live statistics' own word, written on the game's
+        // thread inside start_match.
+        unsafe { self.shared.active().write_volatile(0) }
+    }
+}
+
 /// A battery's record being serialized, at `battery.save`.
 pub struct Saving<'t> {
     record: raw::VictoryItemStatus,
