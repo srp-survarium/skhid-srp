@@ -21,12 +21,15 @@ pub enum Doing {
     Throw,
     /// or strikes with its stock.
     Strike,
+    /// It is looked at, in the lobby: a gun there has this alone, and goes on to nothing (the game's weapon_preview_state,
+    /// 0x2ADD20).
+    Preview,
 }
 
 impl Doing {
-    pub const ALL: [Doing; 8] = {
+    pub const ALL: [Doing; 9] = {
         use Doing::*;
-        [Show, Hide, Idle, Reload, Fire, Chamber, Throw, Strike]
+        [Show, Hide, Idle, Reload, Fire, Chamber, Throw, Strike, Preview]
     };
 
     /// What can come after it: the first of these that may.
@@ -41,6 +44,7 @@ impl Doing {
             Chamber => &[Hide, Fire, Reload, Idle, Throw, Strike],
             Throw => &[Chamber, Throw, Fire, Idle],
             Strike => &[Chamber, Fire, Idle],
+            Preview => &[],
         }
     }
 }
@@ -346,6 +350,7 @@ impl Gun {
             (_, Idle) => self.done,
             (_, Throw) => make.throws && !self.jumps() && self.at_hand && body.has_grenade() && user.broken_arms < BOTH,
             (_, Strike) => make.strikes && !self.jumps() && !self.aimed && user.keys.strike,
+            (_, Preview) => false,
         }
     }
 

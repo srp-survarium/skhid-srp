@@ -77,7 +77,7 @@ impl<'t> InHand<'t> {
 
     pub(super) fn doing(&self) -> Doing {
         // SAFETY: a gun's states live as long as it.
-        unsafe { doing(self.state()) }.expect("gun: one of what it does in a match")
+        unsafe { doing(self.state()) }
     }
 
     pub(super) fn actions(&self) -> ActionMask {
@@ -216,7 +216,7 @@ impl<'t> InHand<'t> {
             // SAFETY: `of`'s contract.
             let next = unsafe {
                 self.weapon.state_changed().write(1);
-                states(self.weapon).find(|&state| doing(state) == Some(next))
+                states(self.weapon).find(|&state| doing(state) == next)
             };
             self.turn_to(Some(next.expect("gun: one of its states")));
         }
@@ -251,14 +251,14 @@ pub(super) const NO_SLOT: u32 = 23;
 /// What a gun waits for of its user's arms, of the clips of a sprint: none.
 pub(super) const NO_SPRINT: u32 = 6;
 
-/// What it is that this does: nothing, for the lobby's guns.
+/// What it is that this does.
 ///
 /// # Safety
 /// `state` is live.
-unsafe fn doing(state: raw::WeaponState) -> Option<Doing> {
+unsafe fn doing(state: raw::WeaponState) -> Doing {
     // SAFETY: the caller's.
     let id = unsafe { read(state.id()) };
-    Doing::ALL.into_iter().find(|&doing| doing as u32 == id)
+    Doing::ALL.into_iter().find(|&doing| doing as u32 == id).expect("gun: one of the nine things one does")
 }
 
 /// How many of a player's arms are broken.
@@ -282,7 +282,7 @@ pub(super) unsafe fn states(weapon: raw::Weapon) -> impl Iterator<Item = raw::We
 pub(super) unsafe fn make(weapon: raw::Weapon) -> Make {
     // SAFETY: the caller's.
     unsafe {
-        let does = |what| states(weapon).any(|state| doing(state) == Some(what));
+        let does = |what| states(weapon).any(|state| doing(state) == what);
         Make {
             capacity: read(weapon.capacity()),
             has_chamber: read(weapon.has_chamber()) != 0,
