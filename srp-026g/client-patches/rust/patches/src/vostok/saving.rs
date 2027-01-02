@@ -18,7 +18,7 @@ use super::world::read;
 use crate::raw;
 
 /// The dump's switch and the log's, of the writers' three bytes: with either on, the game's writer writes.
-const NAMED_OR_LOGGED: u32 = 0x00FF_00FF;
+const NAMED_OR_LOGGED: u32 = 0xFF | 0xFF << 16;
 
 /// A thing is saved with its world from now on, after those that came before it.
 ///
