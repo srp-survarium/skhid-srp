@@ -218,7 +218,7 @@ mod tests {
         let (on, stats) = floors(&tris);
         let at = |g: &WalkGrid, x: f32| g.locate(Vec3::new(x, 0.0, 5.125), 0.05).is_some();
         assert!(stats.wall_given_back > 0, "the pass gives floors back");
-        let (world, s) = (Collision::build(&tris), &Settings::LIVE);
+        let (world, s) = (Collision::build(&tris), &crate::controller::tick::LIVE);
         let feet = Vec3::new(4.875, 0.0, 5.125);
         assert_eq!(settled_at(&world, s, feet), Settle::Jammed, "0.345 m off the wall the standing body overlaps it");
         let any = |_: Vec3, _: Vec3| true;
@@ -244,7 +244,7 @@ mod tests {
         assert!(!at(&off, 4.875), "the centre is under the exact clearance");
         assert!(at(&on, 4.875), "the body stands in the cell's far half");
         assert!(!at(&on, 5.375), "pushed out of its cell: stays taken");
-        assert!(stands_in_cell(&Collision::build(&tris), &Settings::LIVE, Vec3::new(4.875, 0.0, 5.125), 0.125));
+        assert!(stands_in_cell(&Collision::build(&tris), &crate::controller::tick::LIVE, Vec3::new(4.875, 0.0, 5.125), 0.125));
     }
 
     /// The own-point test, under a slab 1.24 m over the ground (a roof lower than a standing body, as Chemical Plant day_2's floors
@@ -268,7 +268,7 @@ mod tests {
             t(p(4.95, hi, 0.0), p(7.0, hi, 10.0), p(7.0, hi, 0.0)),
         ]);
         let world = Collision::build(&tris);
-        let s = &Settings::LIVE;
+        let s = &crate::controller::tick::LIVE;
         let under = Vec3::new(5.6, 0.0, 5.0);
         assert_eq!(settled_at(&world, s, under), Settle::Rests { put: under + Vec3::new(0.0, 0.005, 0.0), at: under }, "the body comes down onto the floor's own point");
         assert!(stands(&world, s, under), "under the slab");

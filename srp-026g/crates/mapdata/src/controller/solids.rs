@@ -422,7 +422,7 @@ fn class_shape(convex: &bullet::Convex) -> Option<ConvexShape> {
 /// `R_child R_object`, not the child's world rotation: on the eight maps the two decide a lying or standing child
 /// differently for 317 of the 4,933 small round children the walker meets (312 on Mamayev Kurgan).
 fn small_round(convex: &bullet::Convex, rotation: impl FnOnce() -> [[f32; 3]; 3]) -> Option<SmallRound> {
-    SmallRound::of(&class_shape(convex)?, rotation)
+    SmallRound::of(&class_shape(convex)?, super::tick::LIVE.round_shapes_max_radius, rotation)
 }
 
 impl Primitive {

@@ -269,8 +269,8 @@ impl Body {
     /// The caster and the walk-tick settings the grid's controller passes use: the exe's collision rules (#1403, A325) with the
     /// caster's contact met overlapping at the face's witness (#1426, A329).
     pub fn controller(&self) -> (crate::controller::Caster, crate::controller::tick::Settings) {
-        use crate::controller::{Caster, StartOverlap, tick::{Settings, WallNormal}};
-        (Caster::Bullet(StartOverlap::FaceWitness), Settings { wall_normal: WallNormal::Rays, ..Settings::LIVE })
+        use crate::controller::{Caster, StartOverlap, tick::{LIVE, RAYS, Settings}};
+        (Caster::Bullet(StartOverlap::FaceWitness), Settings { wall_normal: RAYS, ..LIVE })
     }
 
     /// Where the client-controller pass starts a body on a floor: clear of the floor (#1426, A329: exe 0x763D0).
@@ -815,7 +815,7 @@ pub fn edge_hold_m(radius: f32) -> f32 {
 
 /// [A364 C2 row 18] `cc_idle_max_slope_angle_cos` (`startup.cfg`:14, the live `resources.db`): a body at rest slides from
 /// ground steeper than 45 deg (`need_slide` 0x7BC20; the exe's default is 40 deg).
-pub const IDLE_SLOPE_COS_LIVE: f32 = crate::controller::tick::Settings::LIVE.idle_max_slope_cos;
+pub const IDLE_SLOPE_COS_LIVE: f32 = crate::controller::tick::LIVE.idle_max_slope_cos;
 
 /// [A347a] A tick's walk at the walk's speed, metres: the press is made on a tick, so a press window narrower than this is
 /// missed between two ticks (3.5 m/s, `controlled::WALK_MPS`, PROVEN; the 50 ms tick the controller pass steps, PROVEN).

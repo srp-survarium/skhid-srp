@@ -579,7 +579,7 @@ enum Stage {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct PrefixKey {
     world: u64,
-    settings: [u32; 24],
+    settings: crate::controller::tick::SettingsBits,
     at: [u32; 3],
     heading: [u32; 2],
     cap: u32,
@@ -871,7 +871,7 @@ pub fn exact_cuts() -> bool {
 }
 
 /// [builder cuts] A walk-up length's inputs ([`walk_up_length`]): the settings' bits, the keys, the steps and the cap's bits.
-type WalkUpKey = ([u32; 24], u32, u32, u32);
+type WalkUpKey = (crate::controller::tick::SettingsBits, u32, u32, u32);
 
 thread_local! {
     /// [builder cuts] The walk-up lengths played on this thread ([`walk_up_length`]).
@@ -894,7 +894,7 @@ fn forget_kept() {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct RunKey {
     world: u64,
-    settings: [u32; 24],
+    settings: crate::controller::tick::SettingsBits,
     at: [u32; 3],
     heading: [u32; 2],
     cap: u32,
@@ -1290,7 +1290,7 @@ fn climb_flight(world: &Collision, s: &Settings, takeoff: Vec3, way: (f32, f32),
 
 /// [builder cuts] What a climb is flown from ([`climb_flight`]): the world's number, the settings' bits, the take-off's bits, and
 /// the way, lead, the neighbour's lead, side and turn, and the cap's bits.
-type ClimbKey = (u64, [u32; 24], [u32; 3], [u32; 7], u8);
+type ClimbKey = (u64, crate::controller::tick::SettingsBits, [u32; 3], [u32; 7], u8);
 
 /// [builder cuts] The most climbs [`CLIMBS`] keeps on a thread before it starts again.
 const CLIMBS_MAX: usize = 1 << 12;
@@ -2004,7 +2004,7 @@ mod tests {
         } else {
             Collision::build_exe(&map).expect("a format 6 map")
         };
-        let s = Settings { wall_normal: crate::controller::tick::WallNormal::Rays, ..Settings::LIVE };
+        let s = Settings { wall_normal: crate::controller::tick::RAYS, ..crate::controller::tick::LIVE };
         let top: Vec<f32> = var("RIG_TOP").split(',').map(|v| v.parse().unwrap()).collect();
         let tsv = std::fs::read_to_string(var("RIG_TSV")).unwrap();
         let header: Vec<&str> = tsv.lines().find(|l| l.starts_with("# mode\tlabel\tgait")).unwrap()[2..].split('\t').collect();

@@ -42,16 +42,16 @@ pub mod rest;
 use crate::controller::Collision;
 use crate::controller::jump::{self, Flight, FlightStep, Flying, Leg, Press};
 use crate::controller::speed;
-use crate::controller::tick::{Controller, CrouchInput, LandingGround, Saved, Settings, StepNotes, TickInput, WallNormal};
+use crate::controller::tick::{Controller, CrouchInput, LIVE, LandingGround, RAYS, Saved, Settings, StepNotes, TickInput};
 use crate::Vec3;
 
 /// A step, seconds (the game's physics step).
 pub const DT: f32 = jump::DT;
 
-/// The client's walk-tick settings: the live console variables (`startup.cfg` of 0.26g, [`Settings::LIVE`]) with the wall normal
+/// The client's walk-tick settings: the live console variables (`startup.cfg` of 0.26g, [`LIVE`]) with the wall normal
 /// by rays (`cc_wall_normal_via_ray`, 0x89B80 read instruction by instruction, A325 P1), as the grid's controller passes use them
 /// with `exe_collision` (`grid.rs` `Body::controller`).
-pub const SETTINGS: Settings = Settings { wall_normal: WallNormal::Rays, ..Settings::LIVE };
+pub const SETTINGS: Settings = Settings { wall_normal: RAYS, ..LIVE };
 
 /// The world a body walks in: one walk tick of its controller ([`Controller::tick`], 50 ms, the client's settings) and one step of a
 /// forward jump ([`Flying::step`]). [`Client`] is the game's collision with [`SETTINGS`]; a layer that holds its world elsewhere (the

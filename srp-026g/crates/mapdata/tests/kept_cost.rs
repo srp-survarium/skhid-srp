@@ -7,7 +7,7 @@
 //! SRP_KEPT_MAPS=<a.mapdata>,<b.mapdata> cargo test -p mapdata --release --test kept_cost -- --ignored --nocapture
 //! ```
 
-use mapdata::controller::tick::{Controller, Settings, TickInput, WallNormal};
+use mapdata::controller::tick::{Controller, LIVE, RAYS, Settings, TickInput};
 use mapdata::controller::{Caster, Collision, StartOverlap};
 use mapdata::{MapData, Vec3};
 
@@ -41,7 +41,7 @@ fn a_kept_controllers_step_costs_this_on_each_world() {
         eprintln!("skipping: SRP_KEPT_MAPS is not set");
         return;
     };
-    let s = Settings { wall_normal: WallNormal::Rays, ..Settings::LIVE };
+    let s = Settings { wall_normal: RAYS, ..LIVE };
     for path in maps.to_string_lossy().split(',') {
         let map = MapData::read(std::path::Path::new(path)).unwrap();
         let triangles = map.walker_triangles();

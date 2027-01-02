@@ -10,7 +10,7 @@ use super::artefact_hunt::RuleReader;
 use super::bodies;
 use super::closest_points::transform;
 use super::context::{Context, Reg};
-use super::controller::{Kept, SETTINGS};
+use super::controller::{Kept, settings};
 use super::making;
 use super::parse::Reader;
 use super::physics_world::write_rows;
@@ -141,7 +141,7 @@ pub fn put(ctx: &mut Context<'_>) {
 pub fn on_ground(ctx: &mut Context<'_>) {
     // SAFETY: at on_ground's start EAX is the controller; the answer goes back in it.
     let c = unsafe { Kept::of(site::walker_on_ground::controller(ctx).expect("walker: who stands")) };
-    ctx.set_reg(Reg::Eax, u32::from(c.body().on_ground(&SETTINGS)));
+    ctx.set_reg(Reg::Eax, u32::from(c.body().on_ground(&settings(ctx.thread()))));
 }
 
 /// Its jump's clip is over.

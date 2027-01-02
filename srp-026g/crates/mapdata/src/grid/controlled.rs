@@ -1916,7 +1916,7 @@ mod tests {
         floor(&mut tris, 0.0, 2.0, 5.0, 8.0, 0.785);
         quad(&mut tris, Vec3::new(0.0, 0.0, 2.0), Vec3::new(0.0, 0.785, 2.0), Vec3::new(5.0, 0.785, 2.0), Vec3::new(5.0, 0.0, 2.0));
         let world = Collision::build(&tris);
-        let s = Settings::LIVE;
+        let s = crate::controller::tick::LIVE;
         let (from, to) = (Vec3::new(2.5, 0.0, 1.88), Vec3::new(2.5, 0.785, 2.12));
         let (share, clear) = walk_share(&world, &s, WalkStart::Clear, from, to);
         assert!(!clear && share < CHECK_SHARE, "from where a body stands it does not climb: share {share}");
@@ -1934,7 +1934,7 @@ mod tests {
         floor(&mut tris, 5.0, 0.0, 10.0, 6.0, -0.62);
         quad(&mut tris, Vec3::new(5.0, -0.62, 0.0), Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, -0.62, 6.0));
         let world = Collision::build(&tris);
-        let s = Settings::LIVE;
+        let s = crate::controller::tick::LIVE;
         let start = WalkStart::Clear;
         let (from, to) = (Vec3::new(4.875, 0.0, 3.0), Vec3::new(5.375, -0.62, 3.0));
         assert!(!walk_share(&world, &s, start, from, to).1, "no line arrives in the leg's own ticks");
@@ -1958,7 +1958,7 @@ mod tests {
         quad(&mut tris, Vec3::new(0.6, 0.0, 0.0), Vec3::new(0.6, 0.3, 0.0), Vec3::new(0.6, 0.3, 6.0), Vec3::new(0.6, 0.0, 6.0));
         quad(&mut tris, Vec3::new(2.4, 0.0, 0.0), Vec3::new(2.4, 0.3, 0.0), Vec3::new(2.4, 0.3, 6.0), Vec3::new(2.4, 0.0, 6.0));
         let world = Collision::build(&tris);
-        let s = Settings::LIVE;
+        let s = crate::controller::tick::LIVE;
         let start = WalkStart::Clear;
         let (from, to) = (Vec3::new(0.0, 0.0, 3.0), Vec3::new(1.0, 0.0, 3.0));
         let walk = |f: fn(&Collision, &Settings, &mut ClientBody, Stance, Vec3, Vec3, usize, f32) -> Walked| {
@@ -2339,7 +2339,7 @@ mod tests {
         };
         let map = crate::MapData::from_bytes(&std::fs::read(dir.join("level_07_day_4.mapdata")).unwrap()).unwrap();
         let world = Collision::build_exe(&map).unwrap();
-        let s = Settings::LIVE;
+        let s = crate::controller::tick::LIVE;
         // The recorded spot (x, z), the floor and the top's heights, the heading, the start's distance back, the end's ahead.
         for (x, z, floor, top, (ux, uz), back, ahead) in [
             // rec 67803289: 0.652 m (the rig: standing below the top, crouched on it).

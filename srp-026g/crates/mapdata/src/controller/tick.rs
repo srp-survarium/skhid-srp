@@ -18,12 +18,55 @@
 
 use physics::controller::{Footing, Frame, Hit, Landed, SmallRound, Sweep, World};
 pub use physics::controller::{
-    Controller, CrouchInput, GRAVITY_MS2, LandingGround, MoveTest, Saved, Settings, StepNotes, TickInput, WallNormal,
+    Controller, CrouchInput, GRAVITY_MS2, LandingGround, MoveTest, Saved, Settings, SettingsBits, StepNotes, TickInput, WallNormal,
 };
 
 use super::sweep_memo::{self, Key};
 use super::{Collision, Contact, Shape, SolidId, Surface};
 use crate::math::Vec3;
+
+/// The walk's console settings as the live game's `startup.cfg` sets them (its `cc_` lines, the file of revision 118):
+/// the server's own copy. A game reads its own (the client patches' `vostok::controller::settings`); the server runs no
+/// game, and its game data has of `startup.cfg` only the size and the sum a match checks (`resources_db::checked`). So
+/// the bots' maps are built on these numbers and the bots walk by them: a release that changes a `cc_` line of the file
+/// changes them here, and builds the bots' maps again.
+///
+/// The wall normal is not the game's but the port's first stand-in ([`WallNormal::FaceMadeHorizontal`]); [`RAYS`] is
+/// the game's.
+#[allow(clippy::approx_constant)]
+pub const LIVE: Settings = Settings {
+    step_height: 0.80,
+    max_slope_cos: 0.57358,
+    idle_max_slope_cos: 0.70711,
+    on_ground_max_vertical_speed: 2.0,
+    additional_down_speed: 0.05,
+    min_walk_speed: 3.0,
+    wall_slide: true,
+    wall_slide_bouncing_factor: 0.080,
+    wall_full_slide_dot: 0.50,
+    move_step_margin: 0.040,
+    stand_move_complex_test: true,
+    crouch_move_complex_test: false,
+    prevent_slope_acceleration: true,
+    impassable_slope_side_slide: true,
+    impassable_slope_down_slide: true,
+    impassable_slope_down_slide_offset: 0.0,
+    slope_slide_bouncing_factor: 0.50,
+    slide_coefficient: 1.0,
+    already_sliding_on_slope_dp: 0.20,
+    ground_normal_via_ray_offset: 0.050,
+    max_vertical_speed_to_can_jump: 4.0,
+    low_ceiling_slide: true,
+    low_ceiling_slide_bouncing_factor: 0.40,
+    wall_normal: WallNormal::FaceMadeHorizontal,
+    round_shapes_max_radius: 0.80,
+    blocking_ceiling_normal_max_dot: 0.50,
+    blocking_ceiling_slide_acceleration: 0.10,
+    blocking_ceiling_slide_slowdown: 0.10,
+};
+
+/// The game's wall normal: `cc_wall_normal_via_ray on` with `cc_wall_normal_via_ray_offset 0.030`.
+pub const RAYS: WallNormal = WallNormal::Rays { offset: 0.030 };
 
 /// What a contact of the map's collision is on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -132,7 +175,7 @@ mod tests {
             }
             Collision::build(&tris)
         };
-        let s = Settings::LIVE;
+        let s = LIVE;
         // Well inside one of the face's two triangles: the other is no tie of the face laid once.
         let c = Controller::standing_at(Vec3::new(1.5, 0.1, -1.0));
         let down = |world: &Collision| c.down_sweep(world, c.pos, -1.0, &s);
@@ -160,7 +203,7 @@ mod tests {
         let mut c = Controller::standing_at(feet);
         for _ in 0..ticks {
             c.walk = Vec3::new(3.5 * 0.05, 0.0, 0.0);
-            c.step(world, 0.05, &Settings::LIVE);
+            c.step(world, 0.05, &LIVE);
         }
         c
     }
@@ -180,7 +223,7 @@ mod tests {
             crouch: CrouchInput::Tested { key: false, legs_broken: false },
             sprinting: false,
         };
-        let notes = body.tick(&world, 0.05, &Settings::LIVE, input);
+        let notes = body.tick(&world, 0.05, &LIVE, input);
         assert!(notes.side_slide && body.feet().y < 0.0, "{notes:?}");
         let n = body.contact_normal;
         assert!(n.x < -0.9 && n.y > 0.1 && n.z.abs() < 0.01, "{n:?}");
@@ -198,7 +241,7 @@ mod tests {
         quad(Vec3::new(-5.0, -1.0, 0.40), Vec3::new(5.0, -1.0, 0.40), Vec3::new(5.0, 3.0, 0.40), Vec3::new(-5.0, 3.0, 0.40), &mut tris);
         let world = Collision::build(&tris);
         let c = Controller::standing_at(Vec3::ZERO);
-        let s = Settings::LIVE;
+        let s = LIVE;
         assert_eq!(c.forward_move_test(&s, true), MoveTest::Simple);
         assert_eq!(c.forward_move_test(&s, false), MoveTest::Complex);
         assert_eq!(c.console_move_test(&s), MoveTest::Complex);
@@ -230,7 +273,7 @@ mod tests {
                 for k in 0..60 {
                     let side = if k % 20 < 10 { 0.6 } else { -0.6 };
                     c.walk = Vec3::new(3.5 * 0.05, 0.0, side * 0.05);
-                    c.step(world, 0.05, &Settings::LIVE);
+                    c.step(world, 0.05, &LIVE);
                     out.push(format!("{c:?}"));
                 }
             }
@@ -299,7 +342,7 @@ mod tests {
         let mut c = Controller::standing_at(Vec3::ZERO);
         for tick in 1..=13 {
             c.walk = Vec3::new(3.5 * 0.05, 0.0, 0.0);
-            c.step(&world, 0.05, &Settings::LIVE);
+            c.step(&world, 0.05, &LIVE);
             if tick >= 10 {
                 let (x, y) = exe[tick - 10];
                 let f = c.feet();
@@ -323,18 +366,18 @@ mod tests {
         let mut c = Controller::standing_at(Vec3::ZERO);
         c.crouch_key(true);
         assert_eq!(crouch_flags(&c), (true, true, true, false));
-        c.step(&world, 0.05, &Settings::LIVE);
+        c.step(&world, 0.05, &LIVE);
         assert_eq!(crouch_flags(&c), (true, true, false, true));
         c.crouch_key(true);
-        c.step(&world, 0.05, &Settings::LIVE);
+        c.step(&world, 0.05, &LIVE);
         assert_eq!(crouch_flags(&c), (true, true, false, true), "held: +0x202 stays 0");
         c.crouch_key(false);
         assert_eq!(crouch_flags(&c), (false, true, false, true), "the logic keeps the crouch until the body may stand");
-        c.step(&world, 0.05, &Settings::LIVE);
+        c.step(&world, 0.05, &LIVE);
         assert_eq!(crouch_flags(&c), (false, true, true, true), "the stand test passes, the capsule is still down");
         c.crouch_key(false);
         assert_eq!(crouch_flags(&c), (false, false, true, true));
-        c.step(&world, 0.05, &Settings::LIVE);
+        c.step(&world, 0.05, &LIVE);
         assert_eq!(crouch_flags(&c), (false, false, true, false));
         assert!(c.feet().y.abs() < 0.01, "{:?}", c.feet());
     }
@@ -353,7 +396,7 @@ mod tests {
         c.set_crouched(true);
         for _ in 0..4 {
             c.crouch_key(false);
-            c.step(&world, 0.05, &Settings::LIVE);
+            c.step(&world, 0.05, &LIVE);
             assert_eq!(crouch_flags(&c), (false, true, false, true));
         }
     }
@@ -367,11 +410,11 @@ mod tests {
         let world = Collision::build(&tris);
         let mut c = Controller::standing_at(Vec3::ZERO);
         c.crouch_key(true);
-        c.step(&world, 0.05, &Settings::LIVE);
+        c.step(&world, 0.05, &LIVE);
         c.crouch_key(true);
-        assert!(c.step(&world, 0.05, &Settings::LIVE).skipped);
+        assert!(c.step(&world, 0.05, &LIVE).skipped);
         c.crouch_key(false);
-        assert!(!c.step(&world, 0.05, &Settings::LIVE).skipped);
+        assert!(!c.step(&world, 0.05, &LIVE).skipped);
         assert!(c.can_stand);
     }
 
@@ -391,19 +434,19 @@ mod tests {
         let mut c = Controller::standing_at(Vec3::ZERO);
         let standing = c.dims;
         for _ in 0..4 {
-            c.tick(&world, 0.05, &Settings::LIVE, input(true));
+            c.tick(&world, 0.05, &LIVE, input(true));
         }
         assert!(c.crouched && c.dims.1 < standing.1, "{:?}", c.dims);
         assert!((c.feet().x - 0.4).abs() < 1e-3, "{:?}", c.feet());
-        c.tick(&world, 0.05, &Settings::LIVE, input(false));
+        c.tick(&world, 0.05, &LIVE, input(false));
         assert!(c.crouched, "the first tick after the release makes the stand test");
-        c.tick(&world, 0.05, &Settings::LIVE, input(false));
+        c.tick(&world, 0.05, &LIVE, input(false));
         assert!(!c.crouched && c.dims == standing);
         // A sprinting body takes the simple move test: on open ground the same step.
         let mut a = Controller::standing_at(Vec3::ZERO);
         let mut b = a;
-        a.tick(&world, 0.05, &Settings::LIVE, input(false));
-        b.tick(&world, 0.05, &Settings::LIVE, TickInput { sprinting: true, ..input(false) });
+        a.tick(&world, 0.05, &LIVE, input(false));
+        b.tick(&world, 0.05, &LIVE, TickInput { sprinting: true, ..input(false) });
         assert_eq!(a, b);
     }
 
@@ -416,7 +459,7 @@ mod tests {
         ground(0.0, -10.0, 10.0, &mut tris);
         let world = Collision::build(&tris);
         let step = |c: &mut Controller, crouch: CrouchInput| {
-            c.tick(&world, 0.05, &Settings::LIVE, TickInput { walk: Vec3::ZERO, air_control: Vec3::ZERO, crouch, sprinting: false })
+            c.tick(&world, 0.05, &LIVE, TickInput { walk: Vec3::ZERO, air_control: Vec3::ZERO, crouch, sprinting: false })
         };
         let tested = |key: bool, legs_broken: bool| CrouchInput::Tested { key, legs_broken };
 
@@ -460,10 +503,10 @@ mod tests {
         ground(0.0, -10.0, 10.0, &mut tris);
         let world = Collision::build(&tris);
         let mut c = Controller::standing_at(Vec3::ZERO);
-        c.step(&world, 0.05, &Settings::LIVE);
-        assert!(c.step(&world, 0.05, &Settings::LIVE).skipped);
+        c.step(&world, 0.05, &LIVE);
+        assert!(c.step(&world, 0.05, &LIVE).skipped);
         c.colliding_with_player = true;
-        assert!(!c.step(&world, 0.05, &Settings::LIVE).skipped);
+        assert!(!c.step(&world, 0.05, &LIVE).skipped);
         assert!(c.colliding_with_player);
     }
 
@@ -486,11 +529,11 @@ mod tests {
         let world = Collision::build(&tris);
         let mut c = Controller::standing_at(Vec3::ZERO);
         c.crouch_key(true);
-        c.step(&world, 0.05, &Settings::LIVE);
+        c.step(&world, 0.05, &LIVE);
         c.crouch_key(true);
-        c.step(&world, 0.05, &Settings::LIVE);
+        c.step(&world, 0.05, &LIVE);
         assert!(c.crouched);
-        assert!(!c.on_ground(&Settings::LIVE));
-        assert!(c.on_ground_stance(&Settings::LIVE));
+        assert!(!c.on_ground(&LIVE));
+        assert!(c.on_ground_stance(&LIVE));
     }
 }

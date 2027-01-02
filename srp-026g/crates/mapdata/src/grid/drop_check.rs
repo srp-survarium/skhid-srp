@@ -1193,7 +1193,7 @@ mod tests {
                     tris.push(t([d, c, e]));
                     tris.push(t([d, e, f]));
                     let world = Collision::build(&tris);
-                    let s = Settings::LIVE;
+                    let s = crate::controller::tick::LIVE;
                     let mut c = place::body(&world, WalkStart::Clear, Stance::Standing, Vec3::new(4.5, 0.0, 5.0));
                     let mut top = 0.0f32;
                     for _ in 0..600 {
@@ -1306,7 +1306,7 @@ mod tests {
     /// deck that goes on it never leaves the take-off's level.
     #[test]
     fn walk_drop_arrives_lands_on_a_ledge_or_is_held() {
-        let s = Settings::LIVE;
+        let s = crate::controller::tick::LIVE;
         let mut tris = Vec::new();
         tris.extend(quad(-10.0, 10.0, -10.0, 10.0, 0.0));
         tris.extend(quad(-5.0, 0.0, -2.0, 2.0, 2.0));
@@ -1348,7 +1348,7 @@ mod tests {
             let world = Collision::build(&tris);
             let a = grid.locate(Vec3::new(4.8, high, 5.0), 0.3).unwrap();
             let (b, press, share) =
-                grid.jumped_down(&world, &Settings::LIVE, a, grid.position(a), (1.0, 0.0)).unwrap_or_else(|| panic!("{high} m: lands below"));
+                grid.jumped_down(&world, &crate::controller::tick::LIVE, a, grid.position(a), (1.0, 0.0)).unwrap_or_else(|| panic!("{high} m: lands below"));
             assert!(grid.position(b).y < 0.1 && grid.position(b).x > 5.0, "{high} m: {:?}", grid.position(b));
             let lead = match press {
                 Takeoff::Press(lead) | Takeoff::Sprint(lead) => lead.metres(),
@@ -1368,7 +1368,7 @@ mod tests {
     #[test]
     fn a_steep_face_under_a_walk_off_is_a_landing_that_hurts() {
         use super::super::held_floors::{Landed, Landings, SteepClosed};
-        let s = Settings::LIVE;
+        let s = crate::controller::tick::LIVE;
         let start = WalkStart::Clear;
         let (deck, x0, top, foot_x) = (17.0f32, -2.0f32, 14.0f32, 1.0f32);
         let foot = top - (foot_x - x0) * 65f32.to_radians().tan();
@@ -1416,7 +1416,7 @@ mod tests {
     /// ground 3 m under the slab from a ledge one cell (0.25 m) deep: there the take-off is a lip by where the body stops.
     #[test]
     fn a_body_let_go_on_a_narrow_ledge_falls_past_it() {
-        let s = Settings::LIVE;
+        let s = crate::controller::tick::LIVE;
         let start = WalkStart::Clear;
         let (from, to) = (Vec3::new(-0.25, 3.0, 0.0), Vec3::new(0.125, 2.1, 0.0));
         let slab = |ledge_x1: f32| {
@@ -1437,7 +1437,7 @@ mod tests {
     /// ground); off the slab onto open ground it rests on the ground within reach of the landing. Under a deck it is held.
     #[test]
     fn a_drop_is_judged_where_its_flight_rests() {
-        let s = Settings::LIVE;
+        let s = crate::controller::tick::LIVE;
         let start = WalkStart::Clear;
         let (from, to) = (Vec3::new(-0.25, 3.0, 0.0), Vec3::new(0.125, 2.1, 0.0));
         let slab = |ledge_x1: Option<f32>| {
@@ -1497,7 +1497,7 @@ mod tests {
         };
         let map = crate::MapData::from_bytes(&std::fs::read(var("DROP_MAP")).unwrap()).unwrap();
         let world = Collision::build_exe(&map).expect("a format 6 map");
-        let s = Settings { wall_normal: crate::controller::tick::WallNormal::Rays, ..Settings::LIVE };
+        let s = Settings { wall_normal: crate::controller::tick::RAYS, ..crate::controller::tick::LIVE };
         let start = WalkStart::Clear;
         let (from, to) = (point("DROP_FROM"), point("DROP_TO"));
         println!("walk carried on: {:?}", walk_drop(&world, &s, start, from, to));
@@ -1535,7 +1535,7 @@ mod tests {
             Collision::build(&tris)
         };
         let body = crate::Body::client();
-        let s = Settings::LIVE;
+        let s = crate::controller::tick::LIVE;
         let (from, to) = (Vec3::new(0.0, 2.0, 0.0), Vec3::new(0.8, 1.0, 0.0));
         let blocked = |extra: &[Triangle]| walk_line_blocked(&deck(extra), &s, &body, from, to);
         assert!(!blocked(&[]), "an open way");
@@ -1555,7 +1555,7 @@ mod tests {
     /// always false while crouched).
     #[test]
     fn crouched_walk_off_and_release_rest_on_a_lower_floor() {
-        let s = Settings::LIVE;
+        let s = crate::controller::tick::LIVE;
         let start = WalkStart::Clear;
         let mut tris = Vec::new();
         tris.extend(quad(-10.0, 10.0, -10.0, 10.0, 0.0));
@@ -1589,7 +1589,7 @@ mod tests {
         }
         let world = Collision::build(&tris);
         let (from, to) = (Vec3::new(-0.25, 2.0, 0.0), Vec3::new(0.25, 0.0, 0.0));
-        assert_eq!(walk_drop(&world, &Settings::LIVE, WalkStart::Clear, from, to), DropWalk::NoMove);
+        assert_eq!(walk_drop(&world, &crate::controller::tick::LIVE, WalkStart::Clear, from, to), DropWalk::NoMove);
         let body = super::super::Body::client();
         let grid = WalkGrid::build(&tris, [-6.0, -3.0, 3.0, 3.0], 0.25, body);
         let a = grid.locate_within(Vec3::new(-0.125, 2.0, 0.125), 0.05, 0.3).expect("a floor in the box");

@@ -9,7 +9,7 @@ use core::cell::Cell;
 use engine_math::Vec3;
 use physics::cast::{Cast, Sweep as Moved};
 use physics::controller::{
-    Footing, Frame, GroundContacts, Hit, Landed, SmallRound, Surface, Sweep, World,
+    Footing, Frame, GroundContacts, Hit, Landed, Settings, SmallRound, Surface, Sweep, World,
 };
 use physics::motion::{IDENTITY, child_hit_rotation, through_quaternion};
 use physics::pair_detector::{self, Transform};
@@ -18,7 +18,7 @@ use physics::ray::RayFlags;
 use crate::convex_cast;
 use crate::ray_cast;
 use crate::vostok::contact::{self, Touch};
-use crate::vostok::controller::{SETTINGS, SteppedController};
+use crate::vostok::controller::SteppedController;
 use crate::vostok::convex_cast::TakesSweep;
 use crate::vostok::ray_cast::TakesRay;
 use crate::vostok::shapes::{Candidate, Met, QueriedObject, QueriedWorld, Shape, Spot};
@@ -27,8 +27,9 @@ use crate::vostok::shapes::{Candidate, Met, QueriedObject, QueriedWorld, Shape, 
 pub fn on_step(controller: &mut SteppedController<'_>, world: &mut QueriedWorld<'_>, dt: f32) {
     let before = controller.body();
     let mut body = before;
-    let around = Around { world, body: controller, underfoot: Cell::new(Underfoot::Unasked) };
-    let notes = body.step_as(&around, dt, &SETTINGS, controller.sprints());
+    let settings = controller.settings();
+    let around = Around { world, body: controller, settings, underfoot: Cell::new(Underfoot::Unasked) };
+    let notes = body.step_as(&around, dt, &settings, controller.sprints());
     match around.underfoot.get() {
         Underfoot::Unasked => {}
         Underfoot::Nothing => contact::keep(controller, None),
@@ -38,15 +39,17 @@ pub fn on_step(controller: &mut SteppedController<'_>, world: &mut QueriedWorld<
         }
     }
     let told = notes.landing.filter(|landing| {
-        controller.landings_over().is_some_and(|least| landing.is_told(&SETTINGS, least))
+        controller.landings_over().is_some_and(|least| landing.is_told(&settings, least))
     });
     controller.finish(&before, &body, &notes, told);
 }
 
-/// The world as a walking body meets it: everything in it but the body's own object.
+/// The world as a walking body meets it: everything in it but the body's own object, under the game's settings of a walk
+/// as the step finds them.
 struct Around<'a, 't> {
     world: &'a QueriedWorld<'t>,
     body: &'a SteppedController<'t>,
+    settings: Settings,
     underfoot: Cell<Underfoot<'t>>,
 }
 
@@ -190,12 +193,13 @@ impl<'t> World for Around<'_, 't> {
     fn surface(&self, met: Met<'t>) -> Surface {
         let object = met.object();
         let turned = object.place().basis;
+        let small = self.settings.round_shapes_max_radius;
         let round = match (met.spot().triangle, met.spot().child) {
             (Some(_), _) => None,
             (None, Some(child)) => {
-                small_round(&child.shape(), || child_hit_rotation(&turned, &child.place.basis))
+                small_round(&child.shape(), small, || child_hit_rotation(&turned, &child.place.basis))
             }
-            (None, None) => small_round(&object.shape(), || through_quaternion(&turned)),
+            (None, None) => small_round(&object.shape(), small, || through_quaternion(&turned)),
         };
         Surface { walker: met.walker(), round }
     }
@@ -218,14 +222,14 @@ impl<'t> World for Around<'_, 't> {
     }
 
     fn face_normal(&self, _: Met<'t>) -> Option<Vec3> {
-        // only the first stand-in of the bots' map asks (WallNormal::FaceMadeHorizontal)
+        // only the first stand-in of the bots' maps asks (WallNormal::FaceMadeHorizontal), which no setting of the game's is
         None
     }
 }
 
-fn small_round(met: &Shape<'_>, turned: impl FnOnce() -> [[f32; 3]; 3]) -> Option<SmallRound> {
+fn small_round(met: &Shape<'_>, max_radius: f32, turned: impl FnOnce() -> [[f32; 3]; 3]) -> Option<SmallRound> {
     match met {
-        Shape::Primitive(primitive) => SmallRound::of(&primitive.outline(), turned),
+        Shape::Primitive(primitive) => SmallRound::of(&primitive.outline(), max_radius, turned),
         Shape::Mesh(_) | Shape::Compound(_) => None,
     }
 }

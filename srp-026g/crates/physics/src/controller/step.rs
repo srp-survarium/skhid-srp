@@ -47,15 +47,12 @@ fn normalized_safe(v: Vec3, fallback: Vec3) -> Vec3 {
     Vec3::new(v.x * inv, inv * v.y, inv * v.z)
 }
 
-/// `cc_wall_normal_via_ray_offset` (0xA7AAF8, live 0.03).
-const WALL_RAY_OFFSET: f32 = 0.03;
-
 /// 0x89B80 for a map face (the root shape no sphere, capsule or multisphere): `n2` the horizontal unit wall normal, `dir` the
-/// move's unit direction, `from` the sweep's start, `hp` the hit point. Not head-on: one ray shifted 0.03 toward where the move
-/// meets the hit point's height; head-on: two rays shifted 0.03 either way along the wall, the second against the first's
-/// result. Each ray starts 0.5 `dir` before its point and is `dir` long.
-fn wall_normal_via_ray<W: World>(world: &W, met: W::Met, n2: Vec3, dir: Vec3, from: Vec3, hp: Vec3) -> Vec3 {
-    let off = WALL_RAY_OFFSET;
+/// move's unit direction, `from` the sweep's start, `hp` the hit point, `off` the console's `cc_wall_normal_via_ray_offset`
+/// (read at 0x89DCC, 0x89F24 and 0x8A013). Not head-on: one ray shifted `off` toward where the move meets the hit point's
+/// height; head-on: two rays shifted `off` either way along the wall, the second against the first's result. Each ray starts
+/// 0.5 `dir` before its point and is `dir` long.
+fn wall_normal_via_ray<W: World>(world: &W, met: W::Met, n2: Vec3, dir: Vec3, from: Vec3, hp: Vec3, off: f32) -> Vec3 {
     let c = (dir.z * -n2.z + dir.y * -n2.y) + dir.x * -n2.x;
     let start = |u: Vec3, sign: f32| {
         Vec3::new((hp.x + u.x * off * sign) - dir.x * 0.5, (hp.y + u.y * off * sign) - dir.y * 0.5, (hp.z + u.z * off * sign) - dir.z * 0.5)
@@ -258,7 +255,7 @@ impl Controller {
         if (len2(self.walk) / (share * share)).abs() < TINY
             && len2(v) == 0.0
             && !self.need_slide(s)
-            && !self.ceiling_push_due()
+            && !self.ceiling_push_due(s)
             && !self.colliding_with_player
             && self.crouched == self.input_crouch
             && self.slide == Vec3::ZERO
@@ -362,12 +359,16 @@ impl Controller {
     }
 
     /// 0x7BD10 (and the same test inline in `step_down`'s tail 0x7E88A and at the head of the push 0x7BAD0): a crouched
-    /// body with the key released that may not stand, under a ceiling whose normal is over 60 degrees off straight down,
+    /// body with the key released that may not stand, under a ceiling whose normal is less than
+    /// `cc_blocking_ceiling_normal_max_dot` along straight down (0.5 in the game's `startup.cfg`: over 60 degrees off it),
     /// is pushed out from under it. The three places add the products in different orders; with up = (0, 1, 0) each sum
     /// is the same bits.
-    fn ceiling_push_due(&self) -> bool {
+    fn ceiling_push_due(&self, s: &Settings) -> bool {
         let c = self.ceiling_normal;
-        self.crouched && !self.input_crouch && !self.can_stand && 0.5 > (-c.y * UP.y + -c.z * UP.z) + -c.x * UP.x
+        self.crouched
+            && !self.input_crouch
+            && !self.can_stand
+            && s.blocking_ceiling_normal_max_dot > (-c.y * UP.y + -c.z * UP.z) + -c.x * UP.x
     }
 
     /// `setup_crouch_state` 0x7F1A0: the crouched or standing capsule, its feet kept (the origin moves).
@@ -562,8 +563,9 @@ impl Controller {
                         // A primitive has no face: the contact's own normal stays.
                         None => n,
                     },
-                    WallNormal::Rays if world.is_ball(hit.met) => n,
-                    WallNormal::Rays => wall_normal_via_ray(world, hit.met, n, dir, from, hit.point),
+                    WallNormal::Contact => n,
+                    WallNormal::Rays { .. } if world.is_ball(hit.met) => n,
+                    WallNormal::Rays { offset } => wall_normal_via_ray(world, hit.met, n, dir, from, hit.point, offset),
                 };
             }
             Some((hit.t, n, hit.point))
@@ -899,18 +901,22 @@ impl Controller {
             if !self.input_crouch {
                 self.can_stand = self.stand_test(world);
             }
-            if self.ceiling_push_due() {
-                // 0x7BAD0: the horizontal part of the ceiling's normal, times 0.1; no decay this tick.
+            if self.ceiling_push_due(s) {
+                // 0x7BAD0: the horizontal part of the ceiling's normal, times `cc_blocking_ceiling_slide_acceleration`
+                // (0x7BBAC); no decay this tick.
                 let c = self.ceiling_normal;
                 let k = (c.x * UP.x + c.z * UP.z) + c.y * UP.y;
-                self.slide = self.slide + Vec3::new(c.x - UP.x * k, c.y - UP.y * k, c.z - UP.z * k) * 0.1;
+                let push = s.blocking_ceiling_slide_acceleration;
+                self.slide = self.slide + Vec3::new(c.x - UP.x * k, c.y - UP.y * k, c.z - UP.z * k) * push;
                 return;
             }
         }
         let sl = self.slide;
         if sl != Vec3::ZERO {
             let len = sqrt((sl.x * sl.x + sl.y * sl.y) + sl.z * sl.z);
-            let k = if len - 0.1 > 0.0 { (len - 0.1) / len } else { 0.0 };
+            // 0x7E9E5: `cc_blocking_ceiling_slide_slowdown` off the speed.
+            let slower = len - s.blocking_ceiling_slide_slowdown;
+            let k = if slower > 0.0 { slower / len } else { 0.0 };
             self.slide = sl * k;
         }
     }

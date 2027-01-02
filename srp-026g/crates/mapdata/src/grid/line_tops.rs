@@ -365,7 +365,7 @@ mod tests {
         let tris = ground_and_top(4.95, 5.05);
         let g = WalkGrid::build(&tris, AREA, 0.25, Body::default());
         let cells = top_cells(&g, 4.975);
-        let tops = g.line_tops_of(&cells, &tris, &Collision::build(&tris), &Settings::LIVE);
+        let tops = g.line_tops_of(&cells, &tris, &Collision::build(&tris), &crate::controller::tick::LIVE);
         assert_eq!(tops.len(), 2, "{tops:?}");
         for (_, t) in &tops {
             assert!((t.width - 0.10).abs() <= MEASURE_STEP_M + 1e-4, "width {}", t.width);
@@ -397,7 +397,7 @@ mod tests {
         let cell = g.cell_index(19, 19).expect("in the area");
         let f = (g.start[cell]..g.start[cell + 1]).find(|&f| (g.height[f as usize] - h).abs() < 1e-3).expect("a floor on the rail");
         let cells = [ThinTopCell { cell, height: g.height[f as usize], way: 0 }];
-        let tops = g.line_tops_of(&cells, &tris, &Collision::build(&tris), &Settings::LIVE);
+        let tops = g.line_tops_of(&cells, &tris, &Collision::build(&tris), &crate::controller::tick::LIVE);
         assert_eq!(tops.len(), 1, "{tops:?}");
         let t = tops[0].1;
         assert!((t.width - 0.10).abs() <= 2.0 * MEASURE_STEP_M, "width {}", t.width);
@@ -420,7 +420,7 @@ mod tests {
             let f = (g.start[c.cell]..g.start[c.cell + 1]).find(|&f| g.height[f as usize] == c.height).unwrap() as usize;
             g.ceiling[f] - g.height[f] < g.body.stand_height
         }));
-        assert!(g.line_tops_of(&cells, &tris, &Collision::build(&tris), &Settings::LIVE).is_empty());
+        assert!(g.line_tops_of(&cells, &tris, &Collision::build(&tris), &crate::controller::tick::LIVE).is_empty());
     }
 
     /// A top 0.60 m wide (x 4.7..5.3) is wider than a thin top: no line.
@@ -429,7 +429,7 @@ mod tests {
         let tris = ground_and_top(4.7, 5.3);
         let g = WalkGrid::build(&tris, AREA, 0.25, Body::default());
         let cells = top_cells(&g, 4.875);
-        assert!(g.line_tops_of(&cells, &tris, &Collision::build(&tris), &Settings::LIVE).is_empty());
+        assert!(g.line_tops_of(&cells, &tris, &Collision::build(&tris), &crate::controller::tick::LIVE).is_empty());
     }
 
     /// A grid with line tops writes and reads back with them (`line_top` answers the same; the digest holds them).
@@ -439,7 +439,7 @@ mod tests {
         let mut g = WalkGrid::build(&tris, AREA, 0.25, Body::default());
         let before = g.digest();
         let cells = top_cells(&g, 4.975);
-        g.line_tops = g.line_tops_of(&cells, &tris, &Collision::build(&tris), &Settings::LIVE);
+        g.line_tops = g.line_tops_of(&cells, &tris, &Collision::build(&tris), &crate::controller::tick::LIVE);
         assert!(!g.line_tops.is_empty());
         assert_ne!(g.digest(), before, "in the digest");
         let dir = std::env::temp_dir().join(format!("srp-grid-line-tops-{}", std::process::id()));
@@ -462,7 +462,7 @@ mod tests {
         let tris = ground_and_top(4.95, 5.05);
         let mut g = WalkGrid::build(&tris, AREA, 0.25, Body::default());
         let cells = top_cells(&g, 4.975);
-        g.line_tops = g.line_tops_of(&cells, &tris, &Collision::build(&tris), &Settings::LIVE);
+        g.line_tops = g.line_tops_of(&cells, &tris, &Collision::build(&tris), &crate::controller::tick::LIVE);
         assert!(!g.line_tops.is_empty());
         assert_eq!(g.line_tops_problem(), None);
         let (f, t) = g.line_tops[0];
@@ -485,7 +485,7 @@ mod tests {
         let g = WalkGrid::build(&tris, AREA, 0.25, Body::default());
         let cells = top_cells(&g, 4.975);
         assert_eq!(cells.len(), 1, "the post's floor");
-        assert!(g.line_tops_of(&cells, &tris, &Collision::build(&tris), &Settings::LIVE).is_empty());
+        assert!(g.line_tops_of(&cells, &tris, &Collision::build(&tris), &crate::controller::tick::LIVE).is_empty());
     }
 
     /// The file row reads back as written; a face byte of no kind is refused (a NaN width).

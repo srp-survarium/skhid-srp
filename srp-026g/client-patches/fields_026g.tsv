@@ -943,6 +943,40 @@ vostok::physics::bullet_character_controller	position	0xB0	f32	its position, a f
 vostok::physics::bullet_character_controller	support_normal	0x2C710	f32	the supporting surface normal, a float3 (on_ground 0x7EF90: its y at least cos 50 deg [0x21E51D8]; need_slide_on_supporting_surface 0x7BC20)
 vostok::physics::bullet_character_controller	velocity	0x2C770	f32	its fall and slide velocity, a float3, never the walk's: step_down 0x7E1B0 zeroes it on walkable ground (0x7E502..0x7E51A) and adds gravity in the air (0x7E6E6..0x7E754), player_step writes only the up axis's part (0x7BF8A), update_slide_velocity 0x7FEA0 a slope's; so 0 for a player walking, running or sprinting on the ground (on_ground 0x7EF90: |y| under 4.0 [0xA7AB10]). The travelled speed is the player's +334h
 vostok::physics::bullet_character_controller	tick	0x2C704	f32	the physics tick in seconds, 0.05: updateAction 0x7B760 compares a step's dt with it, player_step gives a part its share dt over it (0x7C140)
+vostok::physics::image	walk_settings	0xA7AAF8	obj<vostok::physics::walk_settings>	the walk's console numbers, 17 floats in a row (their cc_float variables' static initializers 0x84D4C0..0x84DF50 give each its address): the values here are the exe's until startup.cfg's commands set them as the game starts (game::on_configs_loaded 0x1EA210; console_commands::execute 0xEBAA7 takes a cc_ variable from that file alone, its kind is 1). The controller's code read each where it used it
+vostok::physics::walk_settings	wall_normal_via_ray_offset	0x0	f32	cc_wall_normal_via_ray_offset (0.03 in the exe, 0.030 in startup.cfg): how far to a side of the hit point the wall's rays start (0x89DCC, 0x89F24, 0x8A013, in 0x89B80)
+vostok::physics::walk_settings	move_step_margin	0x4	f32	cc_move_step_margin (0.04, 0.040): the margin of the complex move test's cylinders (0x85C19, 0x85FDF)
+vostok::physics::walk_settings	ground_normal_via_ray_offset	0x8	f32	cc_ground_normal_via_ray_offset (0.05, 0.050): how far over the hit point the steep ground's ray starts (get_normal_via_ray_test 0x849FE)
+vostok::physics::walk_settings	round_shapes_max_radius	0xC	f32	cc_round_shapes_max_radius (0.8, 0.80): a sphere, a capsule or a cylinder under it is a small round one to the steep ground's second look (0x8487F)
+vostok::physics::walk_settings	step_height	0x10	f32	cc_step_height (0.6 in the exe, 0.80 in startup.cfg): how much of the capsule a step cuts from below (step_up 0x7C995)
+vostok::physics::walk_settings	on_ground_max_vertical_speed	0x14	f32	cc_on_ground_max_vertical_speed (2, 2.0): a body slower than this along up counts as standing (player_step 0x7BE24)
+vostok::physics::walk_settings	max_vertical_speed_to_can_jump	0x18	f32	cc_max_vertical_speed_to_can_jump (4, 4.0): on_ground 0x7EFEA
+vostok::physics::walk_settings	wall_full_slide_dot	0x1C	f32	cc_wall_full_slide_dot (0.9 in the exe, 0.50 in startup.cfg): get_wall_slide_vector 0x7AE07, and the move sweep's callback takes it as it is made (0x894E4, its +98h)
+vostok::physics::walk_settings	additional_down_speed	0x20	f32	cc_additional_down_speed (0.05, 0.050): how far a standing body is swept down a tick (step_down 0x7E1C5)
+vostok::physics::walk_settings	slope_slide_bouncing_factor	0x24	f32	cc_slope_slide_bouncing_factor (0.5, 0.50): get_slope_slide_vector 0x7B0C3
+vostok::physics::walk_settings	slide_coefficient	0x28	f32	cc_slide_coefficient (1, 1.0): get_slide_acceleration 0x7BA5F
+vostok::physics::walk_settings	low_ceiling_slide_bouncing_factor	0x2C	f32	cc_low_ceiling_slide_bouncing_factor (0.4, 0.40): side_slide_on_low_ceiling 0x7E0F3
+vostok::physics::walk_settings	blocking_ceiling_normal_max_dot	0x30	f32	cc_blocking_ceiling_normal_max_dot (0.5, 0.50): a crouched body that may not stand is pushed from under a ceiling whose normal is less than this along straight down (0x7BB5E, 0x7BD80, 0x7E8FA)
+vostok::physics::walk_settings	blocking_ceiling_slide_acceleration	0x34	f32	cc_blocking_ceiling_slide_acceleration (0.1, 0.10): that push, a tick (get_push_from_low_ceiling 0x7BBAC)
+vostok::physics::walk_settings	blocking_ceiling_slide_slowdown	0x38	f32	cc_blocking_ceiling_slide_slowdown (0.1, 0.10): what a tick without a push takes off that slide's speed (step_down 0x7E9E5)
+vostok::physics::walk_settings	min_walk_speed	0x3C	f32	cc_min_walk_speed (3, 3.0): a slower walk is swept as one of this speed (player_step 0x7C31F, 0x7C340)
+vostok::physics::walk_settings	already_sliding_on_slope_dp	0x40	f32	cc_already_sliding_on_slope_dp (0.2, 0.20): step_down 0x7E585
+vostok::physics::image	walk_switches	0xA71FA4	obj<vostok::physics::walk_switches>	the walk's console switches, bytes among the physics layer's other data from here on (their cc_bool variables' static initializers give each its address, 0x84DF93 the first); set as walk_settings' numbers are
+vostok::physics::walk_switches	wall_normal_via_ray	0x3	u8	cc_wall_normal_via_ray (1 in the exe, on in startup.cfg): a wall met head-on is looked at again by rays (the move sweep's callback 0x897F3 calls 0x89B80); off, the contact's own normal stays
+vostok::physics::walk_switches	prevent_slope_acceleration	0x9A	u8	cc_prevent_slope_acceleration (1, on): step_down_sweep_test_impl 0x7EC2E
+vostok::physics::walk_switches	wall_slide	0x9B	u8	cc_wall_slide (1, on): step_jump_forward 0x7CDD1, step_forward_impl 0x7D4F8
+vostok::physics::walk_switches	impassable_slope_side_slide	0xC9	u8	cc_impassable_slope_side_slide (1, on): 0x7D9C3
+vostok::physics::walk_switches	impassable_slope_down_slide	0xCA	u8	cc_impassable_slope_down_slide (1, on): 0x7DA59
+vostok::physics::walk_switches	low_ceiling_slide	0xCB	u8	cc_low_ceiling_slide (1, on): side_slide_on_low_ceiling 0x7DF29
+vostok::physics::walk_switches	stand_move_complex_test	0x162	u8	cc_stand_move_complex_test (1, on): a standing body's move is the complex test (step_forward_impl 0x7D354, slide_in_impassable_case_impl 0x7D875)
+vostok::physics::image	walk_zeroed	0x1F1D334	obj<vostok::physics::walk_zeroed>	two of the walk's console variables in the image's zero-filled data, among other things from here on: nought until startup.cfg sets them
+vostok::physics::walk_zeroed	crouch_move_complex_test	0x1	u8	cc_crouch_move_complex_test (off in startup.cfg): a crouched body's move is the complex test (0x7D34D, 0x7D86E)
+vostok::physics::walk_zeroed	impassable_slope_down_slide_offset	0x54	f32	cc_impassable_slope_down_slide_offset (0.0 in startup.cfg): impassable_slope_down_slide 0x7DB52
+vostok::physics::image	walk_slopes	0x21E51D8	obj<vostok::physics::walk_slopes>	the walk's slope limits, cosines in the image's zero-filled data: their static initializers write the cosines of 50 and 40 degrees (0x84D780, 0x84D800), startup.cfg's commands the game's. The float behind them (0x21E51E0, cc_slope_slide_full_dot, the cosine of 80 degrees) no code reads
+vostok::physics::walk_slopes	max_slope_cos	0x0	f32	cc_max_slope_angle_cos (0.57358 in startup.cfg, 55 degrees): ground steeper than this is not stood on (0x7B8E9, 0x7BC65, 0x7DE53, 0x7E4BD, on_ground 0x7F02D, the down sweep 0x84FE0)
+vostok::physics::walk_slopes	idle_max_slope_cos	0x4	f32	cc_idle_max_slope_angle_cos (0.70711 in startup.cfg, 45 degrees): a body at rest slides from steeper ground (need_slide_on_supporting_surface 0x7BCA2)
+vostok::physics::image	walk_wall_bounce	0xA7D5D8	obj<vostok::physics::walk_wall_bounce>	cc_wall_slide_bouncing_factor's float, apart from the others
+vostok::physics::walk_wall_bounce	factor	0x0	f32	cc_wall_slide_bouncing_factor (0.001 in the exe, 0.080 in startup.cfg): get_wall_slide_vector 0x7ACAA
 survarium::assign_physics_transform_frame	ends_tick	0x10	u8	base_player::assign_physics_transform's third argument (a tick delegate's: ms, time, this byte; tick_delegates 0x2D1DF8): 1 when the step ends on a 50 ms boundary (atomic_tick's sete, 0x2D1E32); only the low byte is set
 vostok::physics::bt_broadphase_proxy	group	0x4	u16	m_collisionFilterGroup (needsCollision 0x75BD8; 40h a hit model)
 vostok::physics::bt_broadphase_proxy	mask	0x6	u16	m_collisionFilterMask: the groups that meet it (needsCollision 0x73D7E)

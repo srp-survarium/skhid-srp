@@ -64,7 +64,7 @@ pub fn fall_damage(height: f32) -> f32 {
 /// speed it started with. A drop of 8 m lands at 12.74 m/s (the note's table). A jump off a ledge lands faster (its clip's
 /// end speed, the note's "a jump off a ledge"): this is the walk-off's, the least a drop's fall is.
 pub fn walk_off_landing_speed(height: f32) -> f32 {
-    let s = Settings::LIVE;
+    let s = crate::controller::tick::LIVE;
     let (mut speed, mut fallen) = (0.0f32, 0.0f32);
     // At most fatal_height's ticks and some (a drop past it lands over the fatal speed).
     for _ in 0..200 {
@@ -284,7 +284,7 @@ pub fn jumped_fall_pain(height: f32, end: super::JumpEnd, fall_scale: f32) -> f3
     if fall <= 0.0 {
         return 0.0;
     }
-    let s = Settings::LIVE;
+    let s = crate::controller::tick::LIVE;
     let land = |gravity_first: bool| {
         let (mut speed, mut fallen) = (end.descent.max(0.0), 0.0f32);
         for _ in 0..200 {
