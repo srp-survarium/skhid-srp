@@ -47,7 +47,9 @@ pub struct Context<'t> {
 impl<'t> Context<'t> {
     /// # Safety
     /// Called by a generated `lohook` shim: `frame`'s pointers are its
-    /// entry's saved registers and xmm0..7, on the game's thread.
+    /// entry's saved registers and xmm0..7 (none at a bare entry), on the
+    /// game's thread; or by the generated `direct`, with the registers and
+    /// the stack's words of a call of ours laid out the same.
     pub unsafe fn new(frame: &'t mut Frame) -> Context<'t> {
         // SAFETY: the shim's contract is this function's.
         Context { frame, thread: unsafe { Thread::new() } }
@@ -120,6 +122,8 @@ impl<'t> Context<'t> {
 
     fn xmm(&self, index: usize) -> *mut u8 {
         assert!(index < 8, "xmm0..7");
+        // A bare entry (hooks_026g.py) keeps none: its site's callers read none after it.
+        assert!(!self.frame.xmm.is_null(), "a bare entry has no xmm registers");
         // SAFETY: new's contract: `xmm` is the entry's eight saved registers.
         unsafe { self.frame.xmm.add(16 * index) }
     }
