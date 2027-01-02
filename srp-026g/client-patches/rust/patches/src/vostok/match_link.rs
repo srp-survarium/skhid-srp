@@ -16,8 +16,11 @@
 //! The words two threads share are [`SHOWN`] (written by the logic thread alone) and
 //! [`NETWORK`] (written by the network thread alone), each on cache lines of its own.
 
+mod meter;
+
+use self::meter::{Call, Meter, Part};
 use super::world::read;
-use super::{Context, Lock, Thread, ThreadId, log, log::Piece, ui::c_string};
+use super::{Context, Lock, Thread, ThreadId, clock::cycles, log, log::Piece, ui::c_string};
 use crate::raw;
 use alloc::boxed::Box;
 use client_runtime::link::{
@@ -392,18 +395,6 @@ struct Last {
     fresh: bool,
 }
 
-/// What a frame of the link cost the logic thread, in the clock's ticks.
-#[derive(Clone, Copy, Default)]
-struct Cost {
-    frames: u32,
-    ticks: u64,
-    worst: u64,
-    /// This frame's so far.
-    frame: u64,
-    datagrams_in: u32,
-    datagrams_out: u32,
-}
-
 /// A socket that is to be closed once the network thread cannot hold it any more.
 #[derive(Clone, Copy)]
 struct Retired {
@@ -429,7 +420,11 @@ struct Live {
     /// senders ask before they send).
     packets: [Option<raw::MatchPacket>; SLOTS],
     last: Last,
+    /// Where a datagram is read from the socket: kept, so that no read fills 512 bytes first.
+    scratch: [u8; MAX_DATAGRAM + 4],
     retired: [Option<Retired>; 4],
+    /// How many of them wait.
+    retiring: u8,
     /// The link's state when it was last looked at.
     seen: State,
     /// A close the game has not been told yet.
@@ -438,7 +433,7 @@ struct Live {
     owner: ThreadId,
     /// The game's time at its last send of the queue, and ours then.
     game_time: Option<(u32, Millis)>,
-    cost: Cost,
+    meter: Meter,
 }
 
 // SAFETY: the handles are of objects that live as long as the game, and `with_live` lets only
@@ -455,19 +450,22 @@ struct Hands<'a> {
     packets: &'a mut [Option<raw::MatchPacket>; SLOTS],
     pool: Option<raw::MatchPacketPool>,
     last: &'a mut Last,
-    cost: &'a mut Cost,
+    meter: &'a mut Meter,
+    thread: &'a Thread,
 }
 
 impl Host for Hands<'_> {
     fn datagram(&mut self, port: u16, bytes: &[u8]) {
         if let Some(socket) = self.socket {
+            self.meter.lap(self.thread, Part::Queueing);
             socket.send(self.server, port, bytes);
+            self.meter.lap(self.thread, Part::Sending);
         }
         self.last.len = bytes.len();
         self.last.port = port;
         self.last.bytes[..bytes.len()].copy_from_slice(bytes);
         self.last.fresh = true;
-        self.cost.datagrams_out += 1;
+        self.meter.datagrams_out += 1;
     }
 
     fn greeted(&mut self) {
@@ -520,18 +518,20 @@ impl Live {
             holder: None,
             packets: [None; SLOTS],
             last: Last { len: 0, port: 0, bytes: [0; MAX_DATAGRAM], fresh: false },
+            scratch: [0; MAX_DATAGRAM + 4],
             retired: [None; 4],
+            retiring: 0,
             seen: State::Closed(Closed::Never),
             unsaid: None,
             epoch: 0,
             owner,
             game_time: None,
-            cost: Cost::default(),
+            meter: Meter::default(),
         }
     }
 
     /// Runs `f` with the link and its hands.
-    fn work<R>(&mut self, f: impl FnOnce(&mut Link, &mut Hands<'_>) -> R) -> R {
+    fn work<R>(&mut self, thread: &Thread, f: impl FnOnce(&mut Link, &mut Hands<'_>) -> R) -> R {
         // SAFETY: the engine's match client is alive with the game.
         let pool = unsafe { self.client.pool() };
         let mut hands = Hands {
@@ -541,34 +541,64 @@ impl Live {
             packets: &mut self.packets,
             pool,
             last: &mut self.last,
-            cost: &mut self.cost,
+            meter: &mut self.meter,
+            thread,
         };
         f(&mut self.link, &mut hands)
     }
 
-    /// Reads the socket dry (64 datagrams at most) into the link. Not while the mail is out (the
-    /// game is being handed a message) or has no room: what waits in the socket waits.
-    fn read(&mut self, now: Millis) {
-        let Some(socket) = self.socket else { return };
+    /// Reads the socket dry (64 datagrams at most) into the link, and says how many of the server's
+    /// it took. Not while the mail is out (the game is being handed a message) or has no room: what
+    /// waits in the socket waits.
+    fn read(&mut self, thread: &Thread, now: Millis) -> u32 {
+        let Some(socket) = self.socket else { return 0 };
         if let Some(holder) = self.holder {
             // SAFETY: a byte of the game's match client, alive with the game.
             self.link.set_mask_bytes(unsafe { read(holder.mask_bytes()) });
         }
-        let mut scratch = [0u8; MAX_DATAGRAM + 4];
+        // SAFETY: the engine's match client is alive with the game.
+        let pool = unsafe { self.client.pool() };
+        let Live { link, mail, server, packets, last, meter, scratch, .. } = self;
+        let mut taken = 0;
         for _ in 0..READS {
-            if !self.mail.as_ref().is_some_and(Mail::has_room) {
-                return;
+            if !mail.as_ref().is_some_and(Mail::has_room) {
+                break;
             }
-            match socket.receive(&mut scratch) {
-                Read::Nothing => return,
+            meter.lap(thread, Part::Keeping);
+            let read = socket.receive(scratch);
+            meter.lap(thread, if matches!(read, Read::Nothing) { Part::Looking } else { Part::Reading });
+            match read {
+                Read::Nothing => break,
                 Read::Other => {}
                 Read::Datagram { len, ip, port } => {
-                    if ip == self.server && self.link.ports().contains(port) {
-                        self.cost.datagrams_in += 1;
-                        self.work(|link, hands| link.receive(now, &scratch[..len], hands));
+                    if ip == *server && link.ports().contains(port) {
+                        taken += 1;
+                        meter.datagrams_in += 1;
+                        let mut hands = Hands {
+                            socket: Some(&socket),
+                            server: *server,
+                            mail: mail.as_mut(),
+                            packets: &mut *packets,
+                            pool,
+                            last: &mut *last,
+                            meter: &mut *meter,
+                            thread,
+                        };
+                        link.receive(now, &scratch[..len], &mut hands);
+                        meter.lap(thread, Part::Taking);
                     }
                 }
             }
+        }
+        taken
+    }
+
+    /// A turn in which nothing came and nothing went: the network thread is told that the logic
+    /// thread runs the link, and that is all.
+    fn quiet(&mut self, now: Millis) {
+        SHOWN.stamp(now);
+        if self.retiring != 0 {
+            self.close_retired(now);
         }
     }
 
@@ -608,7 +638,9 @@ impl Live {
         if core::mem::take(&mut self.last.fresh) {
             SHOWN.show(self.socket.as_ref(), self.server, &self.last);
         }
-        self.close_retired(now);
+        if self.retiring != 0 {
+            self.close_retired(now);
+        }
     }
 
     /// The socket is no more the link's: the network thread is shown nothing, and the socket is
@@ -619,7 +651,10 @@ impl Live {
         let Some(socket) = self.socket.take() else { return };
         let retired = Retired { socket, looks: NETWORK.looks.load(Relaxed), at: now };
         match self.retired.iter_mut().find(|place| place.is_none()) {
-            Some(place) => *place = Some(retired),
+            Some(place) => {
+                *place = Some(retired);
+                self.retiring += 1;
+            }
             // Four connections came and went while the network thread did not look once: it is
             // not running, and holds nothing.
             None => {
@@ -638,17 +673,15 @@ impl Live {
             if place.is_some_and(|retired| looks != retired.looks || now.reached(retired.at.after(5000))) {
                 if let Some(retired) = place.take() {
                     retired.socket.close();
+                    self.retiring -= 1;
                 }
             }
         }
     }
 
-    /// One line in the log when a connection ends: why, and what it was like.
+    /// The log's lines when a connection ends: why, what it was like, what it cost.
     fn report(&self, thread: &Thread, why: Closed) {
         let faults = self.link.faults();
-        let per_second = super::clock::frequency(thread).max(1);
-        let micros = |ticks: u64| super::clock::divide(ticks.saturating_mul(1000 * 1000), per_second) as u32;
-        let mean = if self.cost.frames == 0 { 0 } else { micros(self.cost.ticks) / self.cost.frames };
         log::line(&[
             Piece::Text("match link: closed, "),
             Piece::Text(match why {
@@ -660,15 +693,9 @@ impl Live {
                 Closed::Kicked => "the server closed it",
             }),
             Piece::Text("; datagrams in "),
-            Piece::Dec(self.cost.datagrams_in),
+            Piece::Dec(self.meter.datagrams_in),
             Piece::Text(" out "),
-            Piece::Dec(self.cost.datagrams_out),
-            Piece::Text("; frames "),
-            Piece::Dec(self.cost.frames),
-            Piece::Text(", us a frame mean "),
-            Piece::Dec(mean),
-            Piece::Text(" worst "),
-            Piece::Dec(micros(self.cost.worst)),
+            Piece::Dec(self.meter.datagrams_out),
             Piece::Text("; refused datagrams "),
             Piece::Dec(faults.malformed + faults.from_ahead),
             Piece::Text(" acks "),
@@ -678,6 +705,7 @@ impl Live {
             Piece::Text(" before the greeting "),
             Piece::Dec(faults.refused),
         ]);
+        self.meter.report(thread);
     }
 }
 
@@ -688,14 +716,6 @@ fn with_live<R>(thread: &Thread, f: impl FnOnce(&mut Live) -> R) -> Option<R> {
         assert!(live.owner == ThreadId::current(thread), "match link: called from a thread that is not the connection's");
         Some(f(live))
     })
-}
-
-/// Runs `f` and counts what it took to the frame.
-fn timed<R>(thread: &Thread, live: &mut Live, f: impl FnOnce(&mut Live) -> R) -> R {
-    let start = super::clock::counter(thread);
-    let out = f(live);
-    live.cost.frame += super::clock::counter(thread).wrapping_sub(start);
-    out
 }
 
 /// Whether this connection is the link's: decided by the environment at each connect. The game's
@@ -725,7 +745,7 @@ pub(crate) fn connect(ctx: &Context<'_>) -> bool {
     let now = now(thread);
     // Whoever had the match's connection before: a link of ours still open or leaving is dropped.
     with_live(thread, |live| {
-        live.work(|link, hands| link.abandon(hands));
+        live.work(thread, |link, hands| link.abandon(hands));
         live.retire(now);
         live.settle(thread, now);
     });
@@ -752,11 +772,11 @@ pub(crate) fn connect(ctx: &Context<'_>) -> bool {
         live.epoch = epoch;
         live.unsaid = None;
         live.game_time = None;
-        live.cost = Cost::default();
+        live.meter = Meter::start(thread);
         if let Some(mail) = live.mail.as_mut() {
             mail.clear();
         }
-        live.work(|link, hands| link.connect(now, port, epoch ^ now.get(), hands));
+        live.work(thread, |link, hands| link.connect(now, port, epoch ^ now.get(), hands));
         if let Some(packet) = packet {
             live.send(packet);
         }
@@ -818,7 +838,8 @@ pub(crate) fn enqueue(ctx: &Context<'_>) -> bool {
     true
 }
 
-/// `match_link.flush`: the game sends its queue, every frame. False: the connection is the game's own.
+/// `match_link.flush`: the game sends its queue: when a message waits in it, else every 100 ms
+/// (0x27CF2E). False: the connection is the game's own.
 pub(crate) fn flush(ctx: &Context<'_>) -> bool {
     if RUN_BY.load(Relaxed) != OURS {
         return false;
@@ -836,20 +857,22 @@ pub(crate) fn flush(ctx: &Context<'_>) -> bool {
         holder.flushed_at().write_volatile(time);
         holder.queued().write_volatile(0);
     }
+    let began = cycles(thread);
     let now = now(thread);
     with_live(thread, |live| {
-        timed(thread, live, |live| {
-            live.holder = Some(holder);
-            live.game_time = Some((time, now));
-            live.read(now);
-            live.work(|link, hands| link.flush(now, hands));
+        live.meter.enter(began, live.mail.is_none());
+        live.holder = Some(holder);
+        live.game_time = Some((time, now));
+        // The socket is read at the hand-over, once a turn of the logic thread, not here.
+        live.work(thread, |link, hands| link.flush(now, hands));
+        live.meter.lap(thread, Part::Queueing);
+        // A send that sent nothing and left the link's state as it was changed nothing that
+        // the getters or the network thread read.
+        if live.last.fresh || live.link.state() != live.seen {
             live.settle(thread, now);
-        });
-        // The game sends its queue once a frame: the frame's cost is complete.
-        let frame = core::mem::take(&mut live.cost.frame);
-        live.cost.frames += 1;
-        live.cost.ticks += frame;
-        live.cost.worst = live.cost.worst.max(frame);
+        }
+        live.meter.lap(thread, Part::Keeping);
+        live.meter.leave(Call::Send);
     });
     true
 }
@@ -866,12 +889,16 @@ pub(crate) fn disconnect(ctx: &Context<'_>) -> bool {
         return false;
     }
     let thread = ctx.thread();
+    let began = cycles(thread);
     let now = now(thread);
     with_live(thread, |live| {
-        live.work(|link, hands| {
+        live.meter.enter(began, live.mail.is_none());
+        live.work(thread, |link, hands| {
             link.leave(hands);
             link.flush(now, hands);
         });
+        live.meter.lap(thread, Part::Queueing);
+        live.meter.leave(Call::Other);
         live.settle(thread, now);
     });
     true
@@ -956,19 +983,27 @@ pub(crate) fn dispatch(ctx: &Context<'_>) {
         return;
     }
     let thread = ctx.thread();
+    let began = cycles(thread);
     let now = now(thread);
     let taken = with_live(thread, |live| {
-        timed(thread, live, |live| {
-            live.read(now);
-            if matches!(live.link.state(), State::Leaving | State::Confirming { .. }) {
-                live.work(|link, hands| link.flush(now, hands));
-            }
+        live.meter.enter(began, live.mail.is_none());
+        let taken = live.read(thread, now);
+        let ending = matches!(live.link.state(), State::Leaving | State::Confirming { .. });
+        if ending {
+            live.work(thread, |link, hands| link.flush(now, hands));
+            live.meter.lap(thread, Part::Queueing);
+        }
+        if taken == 0 && !ending && live.unsaid.is_none() {
+            live.quiet(now);
+        } else {
             live.settle(thread, now);
-            if live.mail.as_ref().is_some_and(Mail::is_empty) {
-                return None;
-            }
-            live.mail.take().map(|mail| (mail, live.client, live.epoch))
-        })
+        }
+        live.meter.lap(thread, Part::Keeping);
+        live.meter.leave(Call::Turn);
+        if live.mail.as_ref().is_some_and(Mail::is_empty) {
+            return None;
+        }
+        live.mail.take().map(|mail| (mail, live.client, live.epoch))
     })
     .flatten();
     let Some((mut mail, client, epoch)) = taken else { return };
@@ -1017,6 +1052,7 @@ pub(crate) fn dispatch(ctx: &Context<'_>) {
     mail.clear();
     LIVE.with(thread, |live| {
         if let Some(live) = live.as_mut() {
+            live.meter.handed(thread);
             live.mail = Some(mail);
         }
     });

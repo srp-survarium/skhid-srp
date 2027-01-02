@@ -556,7 +556,8 @@ impl Link {
 
     /// Sends what is due (the game's `send_queued_packets`, 0x3FBF70): new messages, unacked ones
     /// whose time has come, the leave's low-level ids, and a keep-alive when nothing else went for the
-    /// idle time. A game calls it every frame.
+    /// idle time. The game calls it when it queued a message, and every 100 ms when not (0x27CF2E): an ACK
+    /// goes no sooner.
     pub fn flush(&mut self, now: Millis, host: &mut impl Host) {
         self.core.flush(now, &mut self.datagram, host);
     }
@@ -717,11 +718,20 @@ impl Core {
             }
         }
         // Every slot is taken: the game's next packet would be one more than its pool has.
-        if self.outbox.used() >= SLOTS {
+        if self.outbox.is_full() {
             return self.turn(Event::Unacked, host);
+        }
+        // Most frames of a match: no message is held, none is owed, the last datagram is young.
+        let owed = low.is_some() || idle;
+        if self.outbox.nothing_held() && !owed {
+            return;
         }
         self.outbox.expire(now, host);
         self.outbox.requeue_due(now);
+        // What is held waits for its ACK or its time, and nothing goes.
+        if self.outbox.nothing_queued() && !owed {
+            return;
+        }
         let earned = self.allowed_at.map_or(BURST, |at| now.get().wrapping_sub(at.get()));
         self.allowance = self.allowance.saturating_add(earned).min(BURST);
         self.allowed_at = Some(now);
@@ -731,7 +741,7 @@ impl Core {
         let mut told = false;
         let newest = self.inbox.received.newest();
         let bits = self.inbox.received.bits();
-        while self.outbox.window_open() && self.allowance != 0 {
+        while self.outbox.window_open() && self.allowance != 0 && (low.is_some() || !self.outbox.nothing_queued()) {
             let depth = self.outbox.ack_depth(newest, bits);
             let wanted = ack::tail_for_depth(usize::from(depth.back));
             let mut body = Body::new(datagram);

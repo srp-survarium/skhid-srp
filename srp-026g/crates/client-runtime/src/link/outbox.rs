@@ -26,27 +26,24 @@ impl Slot {
     }
 }
 
-/// A set of slots, or of sequence numbers: a bit each.
+/// A set of slots, or of sequence numbers: a bit each. Words of 32 bits: the game is a 32-bit
+/// program, where a bit of a 64-bit word is set by a dozen instructions and of a 32-bit one by two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Set([u64; 4]);
+struct Set([u32; 8]);
 
 impl Set {
-    const NONE: Self = Self([0; 4]);
+    const NONE: Self = Self([0; 8]);
 
     fn insert(&mut self, at: u8) {
-        self.0[usize::from(at >> 6)] |= 1 << (at & 63);
+        self.0[usize::from(at >> 5)] |= 1 << (at & 31);
     }
 
     fn remove(&mut self, at: u8) {
-        self.0[usize::from(at >> 6)] &= !(1 << (at & 63));
+        self.0[usize::from(at >> 5)] &= !(1 << (at & 31));
     }
 
     fn contains(&self, at: u8) -> bool {
-        self.0[usize::from(at >> 6)] >> (at & 63) & 1 != 0
-    }
-
-    fn count(&self) -> usize {
-        self.0.iter().map(|word| word.count_ones() as usize).sum()
+        self.0[usize::from(at >> 5)] >> (at & 31) & 1 != 0
     }
 
     fn and(self, other: Self) -> Self {
@@ -60,7 +57,7 @@ impl Set {
     /// The lowest one that is not in the set.
     fn first_absent(&self) -> Option<u8> {
         self.0.iter().enumerate().find_map(|(word, bits)| {
-            (*bits != u64::MAX).then(|| (word as u8) << 6 | bits.trailing_ones() as u8)
+            (*bits != u32::MAX).then(|| (word as u8) << 5 | bits.trailing_ones() as u8)
         })
     }
 
@@ -71,7 +68,7 @@ impl Set {
                 (bits != 0).then(|| {
                     let bit = bits.trailing_zeros() as u8;
                     bits &= bits - 1;
-                    (word as u8) << 6 | bit
+                    (word as u8) << 5 | bit
                 })
             })
         })
@@ -242,9 +239,29 @@ impl Outbox {
         self.last_sent
     }
 
-    /// Slots taken.
+    /// The slots taken: they wait to go or for their ACK.
+    fn held(&self) -> Set {
+        self.queued.or(self.waiting)
+    }
+
+    /// How many slots are taken.
     pub(super) fn used(&self) -> usize {
-        self.queued.or(self.waiting).count()
+        self.held().each().count()
+    }
+
+    /// Whether every slot is taken.
+    pub(super) fn is_full(&self) -> bool {
+        self.held().first_absent().is_none()
+    }
+
+    /// Whether no message waits to go.
+    pub(super) fn nothing_queued(&self) -> bool {
+        self.queue.front().is_none()
+    }
+
+    /// Whether no slot is taken.
+    pub(super) fn nothing_held(&self) -> bool {
+        self.nothing_queued() && self.waiting == Set::NONE
     }
 
     /// Whether the next datagram's number is one the server still takes: 1 to 127 past the newest it
@@ -260,7 +277,7 @@ impl Outbox {
 
     /// Puts a message at the end of the queue. `None`: every slot is taken.
     pub(super) fn push(&mut self, message: Outgoing<'_>) -> Option<Slot> {
-        let slot = self.queued.or(self.waiting).first_absent()?;
+        let slot = self.held().first_absent()?;
         let at = usize::from(slot);
         self.bytes[at * ROW..at * ROW + message.bytes.len()].copy_from_slice(message.bytes);
         self.len[at] = message.bytes.len() as u16;
@@ -297,7 +314,7 @@ impl Outbox {
 
     /// Drops every message.
     pub(super) fn clear(&mut self, host: &mut impl Host) {
-        for slot in self.queued.or(self.waiting).each() {
+        for slot in self.held().each() {
             host.released(Slot(slot));
         }
         self.queued = Set::NONE;
@@ -307,7 +324,7 @@ impl Outbox {
 
     /// Drops the messages whose time is over (the game's 0x3FE470): silently, the link stays.
     pub(super) fn expire(&mut self, now: Millis, host: &mut impl Host) {
-        for slot in self.queued.or(self.waiting).each() {
+        for slot in self.held().each() {
             if let End::At(end) = self.end[usize::from(slot)]
                 && now.reached(end)
             {
@@ -464,7 +481,7 @@ impl Outbox {
             }
             let at = usize::from(seq.get());
             let sent = self.sent_tick[at];
-            for slot in self.carried[at].and(self.queued.or(self.waiting)).each() {
+            for slot in self.carried[at].and(self.held()).each() {
                 // A slot filled after that datagram went holds another message.
                 if sent.wrapping_sub(self.born[usize::from(slot)]) < 1 << 31 {
                     self.release(slot, host);
@@ -487,11 +504,11 @@ mod tests {
             set.insert(at);
         }
         assert_eq!(set.each().collect::<alloc::vec::Vec<_>>(), [0, 1, 63, 64, 200, 255]);
-        assert_eq!((set.count(), set.first_absent()), (6, Some(2)));
+        assert_eq!(set.first_absent(), Some(2));
         set.remove(63);
         assert!(!set.contains(63) && set.contains(64));
-        let full = Set([u64::MAX; 4]);
-        assert_eq!((full.count(), full.first_absent()), (256, None));
+        let full = Set([u32::MAX; 8]);
+        assert_eq!((full.each().count(), full.first_absent()), (256, None));
     }
 
     #[test]
