@@ -305,7 +305,7 @@ pub fn choose_first(ctx: &mut Context<'_>) {
         let mut all = spawners(chosen);
         let mut random = Random(read(batteries.random()));
         let priority = |spawner: &Option<raw::BatterySpawner>| spawner.map_or(0, |spawner| read(spawner.priority()));
-        let left = rule::choose_first(&mut all.items[..all.count], count, priority, &mut random);
+        let left = rule::choose_first(all.filled_mut(), count, priority, &mut random);
         keep(chosen, &all, left);
         batteries.random().write(random.0);
     }
@@ -557,7 +557,7 @@ pub fn choose_balanced(ctx: &mut Context<'_>) {
         let mut all = spawners(list);
         raw::engine_spawners_resize(Some(chosen), count as u32, &mut None);
         let mut random = Random(read(batteries.random()));
-        shuffle(&mut all.items[..all.count], &mut random);
+        shuffle(all.filled_mut(), &mut random);
         keep(list, &all, all.count);
         batteries.random().write(random.0);
 
@@ -565,7 +565,7 @@ pub fn choose_balanced(ctx: &mut Context<'_>) {
         let first = chosen.begin();
         let mut taken = 0;
         rule::choose_balanced(
-            &all.items[..all.count],
+            all.filled(),
             count,
             &used,
             |spawner| spawner.map_or(0, |spawner| read(spawner.area()) as usize),
