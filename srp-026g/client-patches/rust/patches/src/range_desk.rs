@@ -230,6 +230,10 @@ fn catch_up(thread: &Thread, player: &Player<'_>) {
 /// made its chosen build.
 pub fn on_player_tick(player: &Player<'_>) {
     let thread = player.thread();
+    // A desk's state is a kilobyte: no match but a range's copies it for this.
+    if !DESK.look(thread, |desk| matches!(desk, Desk::Range { .. })) {
+        return;
+    }
     let Desk::Range { state, .. } = DESK.get(thread) else { return };
     catch_up(thread, player);
     if !player.alive() {

@@ -95,17 +95,23 @@ impl<'t> Applied<'t> {
             }
         }
         self.take_a_gun(now);
-        for key in 0..AT_HAND {
-            let Some(slot) = self.supplies().at_hand(key) else { break };
-            // Not everything in the hands lets one throw what is in a pocket.
-            if !POCKETS.contains(&slot) || self.hands_let_throw() {
-                self.press(slot, Press::of(Keys::AT_HAND << key, before, now));
+        // Which slot a key is for is looked up only when a key of these went down or up: without one the game's loop over
+        // them presses nothing, and what it looks up on the way it only reads (0x2D8BB0).
+        let at_hand = |key| Press::of(Keys::AT_HAND << key, before, now);
+        if (0..AT_HAND).any(|key| at_hand(key).is_some()) {
+            for key in 0..AT_HAND {
+                let Some(slot) = self.supplies().at_hand(key) else { break };
+                // Not everything in the hands lets one throw what is in a pocket.
+                if !POCKETS.contains(&slot) || self.hands_let_throw() {
+                    self.press(slot, at_hand(key));
+                }
             }
         }
-        if self.hands_let_throw() {
-            if let Some(slot) = self.supplies().to_throw() {
-                self.press(slot, Press::of(Keys::GRENADE, before, now));
-            }
+        if let Some(press) = Press::of(Keys::GRENADE, before, now)
+            && self.hands_let_throw()
+            && let Some(slot) = self.supplies().to_throw()
+        {
+            self.press(slot, Some(press));
         }
         let drops = now.hold(Keys::DROP) || Press::of(Keys::FIRE, before, now) == Some(Press::Down);
         // SAFETY: as above; what is carried is the inventory's.

@@ -71,8 +71,8 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2h | The match: bullets and blasts | **built**, not played (patches 495, 496 and 524). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
 | 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 501 to 504 and 526). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
 | 2j | The match: its rules: statistics and scores, respawns, time, tickets, batteries | **built**, not played (patches 505 to 509). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
-| 2k | The match: a player's tick, what an input makes them do, what a fall does | **written**, built into #5148's exe (patches 487 to 489); its check has not run there, and had not passed before |
-| 2l | The match: what a player throws and lays: grenades and booby traps | **written**, built into #5148's exe (patches 498 and 525); its check has not run there, and had not passed before |
+| 2k | The match: a player's tick, what an input makes them do, what a fall does | **built**, native-tested, not played (patches 487 to 489). On the exe of `fix/theseus-match-tick` (6102e68e81, SHA-256 `f14bb072…2cd0`): `check_player_tick_026g.py`: 20,000 rows, none differs, 197 of 197 turned sums, products and branches told |
+| 2l | The match: what a player throws and lays: grenades and booby traps | **built**, native-tested, not played (patches 498 and 525). On the same exe: `check_grenades_026g.py`: 20,000 rows, none differs, 56 of 56 told; `check_traps_026g.py`: 20,000 rows, none differs, 227 of 227 told |
 | 2m | The match: who is in what: sensors, zones and anomalies; what players use; ammo crates | **built**, native-tested, not played (patches 510 to 514). On the exe of `fix/theseus-match-zones` (9c5928c5c8, SHA-256 `e0d2ef4b…bbe1`, with direct calls and bare entries): `check_zones_026g.py`: 20,000 rows, none differs, 405 of 405 told; `check_usables_026g.py`: 20,000 rows, none differs, 37 of 37 told. Faults found and fixed: who uses a thing in a loaded world (patch 513); how long a zone's effect is, now the original's sum |
 | 2n | The match: batteries: who takes one, carries it, strikes with it, throws it and puts it in, and the teams' containers | **built**, native-tested, not played (patches 515, 516). On the same exe: `check_battery_026g.py`: 20,000 rows, none differs, 107 of 107 told, no word masked; `check_battery_hit_026g.py` (Unicorn): 68 of its 68 statements hold. Fault found and fixed: how far a use reaches was the exe's number (2.0), now the game's setting as it is (1.8 in a game) |
 | 2o | The match: what a player has: the slots of a kit, its weight, its keys, what comes of it from the profile and goes back, a crate's fill | **built**, native-tested, not played (patches 517, 518). On the same exe: `check_inventory_026g.py`: 20,000 rows, none differs, 280 of 280 told |
@@ -599,6 +599,23 @@ In this order, because each uses the ones before:
 - Proof: `check_player_tick_026g.py`. Players with two guns and a battery are taken through steps of the world, with inputs
   on time, late and too early; they press every key, change hands, spot, use, land at every speed, kill themselves and die.
   All 197 changed sums, products and branches of the original's are noticed, but for those named there with their reason.
+- No setting of the console is read here, and no number stands for one (2027-01-02): the only words of the exe's writable
+  data that this code names are three floats that every other code shares (1 at 0xA70884, 100 at 0xA710D0, 1000 at
+  0xA746B8), which nothing writes and whose address nothing takes (all 1,620 places that name them load them or compute
+  with them). A turn has no rate: the yaw is the input's angle more (0x2D8AE2), as `docs/notes/turning_and_jumps.md` counted.
+- Speed (2027-01-02, instructions of a call in the check's rows, the middle one; stock exe / before / after): a step 5,013 /
+  12,670 / 10,121, a tick 2,415 / 6,549 / 5,876, an input 2,173 / 5,479 / 3,858, a stand after a step 1,273 / 1,779 /
+  1,548. An input looks up what is at hand only when a key of it changed. The search for the next input
+  goes on from where the last one ended (with a full list of 128 a step takes 839 more instead of 1,396; the stock code 997);
+  where a controller stands is read off its capsule; a tick copies neither the range desk nor the overdoses' places.
+  `cost_026g.py` counts it. Open: the first search of a step still walks the list from its oldest (a place kept from step
+  to step is right only if what adds and drops inputs keeps it right, or if the list is known to be in the order of time,
+  which is not read yet). Of a tick's 5,876 the modifiers' sums and the body are 3,200, which other parts have; the rest is
+  the patches that hang in it (660 of its own code), the drugs' walk over every slot, the weapon statistics, the weight
+  and the artefact carry's state under its lock, each of which a column by place would make a read.
+- An input of a step is applied through the player's class and the hook's entry, not by a call of ours: the handler reads
+  who called it off its return address for the sync log (`InputCaller`). To call it directly that has to be said another
+  way, by the caller.
 
 **2l, grenades and traps: how** (2026-12-24).
 
@@ -614,7 +631,10 @@ In this order, because each uses the ones before:
   be used by somebody, are shared with zones and containers (2m).
 - What hangs on the tick's length (rule 7): a trap's clocks go on by the ms that passed, but only at the end of a whole tick,
   and a fuse ends at the start of one, as in the original.
-- Proof: `check_grenades_026g.py` and `check_traps_026g.py`.
+- Proof: `check_grenades_026g.py` and `check_traps_026g.py`. The traps' has a physics world that goes: who walks is moved
+  in it, and a trap's shape lies where the trap was laid, so players do step into traps (one row in sixteen). Neither
+  check calls two zeros of another sign the same: a place in a hand and the place a trap's room is asked for are the
+  game's own products (`frame::then_whole`).
 
 **2m, sensors, zones and what is used: how** (2026-12-24).
 

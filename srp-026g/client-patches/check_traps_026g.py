@@ -22,7 +22,7 @@ from check_carried_026g import EXTRA as OF_A_PLAYER, TICKED, Player, thing
 from check_grenades_026g import BODY_TABLE, BULLETS, FLESH, INSTIGATOR, OBJECT, OBJECT_TABLE, PHYSICS, SAVED, TIME, WHERE, \
     numbers, place
 from check_gun_026g import stands_in
-from check_usables_026g import PHYSICS_TELLS, Area, a_physics_world
+from check_usables_026g import BY_GROUPS, IS_GHOST, KIND, Area, a_physics_world
 
 TICK, LAY, USE, USE_INFO, CAN_USE = 0x304DB0, 0x304E80, 0x304F30, 0x305050, 0x305070
 SAVE, LOAD, RESOLVE, HIT, STRIKE, CLEAR, EXPLODE = 0x3052E0, 0x3053C0, 0x305520, 0x305540, 0x305580, 0x3055B0, 0x3056D0
@@ -41,6 +41,9 @@ EXPLOSIVE, NO_HIT, BLUNT, EVER = 0x220, 8, 1, 0xFFFFFFFF
 SET, NAMES = 0x2AC, (b"left_leg", b"right_foot", b"a_name_of_15___")
 #: a team, and a kit's numbers, in a profile
 TEAM, KITS, KIT_SIZE = 0x45EC, 0xF4, 0x704
+#: how much room a row's things have: a full set with its three other players and all their shapes can be more than the
+#: C000h of other checks' rows (a row of the groups that the turns are asked of has 49,168 bytes of them)
+MOST = 0x10000
 #: the match's materials: by their ids, the default one, and what of one a trap asks (the next byte: whether things stick)
 MATERIALS, OF_IDS, DEFAULT, PUTS = ROOM + 0x10000, 0x108, 0x10308, 0x69
 
@@ -58,13 +61,48 @@ TABLES = {
     MEETS: {0: "group", 0x10: "material"}}
 STANDS_IN = {
     0x2F8FE0: "shape_put", 0x2D9AE0: "hits", 0x339630: "splashes", 0x0750F0: "updates", 0x0758B0: "adds",
-    0x075A60: "removes", 0x0763D0: "recovers"}
+    0x075A60: "removes", 0x0763D0: "recovers",
+    # the engine's memory, for the lists of who is in a trap: as the check of what is used has it
+    0x101330: "takes", 0x1015E0: "nothing", 0x421E7E: "take", 0x420F17: "nothing", 0x405FE0: "takes_of", 0x405F60: "nothing"}
 
 
 def table(at, slots):
     return (f"times {at - AT:#x} - ($ - own) db 0\n"
             f"    dd {', '.join(str(slots.get(slot, 'nothing')) for slot in range(0, max(slots) + 4, 4))}\n")
 
+
+#: the world's update of one thing's box (bullet_physics_world::update_single_aabb), which the built exe calls by its address
+#: for a trap's body and the original by the world's table: both are told alike here, so a stand-in is over its start. Who
+#: walks, and the shape that a trap is stepped into by, are in the world for real, and theirs goes on to what was there: the
+#: original's start, or where the built exe's jump led.
+UPDATES_BOX, ITS_START, GOES_ON_AT = 0x0750F0, bytes.fromhex("53 56 8B D9 8B 733C"), 0x0750F7
+PHYSICS_TELLS = f"""
+updates:                                ; ecx: a world; (a thing of it)
+    mov eax, [esp + 4]
+    cmp dword [eax + {KIND}], {IS_GHOST}
+    je .in_it
+    log 3, ecx, eax
+    ret 4
+.in_it:
+    mov ecx, {live.WORLD}
+    jmp [as_it_was]
+the_originals:
+    db {", ".join(map(str, ITS_START))}
+    mov eax, {GOES_ON_AT}
+    jmp eax
+as_it_was: dd 0
+"""
+KNOWS_ITS_BOXES = f"""
+    cmp dword [as_it_was], 0            ; once: after the first row the stand-in's own jump is there
+    jne .stood_in
+    mov dword [as_it_was], the_originals
+    cmp byte [{UPDATES_BOX:#x}], 0xE9
+    jne .stood_in
+    mov eax, [{UPDATES_BOX + 1:#x}]
+    add eax, {UPDATES_BOX + 5:#x}
+    mov [as_it_was], eax
+.stood_in:
+"""
 
 EXTRA = OF_A_PLAYER + f"""
 align 0x100
@@ -83,7 +121,6 @@ align 16
 align 16
 answers: times {ANSWER_WORDS} dd 0
 turn equ answers + {2 * ANSWER}
-no_float: dd 0
 grounds: db 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0
 times {THERE - AT:#x} - ($ - own) db 0
     jmp there
@@ -91,6 +128,7 @@ times {WALKS - AT:#x} - ($ - own) db 0
 {live.WALKS}
 {logs(LOG_SIZE)}
 {PHYSICS_TELLS}
+{BY_GROUPS}
 rows:                                   ; ecx words at eax
     log [eax]
     add eax, 4
@@ -127,11 +165,37 @@ goes_off:                               ; nobody asks what is left of its time t
     log 1, ecx, [esp + 4]
     mov dword [ecx + 0x268], 0
     jmp {EXPLODE}
-shape_put:
-    log 7, ecx
-    mov eax, [esp + 4]
+shape_put:                              ; ecx: a shape; (a place): it is told, and the shape goes there as the game's own
+    log 7, ecx                          ; collision_geometry::set_transform (0x2F8FE0) has it go: who steps into a trap
+    push ecx                            ; meets its shape where it was laid
+    mov eax, [esp + 8]
     mov ecx, 16
     call rows
+    pop ecx
+    push ebp
+    mov ebp, esp
+    and esp, -0x10
+    mov edx, [ebp + 8]
+    sub esp, 0x4c
+    push esi
+    mov esi, [ecx + 0x18]
+    lea ecx, [esp + 0x10]
+    call 0x74470                        ; physics::from_vostok
+    mov eax, ecx
+    mov ecx, [esi + 0x18]
+    call 0x70c20                        ; btCollisionObject::setWorldTransform
+    mov ecx, [esi + 0x18]
+    lea eax, [esp + 0x10]
+    call 0x70c80                        ; btCollisionObject::setInterpolationWorldTransform
+    mov ecx, [esi + 0x14]
+    mov eax, [ecx]
+    mov edx, [esi + 0x18]
+    mov eax, [eax + 0x20]
+    push edx
+    call eax
+    pop esi
+    mov esp, ebp
+    pop ebp
     ret 4
 hits:                                   ; (when, by whom, what part, a kind, how much, how deep, 0, with what)
     log 8, ecx, [esp + 4], [esp + 8], [esp + 16], [esp + 20], [esp + 24], [esp + 28], [esp + 32]
@@ -185,17 +249,14 @@ rays:                                   ; (what it meets, from, along, how far, 
     pop esi
     mov eax, [esp + 4]
     ret 0x20
-recovers:                               ; (a shape, from where, to where, a group, a mask); 0 has no sign here
+recovers:                               ; (a shape, from where, to where, a group, a mask)
     log 15, ecx, [esp + 4], [esp + 16], [esp + 20]
     push esi
     push edi
     mov esi, [esp + 16]
     mov ecx, 16
 .from:
-    fld dword [esi]
-    fadd dword [no_float]
-    push eax
-    fstp dword [esp]
+    push dword [esi]
     call log_it
     add esi, 4
     loop .from
@@ -207,6 +268,14 @@ recovers:                               ; (a shape, from where, to where, a grou
     pop esi
     mov eax, [turn + 4]
     ret 20
+takes:                                  ; (bytes), of the heap eax
+    mov ecx, [esp + 4]
+    jmp bump
+takes_of:                               ; (how many bytes)
+    mov ecx, [esp + 4]
+    mov ecx, [ecx]
+    jmp bump
+heaps: times 16 dd 0
 group: mov ax, [ecx + 4]
     ret
 material:                               ; (a part, whether it is a child): another for each, whenever it is asked
@@ -221,7 +290,7 @@ material:                               ; (a part, whether it is a child): anoth
 .none: or eax, -1
     ret 8
 {live.MEMORY}"""
-SETUP = live.SETUP + empty_log(LOG_SIZE) + "".join(
+SETUP = live.SETUP + empty_log(LOG_SIZE) + KNOWS_ITS_BOXES + "    mov dword [0x1F1D9C4], heaps\n" + "".join(
     f"    mov dword [{MATERIALS + at:#x}], {f'grounds + {4 * n - PUTS}' if n < 4 else 0}\n"
     for n, at in enumerate((OF_IDS, OF_IDS + 4, OF_IDS + 8, DEFAULT, OF_IDS + 12))) + "".join(
     stands_in(at, by) for at, by in STANDS_IN.items())
@@ -496,7 +565,7 @@ def sets_of(rng, trapper, count, has, explosive):
 
 
 def of_traps(rng):
-    program = Program("traps")
+    program = Program("traps", MOST)
     trapper = Trapper(rng, program)
     trapper.passes(0)
     sets = sets_of(rng, trapper, *rng.choice(((1, (2, 3, 5)), (2, (1, 2, 3)))), explosive=rng.random() < 0.4)
@@ -509,7 +578,7 @@ def of_traps(rng):
 
 def of_a_full_set(rng):
     """All of a set lie somewhere, and the key is let go again: which one is it?"""
-    program = Program("a full set")
+    program = Program("a full set", MOST)
     trapper = Trapper(rng, program)
     trapper.passes(0)
     each, = sets_of(rng, trapper, 1, (3, 4, 5, 6), explosive=False)
@@ -529,7 +598,7 @@ def of_a_full_set(rng):
 
 def of_a_saved_one(rng):
     """A trap as another's world has it, and who disarms it there."""
-    program = Program("a saved trap")
+    program = Program("a saved trap", MOST)
     trapper = Trapper(rng, program)
     trapper.passes(0)
     one, other = sets_of(rng, trapper, 2, (1,), explosive=rng.random() < 0.4)

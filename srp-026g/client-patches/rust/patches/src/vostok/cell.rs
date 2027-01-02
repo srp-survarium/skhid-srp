@@ -41,10 +41,25 @@ impl<T: Copy> GameCell<T> {
         self.value.get()
     }
 
+    /// Asks something of it where it lies, for what is too large to copy for a look. `ask` only reads what it is given:
+    /// it calls nothing that could write the cell.
+    pub fn look<R>(&self, _: &Thread, ask: impl FnOnce(&T) -> R) -> R {
+        // SAFETY: as get; the borrow ends with `ask`, which the contract keeps from reaching the cell again.
+        ask(unsafe { &*self.value.get() })
+    }
+
     /// Reads, maps and writes back in one step (no borrow kept).
     pub fn update(&self, thread: &Thread, f: impl FnOnce(T) -> T) {
         let next = f(self.get(thread));
         self.set(thread, next);
+    }
+}
+
+impl<T: Copy, const N: usize> GameCell<[T; N]> {
+    /// One of its values is another; the others are not copied out and back.
+    pub fn put(&self, _: &Thread, at: usize, value: T) {
+        // SAFETY: as get; one value of the array is written, inside it or the game stops.
+        unsafe { (*self.value.get())[at] = value }
     }
 }
 

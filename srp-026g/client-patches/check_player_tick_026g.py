@@ -631,7 +631,7 @@ def of_asked(rng):
 
 CHECK = Check(
     kinds=((of_steps, 0.4), (of_inputs, 0.3), (of_hands, 0.15), (of_landings, 0.08), (of_asked, 0.07)),
-    own={**posture.CHECK.own, "wounds": [body.PROTECTOR + at + 4 * n for at in (0x28, 0x108) for n in range(4)], "stands": (0x3C,), "controller": (STANDS_AT + 0x3C,)},      # a place's fourth float, that nobody reads
+    own={"wounds": body.LEFT_OVER},                                       # what the stack had, in two functions of a body's
     ported=((HANDS, 0x2D77BC), (0x2D7990, 0x2D7B68), (LANDS, 0x2D84B1), (0x2D86A0, 0x2D86DB), (APPLIES, 0x2D8AC8), (0x2D8AD0, 0x2D8BAC), (0x2D8BB0, 0x2D8ED7),
             (0x2D8EE0, 0x2D9058), (0x2D9060, 0x2D939F), (STANDS, 0x2D956D), (0x2D95B0, 0x2D9687), (STEPS, 0x2DAA54), (TICKS, 0x2DAB6C),
             (0x2DC4B0, 0x2DC550)),

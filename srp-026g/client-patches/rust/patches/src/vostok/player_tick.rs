@@ -81,16 +81,48 @@ struct Awaits {
     actions: u32,
 }
 
-/// The first input of a player's after a time.
-///
-/// # Safety
-/// `core` is the live match of a player at `place`, on its own thread.
-unsafe fn input_after(core: raw::CoreWorld, place: u8, time: u32) -> Option<Awaits> {
-    // SAFETY: the caller's: a match has a list for each place.
-    unsafe {
-        let list = core.player_inputs().expect("tick: the inputs of a match").at(place.into());
-        let node = core::iter::successors(list.oldest(), |node| node.newer()).find(|node| read(node.time()) > time)?;
-        Some(Awaits { time: read(node.time()), rotation: read(node.rotation()), actions: read(node.actions()) })
+/// A place's inputs in a step of the world, which asks for the first one after a time again and again, each time a later
+/// one. The list has up to 128 of them, the newest last, so a search goes on from where the last one ended, as long as
+/// the list has the inputs it had: all before that were no later than the time asked then.
+struct Inputs {
+    list: raw::PlayerInputList,
+    sought: Option<Sought>,
+}
+
+/// What a search found: in a list of so many from its oldest to its newest, the first input after a time.
+#[derive(Clone, Copy, PartialEq)]
+struct Sought {
+    list: (u32, Option<raw::PlayerInputNode>, Option<raw::PlayerInputNode>),
+    after: u32,
+    first: Option<raw::PlayerInputNode>,
+}
+
+impl Inputs {
+    /// # Safety
+    /// `core` is the live match of a player at `place`, on its own thread.
+    unsafe fn of(core: raw::CoreWorld, place: u8) -> Inputs {
+        // SAFETY: the caller's: a match has a list for each place.
+        let list = unsafe { core.player_inputs().expect("tick: the inputs of a match").at(place.into()) };
+        Inputs { list, sought: None }
+    }
+
+    /// The first input after a time, as the game looks for it from the oldest on (0x2DC4B0).
+    ///
+    /// # Safety
+    /// As `of`'s, still.
+    unsafe fn after(&mut self, time: u32) -> Option<Awaits> {
+        // SAFETY: the caller's: the list's own words, and nodes that are in it.
+        unsafe {
+            let list = (read(self.list.count()), self.list.oldest(), self.list.newest());
+            let from = match self.sought {
+                Some(sought) if sought.list == list && time >= sought.after => sought.first,
+                _ => list.1,
+            };
+            let first = core::iter::successors(from, |node| node.newer()).find(|node| read(node.time()) > time);
+            self.sought = Some(Sought { list, after: time, first });
+            let node = first?;
+            Some(Awaits { time: read(node.time()), rotation: read(node.rotation()), actions: read(node.actions()) })
+        }
     }
 }
 
@@ -109,8 +141,9 @@ pub fn step(ctx: &Context<'_>) {
         }
         if let Some(core) = player.this.world_core() {
             let mut time = read(player.this.time());
+            let mut inputs = Inputs::of(core, player.place());
             while time != end {
-                let input = input_after(core, player.place(), time);
+                let input = inputs.after(time);
                 time = input.as_ref().map_or(end, |input| input.time.min(end));
                 raw::engine_player_ticks(Some(player.this), time);
                 if let Some(input) = input.filter(|input| input.time == time) {

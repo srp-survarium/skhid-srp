@@ -18,9 +18,23 @@ pub fn on_the_ground(way: Vec3, most: f32) -> Vec3 {
     if most * most > way.z * way.z + way.x * way.x {
         return way;
     }
-    let length = core::f32::math::sqrt(way.x * way.x + way.z * way.z);
-    let along = if length == 0.0 { 0.0 } else { 1.0 / length };
-    Vec3::new(way.x * along * most, way.y, way.z * along * most)
+    // The original's sums and products, in its order: the way along the ground is made one long, by its length's inverse,
+    // then `most` long, and what that has of up and down, which is nothing, is added to the clip's.
+    let along = ahead(way.x, way.z);
+    Vec3::new(along.x * most, along.y * most + way.y, along.z * most)
+}
+
+/// The way (x, 0, z) made one long, as the engine does it: nothing of one that has no length, or next to none beside the
+/// larger of the two.
+fn ahead(x: f32, z: f32) -> Vec3 {
+    let length = core::f32::math::sqrt(x * x + z * z);
+    let larger = if x.abs() > z.abs() { x.abs() } else { z.abs() };
+    let none = if length > larger { false } else { larger == 0.0 || 1.0e-7 > length / larger };
+    if none {
+        return Vec3::ZERO;
+    }
+    let inverse = 1.0 / length;
+    Vec3::new(inverse * x, inverse * 0.0, inverse * z)
 }
 
 /// How a jump is steered by the keys, a second's worth. Ahead out of a sprint nobody gets any faster.
@@ -58,7 +72,10 @@ mod tests {
     fn a_step_is_as_long_as_its_clip_up_to_a_length() {
         let of = |x, y, z| on_the_ground(Vec3::new(x, y, z), 5.0).to_array();
         assert_eq!(of(3.0, 9.0, 0.0), [3.0, 9.0, 0.0]);
-        assert_eq!(of(30.0, 9.0, 40.0), [3.0, 9.0, 4.0]);
+        // A fiftieth is no float: its thirty times five are a bit less than three.
+        assert_eq!(of(30.0, 9.0, 40.0), [2.999_999_8, 9.0, 3.999_999_8]);
+        // Up and down, a zero loses its sign by the sum.
+        assert!(of(30.0, -0.0, 40.0)[1].is_sign_positive() && of(3.0, -0.0, 0.0)[1].is_sign_negative());
         assert_eq!(on_the_ground(Vec3::ZERO, 0.0), Vec3::ZERO);
     }
 

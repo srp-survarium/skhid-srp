@@ -114,7 +114,8 @@ fn playing(thread: &Thread) -> Option<(CatchWorld<'_>, Catch)> {
 fn of_player<'t>(player: &Player<'t>) -> Option<(HuntWorld<'t>, Catch)> {
     let world = HuntWorld::of_player(player)?;
     let key = world.key();
-    let catch = CATCH.with(player.thread(), |catch| *catch).filter(|catch| catch.world == Some(key))?;
+    // The rule's state is copied out only for its own world: every input of every other match asks this.
+    let catch = CATCH.with(player.thread(), |catch| catch.as_ref().filter(|catch| catch.world == Some(key)).copied())?;
     Some((world, catch))
 }
 

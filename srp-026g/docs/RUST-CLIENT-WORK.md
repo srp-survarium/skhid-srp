@@ -258,6 +258,99 @@ had, +1ECh).
 
 Not done: no game, no replay through this exe; the patches crate's tests and Clippy; `gone-code`.
 
+### Parts 2k and 2l (2027-01-02, `fix/theseus-match-tick`)
+
+A player's tick (2k) and grenades and traps (2l): the original exe against the exe of 6102e68e81 (SHA-256
+`f14bb0724726afdbdcb661d2a65e5f65a3f2803f428dc4999e0b06c4d5ae2cd0`: the fixes below, the changes for speed, and
+`fix/theseus-match-zones` with its direct calls and bare entries), each check in full, on one CPU. The exe of the fixes
+alone (4647542415, `1e6b0f61…e40a`) and the one before the input's changes (291893ee10, `33cf7fa3…b804`) gave the
+same three lines:
+
+| Part | Check | Rows | Differ | Told |
+|---|---|---|---|---|
+| 2k | `check_player_tick_026g.py` | 20,000 | 0 | 197 of 197 |
+| 2l | `check_grenades_026g.py` | 20,000 | 0 | 56 of 56 |
+| 2l | `check_traps_026g.py` | 20,000 | 0 | 227 of 227 |
+
+`game-core`'s tests: 156 of 156. Broken on purpose (ten changes in one build, 1,000 rows of each check): the tick's rows
+differ in 671, the grenades' in 699, the traps' in 363. One of the ten no row tells: a landing at exactly the harmless speed
+(`>` made `>=`), whose hit of nothing leaves nothing.
+
+Found, and what was done:
+
+- **The walk's test was wrong, not its rule.** (30, 9, 40) held to a length of 5 is (2.9999998, 9, 3.9999998) in the
+  original too: its own code (0x2D91B2 to 0x2D923B with `normalize_safe` 0x14E800), run on this CPU in the game's float
+  modes, gives the bits `40 3F FF FF`, 9, `40 7F FF FF`. The rule is written in the original's order now.
+- **A grenade in a hand** had a plain zero in the fourth float of each row of its place where the original has a zero with a
+  sign (12 to 56 of 1,000 rows a word): `multiply_affine` (0xEE700) sums the fourth column too. `frame::then_whole` is the
+  product with those sums. The check had called the two zeros the same in three ways (`faint`, the saved bytes evened out,
+  and first a mask of mine over a loaded one's throw); all three are gone.
+- **The traps' check never stepped into a trap.** It stood in for the world's update of a box (0x750F0) and did nothing for
+  a ghost, so nobody who walks ever moved; where a shape is put (0x2F8FE0) was only written down; the engine had no memory
+  for its lists. `on_enter` (0x304BD0) had no call in 60 rows, and 16 of its turns were told by no row, which is why the
+  first full run went on to its 32nd group of rows and stopped there on a row 16 bytes too large. Now each exe updates the
+  boxes of who walks and of the shapes itself, and `on_enter` is reached in 12 of 200 rows.
+- **The place a trap's room is asked for** differed by the sign of a zero in 123 of 1,000 rows, which the check had taken
+  out (`fadd 0`). The original makes it as the place times one that is 5 mm towards the eye (0x30669F, 0x3066B2); the port
+  added to the position. It does the product now, and the check compares the floats as they are.
+- **Where a controller is put** the original writes the origin's fourth float 0 (0x7F75A); `Kept::put_at` left it (425 of
+  1,000 rows). Fixed in `vostok/controller.rs`, which is the physics' file; the check's exclusion of that word is gone.
+
+What the checks still leave out, and why that is right:
+
+- A grenade's +13Ch, the last word of whom its touches are told to: the original copies a word of its stack there that
+  nobody wrote (0x303CD3). It is called where it lies (the world keeps its address, 0x783D4), and who calls it reads the
+  three words before that one (0x202300). A row of the plan's Differences.
+- Eight words of a body's two protector functions (`check_body_026g.py`'s `LEFT_OVER`, part 2g's): stack addresses and a
+  return address in the original. Their readers are part 2g's to prove.
+- Of every check of `calls_026g.py`: a word the original never wrote, and two addresses inside the exes' own room. In 500
+  rows of each of the three that hides no word.
+- In the tick's check, how far the ray of a use reaches: patch 23's reaches further than the original's, and has its own
+  check.
+
+Settings: none of the console is read in these parts, and no number of the Rust stands for a word the game loads (see the
+plan's section of 2k). A fuse's end is put on a grid of 50 ms from the world's first step: the 50 is a number in the
+original's code too (0x30A153 to 0x30A167), the first step its world's word (+18FBCh), which the Rust reads.
+
+What a tick costs, in instructions (`cost_026g.py` and `count_calls_026g.py`: a check's rows under Unicorn, every
+instruction between a call and its return counted, what the check answers itself left out). The middle call of 40 rows:
+
+| | stock exe | the fixes alone | the first speed changes and the direct calls (291893ee10) | with the input's and the step's (6102e68e81) |
+|---|---|---|---|---|
+| a step of the world, before its bodies go (0x2DA9A0) | 5,013 | 12,670 | 12,095 | 10,121 |
+| a tick (0x2DAA60) | 2,415 | 6,549 | 5,876 | 5,876 |
+| an input (0x2D86E0) | 2,173 | 5,479 | 5,730 | 3,858 |
+| a stand after the step (0x2D93A0) | 1,273 | 1,779 | 1,548 | 1,548 |
+| a landing (0x2D8220) | 4,245 | 5,094 | 5,094 | 5,094 |
+| the hands (0x2D7650) | 124 | 389 | 483 | 483 |
+
+An input and the hands took more with the merged branch than before it (251 and 94); which of its changes does that is
+not found. The last column: an input looks up what is at hand only when one of its keys changed, the catch rule's state
+is copied for its own match only, and a step's speed does not look up the health it drops.
+Of a tick in the last exe (mean 5,872): the modifiers' sums 1,448 and `apply_modifier` 323, the body 1,145 and its parts'
+kits 109, the tick's own code 659, the drugs' walk 207, the clips 203, the gun in hand 139, the weapon statistics 178,
+the weight 126. No `memcpy` is left in it (346 before). Of an input (mean 4,840): what is at hand, sought again for each
+key, 1,170; a `memset` of the input's own code 380; a `memcpy` in `catch_battery::of_player` 377; the artefact carry 660.
+
+With a full list of inputs (128, patch 318; the check's rows have up to four), a step takes more by 997 in the stock exe,
+by 1,396 with the fixes alone and by 839 with the search that goes on where the last one ended.
+
+What players have today: the same rows through revision 118's exe (50 of 80 rows, those it gets through under Unicorn),
+every instruction of a tick counted for the hook of the game's code that led to it (`cost_026g.py --sites` with revision
+118's own table of sites). A tick is 8,791 instructions there, 1,799 in the stock exe and 6,322 in this branch's first exe (13363dcc65, before the
+changes for speed):
+
+| Where in the game's tick our code hangs | Instructions |
+|---|---|
+| `battery.carrier_tick` (0x2DAAD3): nine patches in a row (the battery's progress, the artefacts' skills twice, Forest Protection's glow, the Keeper, the weapon statistics, the technical skills, Toxic Smoke, the overdose) | 2,113 |
+| `medical.regenerate` (0x32A53F), once for each part of the body | 1,975 |
+| the game's own code | 1,912 |
+| the modifiers' sums: `artefact.shared_modifier` 1,013, the hook at `apply_modifier` +8Dh 431, `artefact.own_modifier` 205 | 1,649 |
+| `carry.tick` (0x2DAAC1) | 363 |
+| the pools of the body (`artefact.begin_pools`, `end_pools`) | 262 |
+| the stagger's hook (0x2DBD89) | 196 |
+| `freeze.player_tick`, `pickup.tick_active`, the rest | 320 |
+
 ### Found
 
 - `game-core`'s `walk::tests::a_step_is_as_long_as_its_clip_up_to_a_length` fails (`crates/game-core/src/walk.rs:61`):

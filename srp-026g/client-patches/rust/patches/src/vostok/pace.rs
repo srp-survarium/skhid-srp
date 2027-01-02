@@ -83,7 +83,7 @@ impl Mover<'_> {
             } else {
                 Forward { wanted: walks, least: least_of_walks }
             };
-            (forward, medical::speed(self.player, self.thread).0)
+            (forward, medical::drug_speed(self.player, self.thread))
         };
         of_steps(forward, &self.kit(), drug)
     }
