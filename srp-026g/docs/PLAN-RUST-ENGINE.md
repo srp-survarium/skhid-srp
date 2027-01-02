@@ -772,6 +772,27 @@ and every tick played again (#5145).
   where the game has each thing: when the match is ready (`match_setup::at_start`, at `match_core.insert`: the place for
   every table that is fixed with the roster and the map; today the world's gravity alone), and for a gun and its rounds
   where one of that name is first met (below). A late joiner's tables have no hook yet: no table needs one today.
+  - *Settings are of the setup* (2027-01-02, from the replays: a console setting's word in the exe's data holds the
+    exe's default only until the game reads `startup.cfg`; a port that wrote the default as a constant computed what
+    revision 118 does not). Of the 237 console variables the exe has, 44 are read by code that is Rust now. Those a
+    match computes with are read once, where the match starts (`match_setup::at_start`), from the game's own words,
+    into one row of the setup, and the rules take that row as an argument: no constant in Rust stands for one, and
+    every game of a match has the same values by construction, as it has the same roster. They are:
+    - the jumps: `jump_prepare_interval_length` (0.1 in the exe, 0.040 in the game), `short_jump_transition_time`,
+      `long_jump_speed_factor`;
+    - a shot: `dispersion_bullet_sigma`, `dispersion_buckshot_sigma`, `ammo_switch_delay`;
+    - what a player may use: `usable_objects_detection_distance` (2 in the exe, 1.80 in the game);
+    - the character controller's 28 (`cc_step_height` 0.6 and 0.80, `cc_wall_full_slide_dot` 0.9 and 0.50,
+      `cc_wall_slide_bouncing_factor` 0.001 and 0.080, the other slides, slopes, margins and speeds);
+    - not a match's (a view's, read where they are used): the tracer's exposition, the hands' and fingers' transition
+      times, the hit mark's factor; the legs' two (`ik_foot_capsule_radius`, `ik_adjust_hip_position`) are a match's
+      only if the feet a world saves hang on them, which is to be read with the turn's record.
+    The original read each word where it used it, every time. A setting changed on a console in the middle of a match
+    so changed what that one game computed from its next use on, and its world parted from the others'. With the row
+    the setting is fixed for the match: a change takes effect at the next match's start. None of the setup's parts
+    that are built reads a setting yet (the bullets take their rounds and guns); the row is added with the first rule
+    that takes one of these, and a check of such a rule sets the word to another value before the match starts, so a
+    constant fails it.
 - **A kept world is in two places until the last part.** `match_host::OURS` names the parts that are Rust's (the nine of
   `match_state::world::Part`: heads, items, rest, trees, bullets, statistics, objects, rules, effects); it is the one switch.
   The game's kept state stays, and the game still decides which state it makes and which it goes back to. Each of the game's
