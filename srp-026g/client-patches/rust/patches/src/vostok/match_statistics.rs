@@ -207,13 +207,15 @@ fn cell_or(place: u8, kit: u8) -> Option<Cell> {
     (place != NOBODY).then(|| cell(place, kit))
 }
 
-/// The game makes them, in their memory.
+/// The game makes them, in their memory. Nobody is in a match yet: the original's constructor leaves who is as the memory
+/// was (0x2F4B40..0x2F4C11 write no +31C4h), and a world has it (docs/PLAN-RUST-ENGINE.md, Differences).
 pub fn make(ctx: &mut Context<'_>) {
     // SAFETY: at the constructor's start EDI is its memory, a handler's. The batteries' code of the game told its events to
     // a function of its own; now there is none.
     let kept = unsafe {
         let shared = site::statistics_make::statistics(ctx).expect("statistics: their memory");
         shared.victory_items().counter().write(0);
+        shared.active().write(0);
         let deliveries = Deliveries::of(shared);
         deliveries.begin();
         deliveries.clear();
@@ -268,6 +270,8 @@ pub fn start_match(ctx: &mut Context<'_>) {
         Place::all().for_each(|place| kept.tell(place));
         kept.shared.set_options(options);
         kept.shared.winner().write(UNDECIDED);
+        // Nobody is in it yet: only a team match's rule says who is (docs/PLAN-RUST-ENGINE.md, Differences).
+        kept.shared.active().write(0);
         kept.shared.places().write(read(options.expect("statistics: a match's options").places()));
         let Some(first) = core.rules_begin() else { return };
         let rules = core.rules_end().and_then(|end| end.index_from(first)).unwrap_or(0);
