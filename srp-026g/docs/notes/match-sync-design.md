@@ -16,7 +16,7 @@ link already runs in (what came is handed on; the queue is sent).
 | What | How much | How often | From |
 |---|---|---|---|
 | Messages down | 20 ids (0xE3..0xF6); a relay is 10 or 11 bytes | up to 400 a second at 20 players, in 50 to 70 datagrams | the link's benchmark, RUST-CLIENT-WORK 2027-01-02 |
-| A set time (0xE5) | 7 bytes | up to 5 copies, 150 ms apart, for each sync | `game.rs` `SET_TIME_EVERY`; N sync_core.md 3.5 |
+| A set time (0xE5) | 7 bytes | up to 5 copies, 150 ms apart, and one more with the world: 2 to 6 for each sync (2 in two of three) | `game.rs` `SET_TIME_EVERY`; counted in 369 recorded matches (section 11) |
 | A ping (0xE6) | 4 bytes | one a second | `game.rs` `PING_EVERY` |
 | A world down (0xE8) | 25,426 bytes the median, 30,768 the largest at 16 places; 0xF000 at most | once a sync: the first, each resync (the server allows 4 a minute) | world-rows-format.md 5; `RESYNCS_PER_MINUTE` |
 | Reports up | a hash 5 bytes, 20 a second; a keep-alive a second; a time reply 6 bytes a second and one per 0xE5 | every send pass | R 0x27CBF0 |
@@ -70,7 +70,16 @@ Beside the families (R): an id outside the table is logged (0x27A644); and the d
 message into the game's journal when the journal records (0x27A6FC..0x27A729, the writer 0x279480).
 
 Reconnect has no message of its own. The lobby's order reaches `connect_to_match` again and a connection starts from
-0xD8; the server's side is `game/reentry.rs` and `game/rejoin_window.rs` (not read for this note).
+0xD8. On the server (R `game.rs`, `game/reentry.rs`, `game/rejoin_window.rs`): the 0xD8 replaces the place's old
+connection with a new one whose generation starts before the first; 0xD9 gets a new 0xE4 with the roster as it is;
+after the 0xDA the entry may be held until the others have played the place's last leave (2 s at most); then the
+first generation's 0xE5 copies, the 0xE5 with the held relays and the 0xE8. A returning player gets no 0xE9 of its
+own. A first join differs by its own 0xE9 after the load; a late join by the proposal the others get first. Nothing
+comes between 0xE4 and 0xDA. So the session needs no state of its own for it.
+
+`connect_to_match` returns at once when the match it is asked for is the one the options hold (R 0x21BEBC..0x21BED5:
+the third argument against the match client's options +577B0h, which only the 0xE4's deserialize writes). So the
+session's `Connect` is raised at 0x21C07C, where a connection really starts, not at the lobby's order.
 
 ## 3. The seam
 
@@ -86,8 +95,7 @@ reader, EAX the id), and not one call earlier in the link's hand-over. Two reaso
 - The journal. A message handled must still leave by the common exit 0x27A6FC, which records it (R). The site gets a
   second exit there (`handled@0x27A6FC`, the reader's cursor at the message's end) beside `refused@0x27A72C`.
 - The link is not the only caller. The engine's own transport calls the same function while it is the default (N
-  match-link.md). And the handlers run under the journal's playback: they test for it themselves (R 0x27BEBC, 0x27C743,
-  0x27A7DE). How srp's replays reach them was not read (section 11).
+  match-link.md). And the game's own journal calls it when it plays a journal back (section 3.6).
 
 The handler parses the message once into `Server<'msg>` and gives it to the machines. A family that is Rust's leaves by
 `handled`; any other goes on into the game's own case. When the last family has moved, the function is replaced whole.
@@ -134,9 +142,30 @@ native code is trapped.
 | Data | Owner | Until |
 |---|---|---|
 | The phase, the generations, the ping owed, the report timers, the upload | `sync::State`, kept beside the link by `vostok` | for good |
-| +1F1C64h, +1F1C68h | written by the host from the session while a native reader is left (the dispatcher's cases, 0x27B59E, 0x27C006) | the step that retires the last reader |
+| +1F1C64h, +1F1C68h | written by the host from the session while a native reader is left (the dispatcher's cases, 0x27B59E, 0x27C006). Other native writers of +1F1C64h: the constructor (0x219BC0) and `network_client::unload` 0x27B4B0 (:= 0 at 0x27B53D, with the own place := FFh and the core := 0), which step 0's comparison has to expect | the step that retires the last reader |
 | The own place, the roster's size, the world's time now, the clock | the game. Read at the boundary and handed in with the event | their parts are Rust |
 | The world's bytes up and down | the two buffers of section 8 | for good |
+
+### 3.6 Replays
+
+Two unrelated things are called a replay (all R):
+
+- **The game's own journal** (`-replay_journal`). The network client's constructor then builds
+  `journaling::match_client` (0x219BB1, its constructor 0x2791F0, vtable 0xA083D8) in place of the live match client
+  (0x219C45), and binds 0x27A300 into it the same way (0x219C81..0x219CC5). The journal's reader 0x279570 is one of
+  the network world's hand-over functions; it reads the recorded messages and calls 0x27A300 for each, a run of them
+  in one call, so the site 0x27A31F is passed for every replayed message. What the game sends is dropped in the
+  client object (its connect 0x122350 and ports 0x2DED60 return at once, its enqueue 0x2791A0 only sets the byte +4).
+  The handlers' tests for playback (0x27BEAE..0x27BFB0, 0x27C73A, 0x27A7D5, 0x27C201): the 0xE4's handler does not
+  return until the match core exists, so the load and `on_match_ready` run inside it; an own 0xEA skips
+  `discard_playing_order`; `close_current_match` ends the process; the statistics are not counted.
+- **srp's replays** (`.sur` files, `-match_replay`). The game builds a `replay_network_client` (0x1EBF8C, vtable
+  0x9FF344) that applies the records straight to the core. There is no `network_client` and no match client, and
+  0x27A300 is never reached.
+
+So T5 runs, in shadow or for real, only when the match client at nc+1F1C48h is the live class (vtable 0xA08864):
+never in an srp replay, where the site is not reached, and not under the journal's playback, where there is no link,
+the level is built inside the 0xE4 and a close ends the process.
 
 ## 4. The machines
 
@@ -289,7 +318,6 @@ Each is called from Rust as an action, through `vostok`. None is called from ins
 | Close the match | `close_current_match` 0x27A790 (ECX the client, the reason): the lobby told, `on_finish_match` 0x1F96F0, the results 0x29AAF0 | the client | the lobby (T8) and the interface are Rust |
 | The view after a leave | the client's vtable +4Ch, +5Ch, +64h (R 0x27C776..0x27C79D) | the client | the camera is Rust |
 | The journal's record of a message | 0x279480, by leaving through 0x27A6FC | the reader | replays are Rust |
-| A message counted | `register_message_in_stats` 0x27C1F0 (EDX the client, EAX the outcome) | the client | its reader is known (section 11) |
 
 ## 6. The order
 
@@ -298,7 +326,7 @@ match, one with the family in Rust and one without, and the server compares what
 
 | Step | What moves | Needs | What proves it | Native code it retires |
 |---|---|---|---|---|
-| 0 | The parse and the machines in shadow: every message parsed, every transition computed, nothing acted on. After each native handler the session is compared with +1F1C64h, +1F1C68h and the world's frozen byte | T4 | a played match with no `match_sync: shadow differs` line; a Unicorn check that every original handler's state change is the transition's | none |
+| 0 | The parse and the machines in shadow: every message parsed, every transition computed, nothing acted on. After each native handler the session is compared with +1F1C64h, +1F1C68h and the world's frozen byte. Only with the live match client (section 3.6) | T4 | a played match with no `match_sync: shadow differs` line; a Unicorn check that every original handler's state change is the transition's | none |
 | 1 `time` | 0xE6 and its 0xDB, 0xE7, 0xE1 | 0, the link | the server's round trips and clock corrections of the two games alike (its log); no keep-alive gap | `process_ping` 0x27B770, `process_clock_offset` 0x27B7F0, the stretch 0x27CE02..0x27CF28 |
 | 2 `hash` | 0xDF: the timer and the decision. The number stays native | 1 | the server sees a report for the same ticks with the same numbers from both games; no "starved" line | the stretch 0x27CD3C..0x27CE02; patch 3's byte |
 | 3 `upload` | 0xF6, the chunks, the first world at ready | 2 | `world-check` over the match's recorded uploads; an upload's tick and CRC equal to the control's report of that tick; the chunk count in the server's log | patch 4's NASM (304 lines) and its two jumps; patch 211's hook; the stock case 0x27A4F4..0x27A644 and `on_hash_mismatch` 0x325A60 (R: its one caller is 0x27A632) |
@@ -419,6 +447,10 @@ microseconds, the hand-off is one and large: the whole packed buffer goes to a w
   the game's until T6 sends them.
 - **T8, the lobby.** The order to connect (host, port, match, session) comes in as `Connect`; "left the match" goes
   out as an action, which the game's `discard_playing_order` carries out today.
+- **The message statistics** (`register_message_in_stats` 0x27C1F0, R): it counts only when the console variable
+  `net_stats_match_enabled` is set (the byte 0x1F1D9EA, 0 by default), and its one reader is
+  `network_client::draw_match_stats` 0x27F780, drawn only with `-net_stats`, which nothing passes. Rust does not call
+  it; it retires with step 4. Nothing changes for a player.
 - **The per-tick protocol and a clock the game steers** (section 7): a change of protocol, in no package of the plan.
 - **The options' parse and the level's load**: a native effect here; the interface's and the resources' parts.
 
@@ -445,18 +477,36 @@ Each gets its row in the engine plan's Differences when its step is built.
 | Where the one parse lives | `net-protocol`, taking `srp-validate`'s message rules in, and the server uses that same definition: no second copy of a rule stays in `srp-validate` or `match_msgs`. The step that moves a family says which files lose their own parse |
 | The unpacked world's bound after the switch | The state's constant, taken from `match-state` by name; no number of this design's |
 | The late join's NASM and C (step 7) | A package of its own after T5 |
-| A late copy of an older 0xE5 after a newer one | Skipped: a stale generation must not set the clock again. A Difference. Counted first: step 0 logs every such arrival, and the recorded matches are read for 0xE5s out of generation order; if it happens in real matches, how often and what the original's clock then did is reported before the skip goes in |
+| A late copy of an older 0xE5 after a newer one | Skipped: a stale generation must not set the clock again. A Difference. Counted (below); step 0 still logs every such arrival |
 | What is built when | Nothing of T5 before the link has carried a match. Then step 0 alone (shadow), over recordings where that is possible and in a headless match; its disagreements are reported before step 1. The three things not read (1 to 3 below, with the server's reconnect code) are read before step 0 |
+
+The count of 0xE5s out of generation order, in the recorded matches of this machine (every datagram in and out of
+each place, with the server's time: 220 live matches of revisions 107 to 110 and 149 local ones):
+
+| | Live | Local |
+|---|---|---|
+| Connections with a set time | 463 | 156 |
+| 0xE5 sent, generations | 1,938 in 761 | 369 in 172 |
+| A newer generation after an older on one connection | 294 | 16 |
+| The shortest time from the older's last 0xE5 to the newer's first | 43 ms (40 under 500 ms; the median 17 s) | 107 ms |
+| An older 0xE5 acked, or answered by its 0xDB, after a newer one | 0 | 0 |
+| The server sent out of generation order | 0 | 0 |
+
+The server sends a copy only in the stage of the current generation and recalls none that is on its way, and the
+game takes a unique message it has not seen whatever its age. So a stale arrival needs a line that delays a datagram
+by more than that gap; none is seen in 310 successions. What the recordings cannot show: the arrival order when the
+game's own datagrams were lost, and what the clock did. The original would set the clock and empty the history
+again and answer with an echo the server no longer keeps.
 
 ## 12. Open
 
-1. How a replay feeds the dispatcher (`vostok::journaling::match_client`, `replay_link_026g.asm`) was not read. The
-   design assumes it calls 0x27A300 and drops what is sent. Until that is read, T5's families are off in a replay.
-2. Who reads what `register_message_in_stats` counts (0x27CF60 refreshes something every 500 ms: N match.md 2.3). Kept
-   as an effect until known.
+1. How a game comes back to the match it still holds: `connect_to_match` returns at once for the match its options
+   name, and nothing read resets that field, yet live games have come back to the same match within seconds. To be
+   read before step 6.
+2. (Read: section 9, the message statistics. 0x27CF60 is the lobby's send of its queue every 500 ms, not a refresh of
+   statistics.)
 3. `on_connected_to_match` 0x219FF0: only its error branch was read.
-4. The late copy of an older 0xE5 after a newer one was taken: the original takes it and sets the clock again (patch
-   278 only keeps the newer generation). Skipping it would be a further Difference; not decided.
+4. (Decided and counted: section 11.)
 5. The world's bound after the switch (a constant of the state lane), whether 128 chunks is the right bound of a
    packed upload at 20 places, and what packing and unpacking cost in instructions.
 6. Whether srp's reports (receipts, client reports, the executable) get ids of their own at the switch, as the chunk
