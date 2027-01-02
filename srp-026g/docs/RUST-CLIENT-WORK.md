@@ -80,6 +80,90 @@ Also: `cargo check` of the patches crate (i686) and of `game-core`, `recoil`, `w
 - The numbers a check tells differ from the plan's sections of 2026-12-24 (2a: 104 where the section says 131): later
   parts moved functions from one check to another.
 
+### Parts 2g to 2j, the code that is gone and the hooks' entries (2027-01-02)
+
+On branch `fix/theseus-match-bodies`. The exe is of commit 8e6d4f24df (SHA-256 `f36995b3…3e93`); what came after it
+changes checks and documents, and three lines of `game-core` that clippy refused: the exe of 850010e6a6, built again,
+is the same file byte for byte. Each check ran once, the
+original exe against the built one on one CPU, 20,000 rows each:
+
+| Part | Check | Rows | Differ | Told |
+|---|---|---|---|---|
+| 2g | `check_body_026g.py` | 20,000 | 0 | 120 of 120 |
+| 2g | `check_player_hit_026g.py` | 20,000 | 0 | 173 of 173 |
+| 2g | `check_armour_026g.py` | 20,000 | 0 | 51 of 51 |
+| 2h | `check_bullet_flight_026g.py` | 20,000 | 0 | 683 of 683 |
+| 2h | `check_bullet_manager_026g.py` | 20,000 | 0 | 71 of 71 |
+| 2h | `check_blast_026g.py` | 20,000 | 0 | 58 of 58 |
+| 2i | `check_carried_026g.py` | 20,000 | 0 | 127 of 127 |
+| 2i | `check_artefact_base_026g.py` | 20,000 | 0 | 41 of 41 |
+| 2i | `check_artefact_kinds_026g.py` | 20,000 | 0 | 89 of 89 |
+| 2i | `check_artefact_container_026g.py` | 20,000 | 0 | 43 of 43 |
+| 2j | `check_match_statistics_026g.py` | 20,000 | 0 | 276 of 276 |
+| 2j | `check_respawn_rule_026g.py` | 20,000 | 0 | 115 of 115 |
+| 2j | `check_match_rules_026g.py` | 20,000 | 0 | 52 of 52 |
+| 2j | `check_batteries_026g.py` | 20,000 | 0 | 144 of 144 |
+
+On the same exe: `check_gone_026g.py` (nothing gets to the 754,442 bytes of 2,237 functions that are gone; 6,329,237
+places of ours looked at, 461 hooks in the place of the game's code) and `check_srp_modifiers_026g.py`, which builds its
+own exe of the tree (33 lines, all ok). `check_hook_entry_026g.py` on the tables of that commit: 1,201 entries, 54,005
+cases, 51,352 equal in everything compared, the rest in what it counts apart, no failure.
+`check_world_questions_026g.py` on it: ok; of 57,600 questions whether something is in a sensor 14,613 say yes and 2 are
+answered otherwise than by the original (those that only just touch; the check allows one in a thousand): the sensor's question is Rust's there
+again.
+
+Thirteen of the fourteen gave the same on the exe the merge left (3120219148), before anything was changed. What was
+found, each with its cause:
+
+- **A player made with armour stopped the game** (found by the first game started with this exe; the fix is that
+  lane's commit, taken in here). `Part::put_on` (`vostok/body/armour.rs`) asked the part for its kit, which goes from
+  the part to its body and from the body to its owner. `base_player`'s constructor gives the inventory its holder at
+  0x2D6E80, which puts every piece on, and tells the body whose it is only at 0x2D7064; `set_holder` has no other
+  caller. The original takes the kit of the wearer the inventory names (0x33F259..0x33F275), and only for a limb's
+  piece. `check_armour_026g.py` bound the owner before: most of its rows have the owner 0 while the pieces are put on
+  now. On the exe without the fix its first row stops.
+- **`check_match_statistics_026g.py` stopped the built exe in two kinds of rows**, and had not run since 2026-12-24.
+  Not the merge: two later parts made the statistics read what the game always has, and the check had not.
+  A death's two positions (patch 521 reads where the killer and the victim stand, for patch 165's tables;
+  `generate_killed_event` passes two float3s, 0x2DA278..0x2DA2B4 and 0x2DA438): the check passed 0. And where a
+  team's container stands (patch 513: by its first shape, as `usable_object::get_transform` 0x2F8440 does, which is
+  the +44h of the container's own table 0xA16D2C): the check answered that slot with a stand-in and had no shape.
+  Its rows are the game's now. The port is unchanged.
+- **`hook-entry` stopped at its first filtered hook.** `hooks_026g.py`'s filter has had no element index since the
+  modifiers' sum became Rust (patch 479); the check still read it, and on a tuple without that field the name is the
+  tuple's own method. Both indexed branches are out of the check: 1,201 entries, 54,005 cases, no failure.
+- **5,284 bytes of Bullet were alive that main's list has gone.** `physics.sensor_touched` (0x357C4E in
+  `ghost_object_contact_test` 0x357C20) went with the sensors' port, whose Rust asks `are_in_each_other` itself; the
+  function's one caller is a trap, but it lies outside the regions `gone_026g.py` looks at, so it and what only it
+  calls counted as alive. And `check_world_questions_026g.py`, which asks that function of both exes, compared the
+  original with itself there. The hook, its frame's field and its handler are main's again: the list is 754,442
+  bytes, main's ranges for Bullet, and the check asks Rust.
+- **The head pain (patch 229) has its rows against the original again**, in `check_srp_modifiers_026g.py`: whole hits
+  in both exes on this machine's CPU, over `check_player_hit_026g.py`'s rows with a face and a brain, in kits of the
+  wrapped helmet's set, of other sets, two lines, none and no packing. The built exe must leave what the original
+  leaves of the same row with the face's and the brain's shares into pain written as max(0, share + share x line)
+  beforehand: 4,000 rows, 1,806 with such a share, in 413 of which that makes another hit; none differs. The rest of that
+  check passes as before (33 lines).
+- **`tools/check cargo:client-body` failed**, because the server's crates reach `game-core` now and clippy refused
+  three of its lines (two closures it wants as `then_some`, a float with more digits than an f32 has: the same
+  number). They are as it wants them; no value changes.
+- The server uses one thing of `game-core`: the modifiers' 68 names (`crates/survarium/src/v026g/skills.rs`), which
+  are main's list word for word. Its other differences from main are comments.
+
+Read, and not a fault: at a spawn the original hands the kit change the whole word it was given for the place and ours
+the place. Every reader of it takes its low byte (`is_player_local` 0x27B550, `get_player` 0x27A980 and 0x26D660; the
+other rules' +60h and the statistics' +2Ch read nothing), and the other three bytes are leftovers of the respawn
+tick's frame in the original itself (it stores a byte at 0x316994 and pushes the word at 0x3169B5).
+
+The bots' gate, step 1 (`tools/check <name>`, one by one): `bot-routes` passes (a pass kept for the same inputs,
+`eeab1353a2ec`), `toolchain-enum-tags` passes; `cargo:client-body` failed on clippy's three lines above and was not
+finished again when this was written, nor were `cargo:mapdata`, `match-server-features` and `cargo:match-server`: the
+machine's queue held them for hours. Step 2 was not started.
+
+Not run: a game (that lane's), the 96-pair bench, replays. One reader who had not seen the port compared the entries
+of these parts that can run while a thing is made, loaded or taken down with the original's code, and found no second
+case of a thing asked for before it is bound; the entries it did not get to are named in the hand-back.
+
 ### Handoff
 
 Open before a merge: every check in the list above, on an exe of this branch; main's four checks named under "Found"
