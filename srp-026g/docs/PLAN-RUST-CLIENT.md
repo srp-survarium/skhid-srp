@@ -334,7 +334,7 @@ and the startup-memory entry in the work log.
 | T2 | the pure crates on the branch; nothing in the exe or the servers | T1 | peer protocol and prediction state | Shelved with the direct paths' pull requests (closed 2026-12-13). The peer machine, the rendezvous and their C oracles build and pass |
 | T3 | on the branch, the servers use it | T0 | shared protocol definitions | ACK, framing, tables, time and input codecs are `net-protocol`; next the control and snapshot/static-info envelopes, with T5 |
 | T4 | written and tested on the branch (patch 612); see the work log for what was run | T3 | match socket and transport | The owner's play; then the lobby's link with T8 |
-| T5 | planned | T4 | match protocol and synchronization | Replace native match dispatch/lifecycle |
+| T5 | designed, not built ([match-sync-design.md](notes/match-sync-design.md)) | T4 | match protocol and synchronization | Replace native match dispatch/lifecycle |
 | T6 | planned | T1, T2, T5 | input/history/rollback decisions | Prove stepping seam, then transfer timeline |
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
