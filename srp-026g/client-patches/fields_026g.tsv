@@ -4672,6 +4672,8 @@ survarium::native_player_input	size	0x8	size	an input's turn and keys, as the pl
 survarium::core_world	player_inputs	0x2FCC	ptr<survarium::player_input_list>	the players' inputs, a list a place (next_input_after 0x2DC4B4)
 survarium::player_input_list	size	0x480	size	a place's list (lea eax,[eax+eax*8] / shl eax,7 at 0x2DC4BD)
 survarium::player_input_list	oldest	0x4	ptr<survarium::player_input_node>	its oldest input, 0 for none (0x2DC4C3)
+survarium::player_input_list	count	0x0	u32	how many inputs it has (its constructor 0x2D5317)
+survarium::player_input_list	newest	0x8	ptr<survarium::player_input_node>	its newest input, 0 for none (its constructor 0x2D5324)
 survarium::player_input_node	rotation	0x8	u32	the turn of the input, two half floats (0x2DC541)
 survarium::player_input_node	actions	0xC	u32	its keys (0x2DC541)
 survarium::grenade_core	flies_in	0x148	ptr<vostok::physics::bullet_physics_world>	the physics world while it flies, 0 otherwise (throw 0x303C45, remove 0x303D88)
