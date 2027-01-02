@@ -5,7 +5,8 @@
 //! provides a second way to access engine memory.
 
 #![no_std]
-#![forbid(unsafe_code)]
+// One module has it, and says why: link::ring.
+#![deny(unsafe_code)]
 
 pub mod connection;
 pub mod link;

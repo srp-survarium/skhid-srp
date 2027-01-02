@@ -52,6 +52,7 @@
 mod inbox;
 mod mail;
 mod outbox;
+pub mod ring;
 #[cfg(test)]
 mod tests;
 

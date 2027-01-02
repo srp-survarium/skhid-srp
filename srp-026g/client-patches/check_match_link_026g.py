@@ -13,9 +13,11 @@ What is checked, in the built exe under Unicorn:
 - a datagram from another address is not the server's; the ports' probe goes to the port named;
 - the lobby's link, which calls the same engine connect and disconnect with its own engine client, is left to the
   game's own code, before a match and while a match is on the link;
+- every call on the socket after its connect is made on the network thread, which closes it too;
 - a logic thread that is away 300 ms: the network thread sends the last datagram again, and not before;
+- what an earlier connection's socket still read is not the next one's;
 - the server's kick reaches the disconnect function with the engine's reason 4, and the socket is closed
-  only after a later look of the network thread; the game's own leave says 0xFA and closes at 0xFB.
+  at the network thread's next turn; the game's own leave says 0xFA and closes at 0xFB.
 
     python3 check_match_link_026g.py <original survarium.exe>
 """
@@ -67,6 +69,7 @@ SERVER, PORT = (10, 1, 2, 3), 27016
 # The made-up boost functions: each one's table of {manager, invoker}, its invoker a stub.
 FUNCTIONS = {"connected": 0, "message": 1, "disconnect": 2, "callers": 3}
 TICKS_PER_MS = 10_000
+LOGIC, NETWORK = 1, 2            # the two threads' ids
 # ESI at every entry: a register the hooks must keep, and the network world the hand-over's replayed
 # instruction reads (mov ecx,[esi+128h]).
 KEPT = SCRATCH + 0x1000
@@ -193,11 +196,12 @@ class Game:
             self.calls.append((name, args[0]))
         elif name == "sendto":
             address = bytes(emu.mem_read(args[4], 8))
+            assert self.thread == NETWORK, "the socket is the network thread's"
             assert args[0] == SOCKET and args[5] == 16 and address[:2] == b"\x02\x00", (args, address)
             self.sent.append((tuple(address[4:8]), struct.unpack(">H", address[2:4])[0], bytes(emu.mem_read(args[1], args[2]))))
             result = args[2]
         elif name == "recvfrom":
-            assert args[0] == SOCKET and args[2] >= 508 and self.read(args[5]) == 16, args
+            assert self.thread == NETWORK and args[0] == SOCKET and args[2] >= 508 and self.read(args[5]) == 16, args
             if self.arriving:
                 ip, port, data = self.arriving.pop(0)
                 emu.mem_write(args[1], data)
@@ -232,7 +236,7 @@ class Game:
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
 
-    def run(self, site, arguments=(), ecx=0, thread=1, esi=KEPT):
+    def run(self, site, arguments=(), ecx=0, thread=LOGIC, esi=KEPT):
         """Enters a hooked function at `site` as its caller does: the return address, then its stack arguments.
         Where it stopped (RETURN: it returned; a site's ON address: the game's own code goes on), EAX, and how
         many bytes of arguments were popped."""
@@ -264,10 +268,17 @@ class Game:
         self.emu.mem_write(at + 0x98, bytes([flags]))
         return at
 
+    def network(self):
+        """A turn of the network thread."""
+        assert self.run(NETWORK_TICK, (0,), thread=NETWORK)[0] == NETWORK_TICK_ON
+
     def frame(self, time):
-        """A frame of the game: the hand-over of what came, then the send of the queue."""
+        """A frame of the game between two turns of the network thread: the hand-over of what came, then the send
+        of the queue."""
+        self.network()
         assert self.run(DISPATCH) == (DISPATCH_ON, self.emu.reg_read(UC_X86_REG_EAX), -4)
         at, _, popped = self.run(FLUSH, (time,), ecx=HOLDER)
+        self.network()
         return at, popped
 
 
@@ -364,14 +375,15 @@ def check(game):
 
     # The logic thread is away: after 300 ms the network thread sends the last datagram again, and only then.
     game.ms(250)
-    assert game.run(NETWORK_TICK, (0,), thread=2)[0] == NETWORK_TICK_ON and not game.sent
+    game.network()
+    assert not game.sent
     game.ms(100)
-    assert game.run(NETWORK_TICK, (0,), thread=2)[0] == NETWORK_TICK_ON
+    game.network()
     assert game.sent == [(SERVER, PORT, bytes.fromhex("02 00 00 da"))] and not game.calls, (game.sent, game.calls)
     game.ms(40)
-    game.run(NETWORK_TICK, (0,), thread=2)
+    game.network()
     game.ms(40)
-    game.run(NETWORK_TICK, (0,), thread=2)
+    game.network()
     assert len(game.sent) == 1, "one sign of life in 300 ms"
     game.reset()
 
@@ -387,10 +399,11 @@ def check(game):
     game.reset()
 
     # The server closes the connection at once: the game is told with the engine's reason 4, the link is
-    # closed, and the socket is closed once the network thread has looked again.
+    # closed, and the socket is closed at the network thread's next turn.
     game.ms(16)
     game.arriving = [(SERVER, PORT, server_datagram(2, 3, b"\xfd"))]
-    assert game.frame(1516) == (RETURN, 4)
+    game.network()
+    assert game.run(DISPATCH)[0] == DISPATCH_ON and not game.sent
     assert ("disconnect", TRANSPORT + 0x70, 4) in game.calls, game.calls
     assert ("packet free", PACKETS + 0x800, POOL) in game.calls, "the input's packet goes back with the link"
     assert ("closesocket", SOCKET) not in game.calls
@@ -398,12 +411,12 @@ def check(game):
     assert game.run(IS_DISCONNECTED, ecx=HOLDER)[:2] == (RETURN, 1)
     assert game.run(IS_CONNECTED, ecx=HOLDER)[:2] == (RETURN, 0)
     game.reset()
-    game.ms(60)
-    game.run(NETWORK_TICK, (0,), thread=2)
-    assert not game.sent, "nothing is shown of a closed link"
-    game.ms(16)
-    game.frame(1600)
+    game.network()
     assert game.calls == [("closesocket", SOCKET)] and not game.sent, game.calls
+    game.reset()
+    game.ms(400)
+    game.frame(1600)
+    assert not game.calls and not game.sent, "nothing is done for a closed link"
     # A message for a closed connection is dropped and its packet given back.
     game.reset()
     late = game.packet(3, b"\xda", 0xFFFFFFFF, 500)
@@ -417,23 +430,39 @@ def check(game):
     assert (at, popped) == (RETURN, 0x14)
     game.reset()
     game.ms(16)
+    game.frame(2900)
+    # It connects again before the server answered: what the old socket read by then is nobody's, and that socket is
+    # closed when the new one is there.
+    game.reset()
+    game.arriving = [(SERVER, PORT, server_datagram(0, 0, bytes.fromhex("e3 88 69 88 69")))]
+    game.network()
+    assert connect()[0] == RETURN
+    game.reset()
+    assert game.run(DISPATCH)[0] == DISPATCH_ON and not game.calls, game.calls
+    game.ms(16)
     game.frame(3000)
+    assert ("closesocket", SOCKET) in game.calls, game.calls
     assert game.sent == [(SERVER, PORT, bytes.fromhex("00 ff 00 d8 78 56 34 12 00"))], game.sent
     game.reset()
     at, _, popped = game.run(DISCONNECT, (TRANSPORT,))
-    assert (at, popped) == (RETURN, 4)
+    assert (at, popped) == (RETURN, 4) and not game.sent
+    game.network()
     assert game.sent == [(SERVER, PORT, bytes.fromhex("01 ff 00 fa"))], game.sent
     assert ("packet free", PACKETS, POOL) in game.calls, game.calls
     assert game.run(IS_CONNECTED, ecx=HOLDER)[:2] == (RETURN, 0)
     game.reset()
     game.ms(50)
-    assert game.run(DISPATCH)[0] == DISPATCH_ON and not game.sent, "within the idle time"
+    assert game.run(DISPATCH)[0] == DISPATCH_ON
+    game.network()
+    assert not game.sent, "within the idle time"
     game.ms(50)
     assert game.run(DISPATCH)[0] == DISPATCH_ON
+    game.network()
     assert game.sent == [(SERVER, PORT, bytes.fromhex("02 ff 00 fa"))], game.sent
     game.reset()
     game.ms(16)
     game.arriving = [(SERVER, PORT, server_datagram(0, 1, b"\xfb"))]
+    game.network()
     assert game.run(DISPATCH)[0] == DISPATCH_ON
     assert not game.calls, "the game's own leave is not told to the game"
     assert any(b"match link: closed, left" in line for line in game.lines), game.lines

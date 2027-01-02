@@ -68,8 +68,8 @@ Bounds and what happens at each:
 | 48 datagrams at once, one more a millisecond | The rest of the queue goes at the next send of the queue (a frame later) |
 | Four split messages under way | The one furthest behind is dropped and counted; its sender has to send it again whole |
 | A split message's parts | 255 of 501 bytes; a part past the first part's count, or of another id than the message began with, is refused and counted |
-| The mail (what came, until the game takes it): 256 KiB | The socket is not read while a datagram's worth does not fit; what waits there waits |
-| 64 datagrams read in one call | The rest is read a turn of the logic thread's loop later |
+| The mail (what came, until the game takes it): 256 KiB | Nothing is taken from the ring while a datagram's worth does not fit; what waits there waits |
+| 128 datagrams in each ring between the threads | Up: the datagram is lost, and what was in it goes again. Down: the rest waits in the socket |
 | Five seconds without a datagram | An open link closes (timeout); a link that is leaving gives the server up |
 
 ## What it costs
@@ -84,22 +84,28 @@ in a game.
 
 ## Threads
 
-- The logic thread owns the link, the socket and the mail. It reads the socket, takes the datagrams
-  and sends inside the game's own two calls a frame (`send_queued_packets`, and the engine's hand-over
-  of what came, which also runs while the logic thread waits for the renderer). No other thread reads
-  or writes any of it, and nothing waits on anything.
-- The network thread never touches the link. Twenty times a second it reads one stamp (when the logic
-  thread last ran the link). When that is 300 ms old (a game that loads or hangs; the original's own
-  bound, `send_heart_beat` 0x3798F4) it sends a copy of the link's last datagram, which the logic
-  thread leaves for it with the socket in one block (written under a count that is odd while it is
-  written; the reader takes its copy only when the count did not move). To the server the copy is a
+- The logic thread owns the link and the mail. It takes the datagrams and sends inside the game's own two calls:
+  the engine's hand-over of what came (`match_link.dispatch`), which runs every turn of the thread's loop, about one
+  a millisecond while it waits for the renderer (`Sleep(1)`, 0x1A55D); and the send of the queue
+  (`match_link.flush`), which the game calls only when a message waits or 100 ms passed (0x27CF2E), some 20 times a
+  second: the pace of its hash and its inputs, not of its frames.
+- The network thread owns the socket, from the order that hands it over to the one that has it closed: every call of
+  the system's on it is made there, as the engine's own transport makes them. It turns about once a millisecond.
+- Between them are two rings of 128 datagrams, one each way (`client_runtime::link::ring`): orders (this socket, this
+  datagram, close) and what came. An entry is filled and read where it lies, so a datagram of the server's is not
+  copied between the socket's call and the link's parse; the two counters and each entry have cache lines of their own.
+  Neither thread waits for the other. A full ring of orders loses the datagram, as the line might; a full ring of what
+  came leaves the rest in the socket (128 KB).
+- When the logic thread's last turn is 300 ms old (a game that loads or hangs; the original's own bound,
+  `send_heart_beat` 0x3798F4), the network thread sends the connection's last datagram again. To the server it is a
   double, which it drops, and a sign of life.
-- What is late by that: during a stall the server's datagrams wait in the socket and are acked when
-  the game is back, where the original's network thread acked them within 300 ms. The server sends
-  at most 100 datagrams past the newest acked one and then a keep-alive a second, so a stall of a
-  minute leaves under 90 KB in a socket buffer of 128 KB.
-- A socket is closed by the logic thread only after a later look of the network thread began, so no
-  look sends on a closed one.
+- What is late by that: during a stall the server's datagrams wait in the ring and are acked when the game is back,
+  where the original's network thread acked them within 300 ms. The server sends at most 100 datagrams past the newest
+  acked one and then a keep-alive a second, so the ring and the socket hold a stall of minutes.
+
+Why the socket is not the logic thread's (it was, at first): a played match at a machine's load of 50 spent 2,119 us
+on the socket's calls for each send of the queue and 3,207 us more on looks that found nothing, where the link's own
+work was 27 us. Under Wine a call on a socket is a round trip to the wineserver.
 
 ## What differs from the game's own transport
 
@@ -113,8 +119,6 @@ with its row in the plan's Differences:
 | Which ACK frees a message | One of the last eight datagrams it went in | Any datagram it went in, while the message is still the slot's |
 | How many datagrams go at once | Up to 127 in one flush (a world's upload) | 48, then one a millisecond, as the server paces its own: a copy of a datagram that comes 129 or more numbers late is taken for a new one by the server's reader |
 | How many ACK bytes a datagram carries | By an estimate the original keeps of what the server has | Back to the newest of the server's datagrams the server is known to know of (an ACK of ours that named it and all before it was itself acked) |
-| When a datagram goes | A turn of the network thread after the game's send of its queue | In the game's send of its queue |
-| When a datagram is read | By the network thread as it comes; handed on at the logic thread's next hand-over | At the logic thread's hand-over and in its send of the queue |
 | ACKs while the logic thread is away | Sent by the network thread | Late until it is back (above) |
 | A server that never confirms a leave | 0xFA whenever something comes from it, without end | Given up five seconds after its last datagram |
 | The link's statistics (`udp_match_stats`) | Counted by the transport | Not counted: the object is there, its transport's numbers stay 0 |

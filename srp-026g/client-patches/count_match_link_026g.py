@@ -5,10 +5,11 @@ The same recorded traffic (`link_bench --trace`: `Q` a message the game queues, 
 of the server's) goes through three machines, each with its own memory:
 
 - the link, in the built exe: the hooks of patch 612 on the made-up match client of check_match_link_026g.py,
-  ws2_32 a stub. A frame is the `match_link.enqueue` hook for each message queued, then the
-  `match_link.dispatch` hook (the socket is read, the datagrams are taken, what came is handed to the game's
-  functions), then the `match_link.flush` hook (the queue is sent). What a hook does between two reads of
-  the socket is the datagram's that the first read brought; the rest of the dispatch hook is the hand-over;
+  ws2_32 a stub. A frame is the `match_link.enqueue` hook for each message queued, a turn of the network
+  thread (the `match_link.network_tick` hook: the socket is read into the ring), the `match_link.dispatch`
+  hook on the logic thread (the datagrams are taken from the ring where they lie, what came is handed to the
+  game's functions), the `match_link.flush` hook (the queue is sent, into the other ring), and a second turn
+  of the network thread, which gives it to the socket;
 - the game's own transport whole, in the original exe (`--original`, or SRP_026G_EXE), from the same entries
   the link's hooks sit at down to the socket's functions and back up to the game's handler. The engine's
   network world, the engine's match client inside the game's, its asio client (with its connection) and the
@@ -271,7 +272,6 @@ class Machine(link.Game):
         self.datagrams = []             # every datagram this client sent
         self.fresh = 0                  # how many of them since the last datagram it was given
         self.completions = []           # the game's own: sends whose completion is to be called
-        self.takes, self.taking = [], None
         # The message table the match client makes (0x2792CC), a pool as its constructor makes it, and
         # the engine client's pool is that one.
         self.word(SSE2_AVAILABLE, 1)
@@ -319,11 +319,7 @@ class Machine(link.Game):
         elif name == "assertion":
             raise AssertionError("the game asserts: " + " / ".join(self.text(at).decode("latin-1") for at in args[4:8] if at > 0x10000))
         else:
-            if name == "recvfrom":          # the link reads its socket: what it did since the last read was the datagram's
-                if self.taking is not None:
-                    self.takes.append(self.count() - self.taking)
-                self.taking = self.count() if self.arriving else None
-            elif name == "sendto":
+            if name == "sendto":
                 self.sent_datagram(bytes(emu.mem_read(args[1], args[2])))
             return super().stub(emu, address, size, _)
         emu.reg_write(UC_X86_REG_EAX, 0)
@@ -434,26 +430,20 @@ class Link(Machine):
             packet = self.packet(message)
             cost["queued"].append(self.counted(lambda: self.hook(ENQUEUE, (packet,), HOLDER)))
         self.arriving = [(SERVER, PORT, datagram) for datagram in self.given(datagrams, every)]
-        # The turn's hand-over, in which the socket is read, then the send of the queue. What a hook did
-        # between two reads of the socket was for the datagram the first brought (an exe whose send of the
-        # queue reads too is counted the same way).
-        for part, site, arguments, ecx, to in (("handed", DISPATCH, (), 0, DISPATCH_ON),
-                                               ("send", FLUSH, (GAME_TIME + ms,), HOLDER, RETURN)):
-            self.takes = []
-            whole = self.counted(lambda: self.hook(site, arguments, ecx, to))
-            assert self.taking is None, "a hook reads the socket until nothing is there"
-            cost["taken"].extend(self.takes)
-            cost[part].append(whole - sum(self.takes, NONE))
-        assert not self.arriving, "a frame's datagrams are read in its hand-over"
-        cost.whole = cost.sum("queued", "taken", "handed", "send")
+        cost["turns"].append(self.counted(self.network))
+        assert not self.arriving, "a frame's datagrams are read in one turn"
+        cost["handed"].append(self.counted(lambda: self.hook(DISPATCH, to=DISPATCH_ON)))
+        cost["send"].append(self.counted(lambda: self.hook(FLUSH, (GAME_TIME + ms,), HOLDER)))
+        cost["turns"].append(self.counted(self.network))
+        cost.whole = cost.sum("queued", "turns", "handed", "send")
         return cost
 
     def close(self, ms, seq, every):
         """The server closes the connection at once (its 0xFD): the link's line of what it refused."""
         self.counter = (CLOCK_MS + ms) * TICKS_PER_MS
         self.arriving = [(SERVER, PORT, datagram) for datagram in self.given([bytes([seq, 0, 0, 0xFD])], every)]
+        self.network()
         self.hook(DISPATCH, to=DISPATCH_ON)
-        self.hook(FLUSH, (GAME_TIME + ms,), HOLDER)
         line = next(line for line in self.lines if b"match link: closed" in line).decode().strip()
         return line[line.index("refused"):]
 
@@ -822,7 +812,9 @@ def replay(original, built, path, every, frames):
     assert len(every_part(whole, "call")) == len(every_part(whole, "run")) <= len(queued) + 1
     rows = (
         ("a frame", [cost.whole for cost in costs[whole]], [cost.whole for cost in costs[own]], [cost.whole for cost in costs[rust]]),
+        ("  of it on the logic thread", a_frame(whole, "call", "send call", "dispatch"), None, a_frame(rust, "queued", "handed", "send")),
         ("a frame with nothing queued, nothing arriving", idle[whole].whole, idle[own].whole, idle[rust].whole),
+        ("  of it on the logic thread", idle[whole].sum("call", "send call", "dispatch"), None, idle[rust].sum("handed", "send")),
         ("  less the first turn of the network thread, an empty one", idle[whole].whole - idle[whole]["turns"][0], None, None),
         ("a message queued", queued, every_part(own, "queued"), every_part(rust, "queued")),
         ("  the game's call: an order made and posted", every_part(whole, "call"), None, None),
@@ -834,10 +826,10 @@ def replay(original, built, path, every, frames):
         ("  the order's run: the queue, its datagrams to the socket", every_part(whole, "send run"), None, None),
         ("  a datagram's completion", every_part(whole, "sent"), None, None),
         ("  the order's end, on the logic thread", every_part(whole, "send end"), None, None),
-        ("a datagram taken", every_part(whole, "taken"), every_part(own, "taken"), every_part(rust, "taken")),
+        ("a datagram taken", every_part(whole, "taken"), every_part(own, "taken"), None),
         ("a message handed to the game's handler", every_part(whole, "handed"), None, None),
         ("  its response's end, on the network thread", every_part(whole, "ended"), None, None),
-        ("the hand-over, a frame", a_frame(whole, "handed", "ended"), None, every_part(rust, "handed")),
+        ("the hand-over, a frame (the link's with the taking)", a_frame(whole, "handed", "ended"), None, every_part(rust, "handed")),
     )
     for title, view in VIEWS:
         print(f"  {'instructions, ' + title:<58}{WHOLE:>28}    {OWN:>28}    {'the link (Rust)':>28}")
@@ -845,14 +837,15 @@ def replay(original, built, path, every, frames):
         for name, *cells in rows:
             print(f"  {name:<58}" + "    ".join(f"{'':>28}" if cell is None else one(view(cell)) if isinstance(cell, Count)
                                                 else spread(list(map(view, cell))) for cell in cells))
-        # A datagram with its messages' hand-over: the game's own hands each message on by a response; the
-        # link in its dispatch hook, whose cost above an idle one's is shared by the frame's datagrams.
+        # A datagram with its messages' hand-over: the game's own takes it on the network thread and hands each
+        # message on by a response; the link reads it in a turn of that thread and does the rest in its dispatch
+        # hook. What each cost above an idle one's is shared by the frame's datagrams.
         if came:
             theirs = sum(map(view, every_part(whole, "taken", "handed", "ended"))) / came
-            nothing = view(idle[rust]["handed"][0])
-            ours = (sum(map(view, every_part(rust, "taken"))) + sum(view(cost["handed"][0]) - nothing for cost in costs[rust] if cost["taken"])) / came
-            print(f"  {'a datagram taken and its messages handed on':<58}{one(theirs)}    {'':>28}    {one(ours)}")
-        print(f"  {'a turn of the network thread with nothing to do':<58}{one(view(whole.turn()[0]))}")
+            above = lambda part, at: sum(view(cost[part][at]) - view(idle[rust][part][at]) for cost in costs[rust])
+            print(f"  {'a datagram taken and its messages handed on':<58}{one(theirs)}    {'':>28}    {one((above('turns', 0) + above('handed', 0)) / came)}")
+            print(f"  {'  of it on the logic thread':<58}{one(sum(map(view, every_part(whole, 'handed'))) / came)}    {'':>28}    {one(above('handed', 0) / came)}")
+        print(f"  {'a turn of the network thread with nothing to do':<58}{one(view(whole.turn()[0]))}    {'':>28}    {one(view(idle[rust]['turns'][0]))}")
     print(f"  datagrams sent: {len(whole.datagrams)}, {len(own.datagrams)} and {len(rust.datagrams)}; packets of the pool still out: "
           f"{whole.read(whole.read(TRANSPORT) + POOL_IN_USE)}, {own.read(POOL + POOL_IN_USE)} and {rust.read(POOL + POOL_IN_USE)}")
     handed = [collections.Counter(side.delivered) for side in sides]

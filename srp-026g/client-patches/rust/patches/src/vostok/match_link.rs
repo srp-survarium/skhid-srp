@@ -2,45 +2,31 @@
 //! here instead of the engine's own transport (`docs/notes/match-link.md`).
 //!
 //! Who owns what:
-//! - The **logic thread** owns the link, its socket, and what came for the game. It reads the socket,
-//!   takes the datagrams, sends, and hands the messages on, all inside the game's own calls of a
-//!   frame (the match client's send of its queue, and the engine's hand-over of what came). Nothing
-//!   of that is written or read by another thread, and nothing waits: [`LIVE`] is a lock only to
-//!   be a `static` and to stop, loudly, a call that comes back in while one is at work.
-//! - The **network thread** never touches the link. Twenty times a second it reads one stamp, when
-//!   the logic thread last ran the link. Only when that is 300 ms old (a game that loads, or hangs)
-//!   does it send a copy of the link's last datagram, which the logic thread left in [`SHOWN`] with
-//!   its socket: to the server a double, which it drops, and a sign of life. What is late then: the
-//!   server's datagrams of the stall wait in the socket and are acked when the game is back.
-//!
-//! The words two threads share are [`SHOWN`] (written by the logic thread alone) and
-//! [`NETWORK`] (written by the network thread alone), each on cache lines of its own.
+//! - The **logic thread** owns the link and what came for the game. It takes the datagrams, sends, and hands the
+//!   messages on, all inside the game's own calls (the match client's send of its queue, and the engine's hand-over
+//!   of what came). Nothing of that is written or read by another thread, and nothing waits: [`LIVE`] is a lock only
+//!   to be a `static` and to stop, loudly, a call that comes back in while one is at work.
+//! - The **network thread** owns the socket ([`wire`]): every call of the system's on it is made there.
+//! - Between them are two rings of datagrams, one each way, and the time of the logic thread's last turn.
 
 mod meter;
+mod wire;
 
 use self::meter::{Call, Meter, Part};
+pub(crate) use self::wire::network_turn;
+use self::wire::{Came, Orders, Socket, Winsock, resolve};
 use super::world::read;
 use super::{Context, Lock, Thread, ThreadId, clock::cycles, log, log::Piece, ui::c_string};
 use crate::raw;
 use alloc::boxed::Box;
+use client_runtime::link::ring;
 use client_runtime::link::{
-    Closed, Config, Host, Letter, Life, Link, MAX_DATAGRAM, Mail, Millis, Outgoing, Policy, Ports, Route, SLOTS,
-    SendError, Slot, State,
+    Closed, Config, Host, Letter, Life, Link, Mail, Millis, Outgoing, Policy, Ports, Route, SLOTS, SendError, Slot,
+    State,
 };
-use core::ffi::{CStr, c_void};
-use core::ptr::{NonNull, null, null_mut};
-use core::sync::atomic::{AtomicU32, Ordering::Acquire, Ordering::Relaxed, Ordering::Release, fence};
-
-/// How long the logic thread may be away before the network thread says "alive" for it: the
-/// game's own bound (three idle times, `send_heart_beat` 0x3798F4).
-const AWAY_MS: u32 = 300;
-/// How often the network thread looks.
-const LOOK_MS: u32 = 50;
-/// The most datagrams read in one call: what is left waits for the next, a turn of the logic
-/// thread's loop later.
-const READS: usize = 64;
-/// The socket's buffers, as the game's own (0x3F2679).
-const SOCKET_BUFFER: u32 = 128 << 10;
+use core::ffi::c_void;
+use core::ptr::NonNull;
+use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// What a connection is run by.
 const NOBODY: u32 = 0;
@@ -78,184 +64,6 @@ fn of_the_match(client: raw::MatchClient) -> bool {
     MATCH_CLIENT.load(Relaxed) == client.address()
 }
 
-/// ws2_32's functions, by GetProcAddress (the exe imports them by ordinal for its own sockets).
-#[derive(Clone, Copy)]
-struct Winsock {
-    socket: NonNull<c_void>,
-    bind: NonNull<c_void>,
-    close: NonNull<c_void>,
-    control: NonNull<c_void>,
-    option: NonNull<c_void>,
-    send: NonNull<c_void>,
-    receive: NonNull<c_void>,
-    resolve: NonNull<c_void>,
-    free: NonNull<c_void>,
-}
-
-impl Winsock {
-    fn get() -> Option<Self> {
-        // SAFETY: the exe's imports with NUL-ended names; ws2_32 is loaded for the game's own
-        // sockets (and started: WSAStartup) before any match, and never unloaded.
-        unsafe {
-            let mut module = (raw::engine_get_module_handle_a)(c"ws2_32.dll".as_ptr().cast());
-            if module.is_null() {
-                module = (raw::engine_load_library_a)(c"ws2_32.dll".as_ptr().cast());
-            }
-            if module.is_null() {
-                return None;
-            }
-            let function = |name: &CStr| NonNull::new((raw::engine_get_proc_address)(module, name.as_ptr().cast()));
-            Some(Self {
-                socket: function(c"socket")?,
-                bind: function(c"bind")?,
-                close: function(c"closesocket")?,
-                control: function(c"ioctlsocket")?,
-                option: function(c"setsockopt")?,
-                send: function(c"sendto")?,
-                receive: function(c"recvfrom")?,
-                resolve: function(c"getaddrinfo")?,
-                free: function(c"freeaddrinfo")?,
-            })
-        }
-    }
-}
-
-/// sockaddr_in.
-#[repr(C)]
-struct Address {
-    family: u16,
-    port: [u8; 2],
-    ip: [u8; 4],
-    zero: [u8; 8],
-}
-
-impl Address {
-    fn of(ip: [u8; 4], port: u16) -> Self {
-        Self { family: 2, port: port.to_be_bytes(), ip, zero: [0; 8] }
-    }
-}
-
-/// ADDRINFOA (x86).
-#[repr(C)]
-struct AddressInfo {
-    flags: i32,
-    family: i32,
-    kind: i32,
-    protocol: i32,
-    length: usize,
-    name: *mut u8,
-    address: *mut Address,
-    next: *mut AddressInfo,
-}
-
-/// A host's IPv4 address: its four numbers read here, or a name resolved by the system (which
-/// waits for the answer; a match server is named by its numbers).
-fn resolve(api: &Winsock, host: &CStr) -> Option<[u8; 4]> {
-    let mut ip = [0u8; 4];
-    let mut parts = host.to_bytes().split(|byte| *byte == b'.');
-    let numbers = ip.iter_mut().all(|part| {
-        parts.next().and_then(|text| core::str::from_utf8(text).ok()).and_then(|text| text.parse().ok()).is_some_and(|number| {
-            *part = number;
-            true
-        })
-    });
-    if numbers && parts.next().is_none() {
-        return Some(ip);
-    }
-    let hints = AddressInfo { flags: 0, family: 2, kind: 2, protocol: 17, length: 0, name: null_mut(), address: null_mut(), next: null_mut() };
-    let mut result: *mut c_void = null_mut();
-    // SAFETY: getaddrinfo of a NUL-ended host, our hints and result slot.
-    if unsafe { raw::engine_getaddrinfo(api.resolve, host.as_ptr().cast(), null(), (&raw const hints).cast(), &mut result) } != 0 {
-        return None;
-    }
-    let first = NonNull::new(result.cast::<AddressInfo>())?;
-    // SAFETY: getaddrinfo's own list (one complete node at least), read and then freed once.
-    unsafe {
-        let node = first.as_ref();
-        let ip = (node.family == 2 && node.length == size_of::<Address>() && !node.address.is_null() && (*node.address).family == 2)
-            .then(|| (*node.address).ip);
-        raw::engine_freeaddrinfo(api.free, first.as_ptr().cast());
-        ip
-    }
-}
-
-/// A nonblocking UDP socket of the link's own. Closed by [`Socket::close`] alone.
-#[derive(Clone, Copy)]
-struct Socket {
-    handle: u32,
-    api: Winsock,
-}
-
-/// What a read of the socket found.
-enum Read {
-    Datagram { len: usize, ip: [u8; 4], port: u16 },
-    /// Something that is no datagram of ours (too long, or the system's word of an earlier send).
-    Other,
-    Nothing,
-}
-
-impl Socket {
-    fn open(api: Winsock) -> Option<Self> {
-        // SAFETY: socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP).
-        let handle = unsafe { raw::engine_socket(api.socket, 2, 2, 17) };
-        if handle == u32::MAX {
-            return None;
-        }
-        let socket = Socket { handle, api };
-        // FIONBIO: _IOW('f', 126, u_long).
-        const FIONBIO: u32 = (1 << 31) | (4 << 16) | ((b'f' as u32) << 8) | 126;
-        let (mut on, any, size) = (1u32, Address::of([0; 4], 0), SOCKET_BUFFER);
-        // SAFETY: our socket; one u_long, a sockaddr_in and two ints of ours with their sizes.
-        let ready = unsafe {
-            for name in [0x1002, 0x1001] {
-                // SO_RCVBUF, SO_SNDBUF at SOL_SOCKET: a refusal leaves the system's own size.
-                raw::engine_setsockopt(api.option, handle, 0xFFFF, name, (&raw const size).cast(), 4);
-            }
-            raw::engine_ioctlsocket(api.control, handle, FIONBIO, &mut on) == 0
-                && raw::engine_bind(api.bind, handle, (&raw const any).cast(), 16) == 0
-        };
-        if !ready {
-            socket.close();
-            return None;
-        }
-        Some(socket)
-    }
-
-    fn send(&self, ip: [u8; 4], port: u16, bytes: &[u8]) {
-        let address = Address::of(ip, port);
-        // SAFETY: our socket, our bytes and sockaddr_in. A datagram the system does not take is one
-        // the line lost.
-        unsafe { raw::engine_sendto(self.api.send, self.handle, bytes.as_ptr(), bytes.len() as u32, 0, (&raw const address).cast(), 16) };
-    }
-
-    fn receive(&self, into: &mut [u8; MAX_DATAGRAM + 4]) -> Read {
-        let mut address = Address::of([0; 4], 0);
-        let mut size = 16;
-        // SAFETY: our socket, our bytes and sockaddr_in with their sizes.
-        let received = unsafe {
-            raw::engine_recvfrom(self.api.receive, self.handle, into.as_mut_ptr(), into.len() as u32, 0, (&raw mut address).cast(), &mut size)
-        } as i32;
-        if received < 0 {
-            // SAFETY: the exe's import; the socket call's error of this thread.
-            return match unsafe { (raw::engine_get_last_error)() } {
-                // WSAEMSGSIZE: longer than a datagram of ours, and gone. WSAECONNRESET: a port that
-                // did not take an earlier datagram; the next read goes on.
-                10040 | 10054 => Read::Other,
-                _ => Read::Nothing,
-            };
-        }
-        if size != 16 || address.family != 2 || received as usize > MAX_DATAGRAM {
-            return Read::Other;
-        }
-        Read::Datagram { len: received as usize, ip: address.ip, port: u16::from_be_bytes(address.port) }
-    }
-
-    fn close(self) {
-        // SAFETY: the socket is this value's alone; closed once.
-        unsafe { raw::engine_closesocket(self.api.close, self.handle) };
-    }
-}
-
 /// The low 32 bits of `n / d`, `d` not 0, by the processor's own division of 64 bits by 32 (the
 /// arena links no `__udivdi3`, and the clock is read several times a frame).
 fn divided(n: u64, d: u32) -> u32 {
@@ -282,134 +90,14 @@ fn now(thread: &Thread) -> Millis {
     Millis::new(divided(super::clock::counter(thread), per_ms))
 }
 
-/// What the logic thread shows the network thread: when it last ran the link, and the link's last
-/// datagram with where it went. Written by the logic thread alone, under a count that is odd while
-/// it writes; the network thread copies it and takes the copy only when the count did not move.
-#[repr(align(64))]
-struct Shown {
-    count: AtomicU32,
-    stamp: AtomicU32,
-    /// 0: nothing to send.
-    len: AtomicU32,
-    socket: AtomicU32,
-    send: AtomicU32,
-    ip: AtomicU32,
-    port: AtomicU32,
-    words: [AtomicU32; MAX_DATAGRAM / 4],
-}
-
-static SHOWN: Shown = Shown {
-    count: AtomicU32::new(0),
-    stamp: AtomicU32::new(0),
-    len: AtomicU32::new(0),
-    socket: AtomicU32::new(0),
-    send: AtomicU32::new(0),
-    ip: AtomicU32::new(0),
-    port: AtomicU32::new(0),
-    words: [const { AtomicU32::new(0) }; MAX_DATAGRAM / 4],
-};
-
-impl Shown {
-    /// The logic thread ran the link at `stamp`.
-    fn stamp(&self, stamp: Millis) {
-        self.stamp.store(stamp.get(), Relaxed);
-    }
-
-    /// The link's last datagram, or none (`len` 0) when the connection is over.
-    fn show(&self, socket: Option<&Socket>, ip: [u8; 4], last: &Last) {
-        // Odd while the words change; the reader's second read of the count sees that they did.
-        let count = self.count.load(Relaxed);
-        self.count.swap(count.wrapping_add(1), Acquire);
-        match socket {
-            Some(socket) if last.len != 0 => {
-                self.socket.store(socket.handle, Relaxed);
-                self.send.store(socket.api.send.as_ptr() as usize as u32, Relaxed);
-                self.ip.store(u32::from_le_bytes(ip), Relaxed);
-                self.port.store(u32::from(last.port), Relaxed);
-                for (word, bytes) in self.words.iter().zip(last.bytes[..last.len.next_multiple_of(4)].chunks_exact(4)) {
-                    word.store(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]), Relaxed);
-                }
-                self.len.store(last.len as u32, Relaxed);
-            }
-            _ => self.len.store(0, Relaxed),
-        }
-        self.count.store(count.wrapping_add(2), Release);
-    }
-}
-
-/// The network thread's own words: when it last looked and last sent, and how often it looked
-/// (which the logic thread reads to know that no look still holds a socket it wants to close).
-#[repr(align(64))]
-struct Network {
-    looked_at: AtomicU32,
-    sent_at: AtomicU32,
-    looks: AtomicU32,
-}
-
-static NETWORK: Network = Network { looked_at: AtomicU32::new(0), sent_at: AtomicU32::new(0), looks: AtomicU32::new(0) };
-
-/// The network thread's turn (`match_link.network_tick`): a look at the stamp twenty times a
-/// second, and a sign of life for a logic thread that is away.
-pub(crate) fn network_turn(ctx: &Context<'_>) {
-    if RUN_BY.load(Relaxed) != OURS {
-        return;
-    }
-    let now = now(ctx.thread()).get();
-    if now.wrapping_sub(NETWORK.looked_at.load(Relaxed)) < LOOK_MS {
-        return;
-    }
-    NETWORK.looked_at.store(now, Relaxed);
-    NETWORK.looks.fetch_add(1, Relaxed);
-    if now.wrapping_sub(SHOWN.stamp.load(Relaxed)) < AWAY_MS || now.wrapping_sub(NETWORK.sent_at.load(Relaxed)) < AWAY_MS {
-        return;
-    }
-    let count = SHOWN.count.load(Acquire);
-    let len = SHOWN.len.load(Relaxed) as usize;
-    if count & 1 != 0 || len == 0 || len > MAX_DATAGRAM {
-        return;
-    }
-    let (socket, send) = (SHOWN.socket.load(Relaxed), SHOWN.send.load(Relaxed));
-    let address = Address::of(SHOWN.ip.load(Relaxed).to_le_bytes(), SHOWN.port.load(Relaxed) as u16);
-    let mut bytes = [0u8; MAX_DATAGRAM];
-    for (word, bytes) in SHOWN.words.iter().zip(bytes[..len.next_multiple_of(4)].chunks_exact_mut(4)) {
-        bytes.copy_from_slice(&word.load(Relaxed).to_le_bytes());
-    }
-    fence(Acquire);
-    let Some(send) = NonNull::new(send as usize as *mut c_void) else { return };
-    if SHOWN.count.load(Relaxed) != count {
-        return;
-    }
-    NETWORK.sent_at.store(now, Relaxed);
-    // SAFETY: ws2_32's sendto at the address the logic thread got from GetProcAddress, our bytes
-    // and sockaddr_in. The socket is open: the logic thread closes one only after a later look of
-    // this thread began (`Live::retire`), and this look read it before.
-    unsafe { raw::engine_sendto(send, socket, bytes.as_ptr(), len as u32, 0, (&raw const address).cast(), 16) };
-}
-
-/// The link's last datagram, kept to be shown.
-struct Last {
-    len: usize,
-    port: u16,
-    bytes: [u8; MAX_DATAGRAM],
-    /// Whether it went since it was last shown.
-    fresh: bool,
-}
-
-/// A socket that is to be closed once the network thread cannot hold it any more.
-#[derive(Clone, Copy)]
-struct Retired {
-    socket: Socket,
-    looks: u32,
-    at: Millis,
-}
-
 /// Everything of the match connection. The logic thread's.
 struct Live {
     link: Link,
     /// What came for the game; out of here while it is handed on.
     mail: Option<Mail>,
-    socket: Option<Socket>,
-    server: [u8; 4],
+    /// This thread's ends of the two rings.
+    orders: Orders,
+    came: ring::Reader<Came>,
     /// The engine's match client inside the game's, which lives as long as the game: its pool, and
     /// the functions the game set for what comes.
     client: raw::MatchClient,
@@ -419,12 +107,6 @@ struct Live {
     /// the link's, as the game's own transport keeps it (the pool's count is what the game's other
     /// senders ask before they send).
     packets: [Option<raw::MatchPacket>; SLOTS],
-    last: Last,
-    /// Where a datagram is read from the socket: kept, so that no read fills 512 bytes first.
-    scratch: [u8; MAX_DATAGRAM + 4],
-    retired: [Option<Retired>; 4],
-    /// How many of them wait.
-    retiring: u8,
     /// The link's state when it was last looked at.
     seen: State,
     /// A close the game has not been told yet.
@@ -442,29 +124,18 @@ unsafe impl Send for Live {}
 
 static LIVE: Lock<Option<Box<Live>>> = Lock::new(None);
 
-/// The link's hands while it works: the socket, the mail, the packets.
+/// The link's hands while it works: the orders, the mail, the packets.
 struct Hands<'a> {
-    socket: Option<&'a Socket>,
-    server: [u8; 4],
+    orders: &'a mut Orders,
     mail: Option<&'a mut Mail>,
     packets: &'a mut [Option<raw::MatchPacket>; SLOTS],
     pool: Option<raw::MatchPacketPool>,
-    last: &'a mut Last,
     meter: &'a mut Meter,
-    thread: &'a Thread,
 }
 
 impl Host for Hands<'_> {
     fn datagram(&mut self, port: u16, bytes: &[u8]) {
-        if let Some(socket) = self.socket {
-            self.meter.lap(self.thread, Part::Queueing);
-            socket.send(self.server, port, bytes);
-            self.meter.lap(self.thread, Part::Sending);
-        }
-        self.last.len = bytes.len();
-        self.last.port = port;
-        self.last.bytes[..bytes.len()].copy_from_slice(bytes);
-        self.last.fresh = true;
+        self.orders.send(port, bytes);
         self.meter.datagrams_out += 1;
     }
 
@@ -508,103 +179,71 @@ fn free(packet: raw::MatchPacket, pool: Option<raw::MatchPacketPool>) {
 }
 
 impl Live {
-    fn new(client: raw::MatchClient, owner: ThreadId) -> Self {
+    fn new(thread: &Thread, client: raw::MatchClient) -> Self {
+        let (orders, came) = wire::rings(thread);
         Self {
             link: Link::new(Config::MATCH),
             mail: Some(Mail::new()),
-            socket: None,
-            server: [0; 4],
+            orders,
+            came,
             client,
             holder: None,
             packets: [None; SLOTS],
-            last: Last { len: 0, port: 0, bytes: [0; MAX_DATAGRAM], fresh: false },
-            scratch: [0; MAX_DATAGRAM + 4],
-            retired: [None; 4],
-            retiring: 0,
             seen: State::Closed(Closed::Never),
             unsaid: None,
             epoch: 0,
-            owner,
+            owner: ThreadId::current(thread),
             game_time: None,
             meter: Meter::default(),
         }
     }
 
     /// Runs `f` with the link and its hands.
-    fn work<R>(&mut self, thread: &Thread, f: impl FnOnce(&mut Link, &mut Hands<'_>) -> R) -> R {
+    fn work<R>(&mut self, f: impl FnOnce(&mut Link, &mut Hands<'_>) -> R) -> R {
         // SAFETY: the engine's match client is alive with the game.
         let pool = unsafe { self.client.pool() };
         let mut hands = Hands {
-            socket: self.socket.as_ref(),
-            server: self.server,
+            orders: &mut self.orders,
             mail: self.mail.as_mut(),
             packets: &mut self.packets,
             pool,
-            last: &mut self.last,
             meter: &mut self.meter,
-            thread,
         };
         f(&mut self.link, &mut hands)
     }
 
-    /// Reads the socket dry (64 datagrams at most) into the link, and says how many of the server's
-    /// it took. Not while the mail is out (the game is being handed a message) or has no room: what
-    /// waits in the socket waits.
-    fn read(&mut self, thread: &Thread, now: Millis) -> u32 {
-        let Some(socket) = self.socket else { return 0 };
-        if let Some(holder) = self.holder {
-            // SAFETY: a byte of the game's match client, alive with the game.
-            self.link.set_mask_bytes(unsafe { read(holder.mask_bytes()) });
-        }
+    /// Takes what the network thread read into the link, and says how many of the server's datagrams that were. Not
+    /// while the mail is out (the game is being handed a message) or has no room: what waits in the ring waits.
+    fn read(&mut self, now: Millis) -> u32 {
         // SAFETY: the engine's match client is alive with the game.
         let pool = unsafe { self.client.pool() };
-        let Live { link, mail, server, packets, last, meter, scratch, .. } = self;
+        let Live { link, mail, orders, came, packets, meter, holder, epoch, .. } = self;
         let mut taken = 0;
-        for _ in 0..READS {
-            if !mail.as_ref().is_some_and(Mail::has_room) {
-                break;
-            }
-            meter.lap(thread, Part::Keeping);
-            let read = socket.receive(scratch);
-            meter.lap(thread, if matches!(read, Read::Nothing) { Part::Looking } else { Part::Reading });
-            match read {
-                Read::Nothing => break,
-                Read::Other => {}
-                Read::Datagram { len, ip, port } => {
-                    if ip == *server && link.ports().contains(port) {
-                        taken += 1;
-                        meter.datagrams_in += 1;
-                        let mut hands = Hands {
-                            socket: Some(&socket),
-                            server: *server,
-                            mail: mail.as_mut(),
-                            packets: &mut *packets,
-                            pool,
-                            last: &mut *last,
-                            meter: &mut *meter,
-                            thread,
-                        };
-                        link.receive(now, &scratch[..len], &mut hands);
-                        meter.lap(thread, Part::Taking);
-                    }
+        while mail.as_ref().is_some_and(Mail::has_room)
+            && let Some(entry) = came.front()
+        {
+            let Came { connection, port, len } = entry.head;
+            // What an earlier connection's socket still read is nobody's.
+            if connection == *epoch && link.ports().contains(port) {
+                if taken == 0
+                    && let Some(holder) = holder
+                {
+                    // SAFETY: a byte of the game's match client, alive with the game.
+                    link.set_mask_bytes(unsafe { read(holder.mask_bytes()) });
                 }
+                taken += 1;
+                let mut hands = Hands { orders, mail: mail.as_mut(), packets, pool, meter };
+                link.receive(now, &entry.bytes[..usize::from(len)], &mut hands);
             }
+            came.release();
         }
+        meter.datagrams_in += taken;
         taken
     }
 
-    /// A turn in which nothing came and nothing went: the network thread is told that the logic
-    /// thread runs the link, and that is all.
-    fn quiet(&mut self, now: Millis) {
-        SHOWN.stamp(now);
-        if self.retiring != 0 {
-            self.close_retired(now);
-        }
-    }
-
-    /// After the link worked: what its state is now goes where the getters and the network
-    /// thread read it, and a link that closed says so to the game and gives its socket up.
-    fn settle(&mut self, thread: &Thread, now: Millis) {
+    /// After the link worked: what its state is now goes where the getters read it, and a link that
+    /// closed says so to the game and gives its socket up.
+    fn settle(&mut self, thread: &Thread) {
         let state = self.link.state();
         if state != self.seen {
             if let State::Closed(why) = state {
@@ -612,7 +251,7 @@ impl Live {
                     self.unsaid = Some(why);
                 }
                 self.report(thread, why);
-                self.retire(now);
+                self.orders.close();
             }
             self.seen = state;
         }
@@ -633,49 +272,6 @@ impl Live {
         );
         if let (Some(heard), Some((game, ours))) = (self.link.last_received(), self.game_time) {
             HEARD_AT.store(game.wrapping_sub(ours.get().wrapping_sub(heard.get())), Relaxed);
-        }
-        SHOWN.stamp(now);
-        if core::mem::take(&mut self.last.fresh) {
-            SHOWN.show(self.socket.as_ref(), self.server, &self.last);
-        }
-        if self.retiring != 0 {
-            self.close_retired(now);
-        }
-    }
-
-    /// The socket is no more the link's: the network thread is shown nothing, and the socket is
-    /// closed once no look of that thread can still hold it.
-    fn retire(&mut self, now: Millis) {
-        self.last.len = 0;
-        SHOWN.show(None, self.server, &self.last);
-        let Some(socket) = self.socket.take() else { return };
-        let retired = Retired { socket, looks: NETWORK.looks.load(Relaxed), at: now };
-        match self.retired.iter_mut().find(|place| place.is_none()) {
-            Some(place) => {
-                *place = Some(retired);
-                self.retiring += 1;
-            }
-            // Four connections came and went while the network thread did not look once: it is
-            // not running, and holds nothing.
-            None => {
-                if let Some(oldest) = self.retired[0].replace(retired) {
-                    oldest.socket.close();
-                }
-            }
-        }
-    }
-
-    fn close_retired(&mut self, now: Millis) {
-        let looks = NETWORK.looks.load(Relaxed);
-        for place in &mut self.retired {
-            // A look that began after the socket was hidden has not seen it; one that began before
-            // is over when the next begins. Five seconds without a look: that thread is not running.
-            if place.is_some_and(|retired| looks != retired.looks || now.reached(retired.at.after(5000))) {
-                if let Some(retired) = place.take() {
-                    retired.socket.close();
-                    self.retiring -= 1;
-                }
-            }
         }
     }
 
@@ -745,9 +341,8 @@ pub(crate) fn connect(ctx: &Context<'_>) -> bool {
     let now = now(thread);
     // Whoever had the match's connection before: a link of ours still open or leaving is dropped.
     with_live(thread, |live| {
-        live.work(thread, |link, hands| link.abandon(hands));
-        live.retire(now);
-        live.settle(thread, now);
+        live.work(|link, hands| link.abandon(hands));
+        live.settle(thread);
     });
     let opened = Some(arguments).filter(|_| wanted(thread)).and_then(|(client, host, port, packet, callback)| {
         let api = Winsock::get()?;
@@ -763,12 +358,11 @@ pub(crate) fn connect(ctx: &Context<'_>) -> bool {
     unsafe { raw::engine_function_assign(client.on_connected().address() as usize as *mut c_void, callback.address() as usize as *const c_void) };
     let epoch = EPOCH.fetch_add(1, Relaxed).wrapping_add(1);
     LIVE.with(thread, |live| {
-        let live = live.get_or_insert_with(|| Box::new(Live::new(client, ThreadId::current(thread))));
+        let live = live.get_or_insert_with(|| Box::new(Live::new(thread, client)));
         live.owner = ThreadId::current(thread);
         live.client = client;
         live.holder = None;
-        live.socket = Some(socket);
-        live.server = ip;
+        live.orders.open(socket, ip, epoch);
         live.epoch = epoch;
         live.unsaid = None;
         live.game_time = None;
@@ -776,11 +370,12 @@ pub(crate) fn connect(ctx: &Context<'_>) -> bool {
         if let Some(mail) = live.mail.as_mut() {
             mail.clear();
         }
-        live.work(thread, |link, hands| link.connect(now, port, epoch ^ now.get(), hands));
+        live.work(|link, hands| link.connect(now, port, epoch ^ now.get(), hands));
         if let Some(packet) = packet {
             live.send(packet);
         }
-        live.settle(thread, now);
+        live.settle(thread);
+        wire::turned(now);
     });
     RUN_BY.store(OURS, Relaxed);
     log::line(&[Piece::Text("match link: connected to port "), Piece::Dec(u32::from(port))]);
@@ -863,13 +458,12 @@ pub(crate) fn flush(ctx: &Context<'_>) -> bool {
         live.meter.enter(began, live.mail.is_none());
         live.holder = Some(holder);
         live.game_time = Some((time, now));
-        // The socket is read at the hand-over, once a turn of the logic thread, not here.
-        live.work(thread, |link, hands| link.flush(now, hands));
+        // What came is taken at the hand-over, once a turn of the logic thread, not here.
+        live.work(|link, hands| link.flush(now, hands));
         live.meter.lap(thread, Part::Queueing);
-        // A send that sent nothing and left the link's state as it was changed nothing that
-        // the getters or the network thread read.
-        if live.last.fresh || live.link.state() != live.seen {
-            live.settle(thread, now);
+        // A send that left the link's state as it was changed nothing the getters read.
+        if live.link.state() != live.seen {
+            live.settle(thread);
         }
         live.meter.lap(thread, Part::Keeping);
         live.meter.leave(Call::Send);
@@ -893,13 +487,13 @@ pub(crate) fn disconnect(ctx: &Context<'_>) -> bool {
     let now = now(thread);
     with_live(thread, |live| {
         live.meter.enter(began, live.mail.is_none());
-        live.work(thread, |link, hands| {
+        live.work(|link, hands| {
             link.leave(hands);
             link.flush(now, hands);
         });
         live.meter.lap(thread, Part::Queueing);
         live.meter.leave(Call::Other);
-        live.settle(thread, now);
+        live.settle(thread);
     });
     true
 }
@@ -976,8 +570,8 @@ unsafe fn invoker(function: raw::Callback) -> Option<(NonNull<c_void>, *mut c_vo
 }
 
 /// `match_link.dispatch`: on the logic thread, every turn of its loop, after the engine handed on
-/// what its own links brought. The socket is read, a link that is ending is sent for (the game
-/// sends no queue for it), and what came is handed to the game.
+/// what its own links brought. What the network thread read is taken, a link that is ending is sent
+/// for (the game sends no queue for it), and what came is handed to the game.
 pub(crate) fn dispatch(ctx: &Context<'_>) {
     if RUN_BY.load(Relaxed) != OURS {
         return;
@@ -987,16 +581,16 @@ pub(crate) fn dispatch(ctx: &Context<'_>) {
     let now = now(thread);
     let taken = with_live(thread, |live| {
         live.meter.enter(began, live.mail.is_none());
-        let taken = live.read(thread, now);
+        wire::turned(now);
+        let taken = live.read(now);
+        live.meter.lap(thread, Part::Taking);
         let ending = matches!(live.link.state(), State::Leaving | State::Confirming { .. });
         if ending {
-            live.work(thread, |link, hands| link.flush(now, hands));
+            live.work(|link, hands| link.flush(now, hands));
             live.meter.lap(thread, Part::Queueing);
         }
-        if taken == 0 && !ending && live.unsaid.is_none() {
-            live.quiet(now);
-        } else {
-            live.settle(thread, now);
+        if taken != 0 || ending || live.unsaid.is_some() {
+            live.settle(thread);
         }
         live.meter.lap(thread, Part::Keeping);
         live.meter.leave(Call::Turn);

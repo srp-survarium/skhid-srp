@@ -10,8 +10,7 @@
 //! for the renderer (`Sleep(1)` at 0x1A55D), and the queue is sent only when a message waits or 100 ms
 //! passed (0x27CF2E). What a frame can pay at once is the longest single call.
 //!
-//! Not in it: a message queued (`match_link.enqueue`, a few hundred instructions), the getters, and the
-//! hooks' entries.
+//! The socket's calls are the network thread's ([`super::wire`]) and not in it. Nor is a message queued (`match_link.enqueue`, a few hundred instructions), the getters, the hooks' entries.
 
 use super::super::{Thread, clock, log, log::Piece};
 
@@ -22,18 +21,11 @@ pub(super) enum Part {
     Taking,
     /// The send of the queue: what is due, the datagrams built.
     Queueing,
-    /// The rest of the link's hooks: what the getters and the network thread read, a close.
+    /// The rest of the link's hooks: what the getters read, a close.
     Keeping,
-    /// The socket's calls that read a datagram.
-    Reading,
-    /// The socket's calls that send one.
-    Sending,
-    /// The socket's calls that found nothing, one a turn: most of them in turns of the thread's wait
-    /// for the renderer, where it would sleep.
-    Looking,
 }
 
-const PARTS: usize = 6;
+const PARTS: usize = 3;
 
 #[derive(Clone, Copy, Default)]
 struct Spent([u64; PARTS]);
@@ -43,16 +35,8 @@ impl Spent {
         self.0[part as usize]
     }
 
-    fn link(&self) -> u64 {
-        self.of(Part::Taking) + self.of(Part::Queueing) + self.of(Part::Keeping)
-    }
-
-    fn socket(&self) -> u64 {
-        self.of(Part::Reading) + self.of(Part::Sending)
-    }
-
     fn whole(&self) -> u64 {
-        self.link() + self.socket() + self.of(Part::Looking)
+        self.0.iter().sum()
     }
 }
 
@@ -144,21 +128,14 @@ impl Meter {
         let a_second = |cycles: u64| Piece::Dec(clock::divide(clock::divide(cycles, each), seconds) as u32);
         let split = |spent: &Spent, unit: &dyn Fn(u64) -> Piece<'static>| {
             [
-                unit(spent.link()),
+                unit(spent.whole()),
                 Piece::Text(" (taking "),
                 unit(spent.of(Part::Taking)),
                 Piece::Text(" queueing "),
                 unit(spent.of(Part::Queueing)),
                 Piece::Text(" keeping "),
                 unit(spent.of(Part::Keeping)),
-                Piece::Text("), the socket "),
-                unit(spent.socket()),
-                Piece::Text(" (reading "),
-                unit(spent.of(Part::Reading)),
-                Piece::Text(" sending "),
-                unit(spent.of(Part::Sending)),
-                Piece::Text("), looks that found nothing "),
-                unit(spent.of(Part::Looking)),
+                Piece::Text(")"),
             ]
         };
         log::parts(&[
