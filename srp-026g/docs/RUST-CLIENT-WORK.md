@@ -5,7 +5,7 @@ Statuses distinguish implementation, host/native testing, real play and release.
 
 ## 2027-01-02 — The walk's console settings are read from the game
 
-Written, built and native-tested on `fix/physics-settings-read`. Not played, not on main, not released.
+Written, built and native-tested on `fix/physics-settings-read` (draft #5180). Not played, not on main, not released.
 
 The controller's step and `on_ground` (parts 1c and 1h, patches 473 and 478, live since revision 118) took the `cc_`
 console variables as numbers written into `crates/physics`: 23 fields of `Settings::LIVE`, the wall normal's way, and six
