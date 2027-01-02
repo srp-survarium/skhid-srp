@@ -15,6 +15,8 @@ set -euo pipefail
 top=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 main=$(dirname "$(git -C "$top" rev-parse --path-format=absolute --git-common-dir)")
 export SURVARIUM_EXE=${SURVARIUM_EXE:-$main/private/function-map/inputs/026g/survarium.exe} CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}
+# the generated sources read a hook's bytes from the original: `compile` writes them without an exe of its own
+export SRP_026G_EXE=${SRP_026G_EXE:-$SURVARIUM_EXE}
 target=${PORT_TARGET:-$top/srp-026g/target}
 patches=$top/srp-026g/client-patches
 low() { nice -n 19 ionice -c3 "$@"; }
