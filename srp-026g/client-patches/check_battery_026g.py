@@ -31,6 +31,8 @@ PLACE, STAND, ENTER, LEAVE, PICKED_UP, FALLS, DROP, FOLLOW = 0x300A20, 0x3009B0,
 TICK, CAN_GO, IS_CARRIED, SAVE, LOAD, FOUND = 0x301240, 0x301270, 0x3018C0, 0x301470, 0x301660, 0x301C40
 CAN_USE, USE_INFO, USE_BEGINS, USE_GOES_ON, USE_ENDS, IS_AT = 0x300710, 0x300770, 0x3007E0, 0x300830, 0x2F85B0, 0x2F8440
 CAN_USE_IT, ITS_INFO, ITS_USE_BEGINS, ITS_USE_GOES_ON = 0x31CB10, 0x31CBB0, 0x31CC40, 0x31CCF0
+#: usable_objects_detection_distance, the game's setting of how far a use reaches, m: 2 in the exe, 1.8 in a game
+USE_REACH = 0xA710D8
 #: the original's: what puts what is done with one together; its body comes and goes; its container is told to take it
 MAKE, BODY_COMES, BODY_GOES, PUT_IN = 0x301920, 0x301CB0, 0x301DB0, 0x300F20
 #: the engine's that a case has stand-ins for: how long a clip is, a bone of the battery's, the world's events; and the physics
@@ -383,7 +385,7 @@ class Battery:
         postures = put(bytes(0x30 * POSTURES))
         for n in range(POSTURES):
             after = postures + 0x30 * (n + 1) if n + 1 < POSTURES else 0
-            program.fill(postures + 0x30 * n, thing(0x30, {0: SLOT["posture"], 4: after, 0x20: n, PUTS_AWAY: b"\1"}))
+            program.fill(postures + 0x30 * n, thing(0x30, {0: SLOT["posture"], 4: after, 0x20: n, PUTS_AWAY: bytes((rng.choice((1, 1, 0)),))}))
         self.posture = postures + 0x30 * (POSTURES - 1)
         self.clips = put(thing(0x60, {0: SLOT["clips"], 0x18: postures, 0x20: self.posture, 0x4C: scene.at}))
         self.at = put(bytes(BATTERY))
@@ -560,8 +562,15 @@ def begins(rng, scene, one):
     return where
 
 
+def reaches(rng, program):
+    """How far a use reaches is a setting of the game's, which it may have otherwise than the exe: every row says how far."""
+    reach = rng.choice((2.0, 2.0, 1.8, 1.0, 3.5, 0.25))
+    program.write(USE_REACH, struct.unpack("<I", struct.pack("<f", reach))[0])
+
+
 def of_a_battery(rng):
     program = Program("a battery")
+    reaches(rng, program)
     scene = Scene(rng, program)
     one = Battery(scene, rng.choice((4, 5, WORKS)))
     scene.lists(ITEMS, [one.at])
@@ -574,6 +583,7 @@ def of_a_battery(rng):
 def of_a_saved_one(rng):
     """Another's world has it: another battery of the same rule is that."""
     program = Program("a saved battery")
+    reaches(rng, program)
     scene = Scene(rng, program)
     one, other = (Battery(scene, WORKS) for _ in range(2))
     scene.lists(ITEMS, [one.at, other.at])
@@ -615,6 +625,7 @@ def of_a_saved_one(rng):
 def of_a_container(rng):
     """Who looks at a container and uses it."""
     program = Program("a container")
+    reaches(rng, program)
     scene = Scene(rng, program)
     battery = program.put(bytes(BATTERY))
     for one in scene.containers:
@@ -646,10 +657,6 @@ def of_a_container(rng):
 CHECK = Check(
     kinds=((of_a_battery, 0.5), (of_a_saved_one, 0.35), (of_a_container, 0.15)),
     own={"heard": OF_A_GUN["heard"], "state": frozenset((8, 0x10, 0x14))},
-    # the fourth floats of its place, which are zeros of either sign (docs/PLAN-RUST-ENGINE.md, Differences)
-    faint=tuple((of, at + 0x10 * row + 0xC) for of, at in (
-        ("state", 0x2C), ("state", 0x6C), ("battery", 0x204), ("battery", 0x244), ("saved", 0x20), ("saved", 0x60))
-        for row in range(3)),
     ported=((LEAVE, 0x300702), (CAN_USE, 0x30075F), (USE_INFO, 0x3007D0), (USE_BEGINS, 0x300825), (USE_GOES_ON, 0x3008FB),
             (ENTER, 0x3009A4), (STAND, 0x300A02), (PLACE, 0x300AE4), (TAKE, 0x300CD0), (PICKED_UP, 0x300D20), (CAN_TAKE,
                                                                                                                0x300D94),

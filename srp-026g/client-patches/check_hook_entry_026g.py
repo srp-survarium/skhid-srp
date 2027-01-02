@@ -14,6 +14,12 @@ or leaving a value), clears its flags, loads other control words; and returns
 each Flow its site has (Continue, Skip, each exit), behind each gate, `only`
 and filter state. A whole replacement goes directly to its single exit.
 
+A bare entry (hooks_026g.py: a function's start that nothing calls directly)
+keeps the general registers and the flags only: those, ESP, the site's stack
+and what the handler saw must be the reference's, its handler is given no
+xmm registers, and the floating-point machine where it leaves must be, bit
+for bit, what the same handler by itself leaves of the same machine.
+
 Where the entry leaves (the replay's first byte, past the span, an exit, the
 entry's caller), everything the game can observe must be equal: the general
 registers, ESP, the flags, xmm0..7, MXCSR, the x87 control, status and tag
@@ -24,7 +30,9 @@ the contents of empty x87 registers, the stack below the site's ESP; and at a
 site with the light save, a stack of eight values (TOP 0), which x87_room
 rules out there by the game's own code.
 
-    python check_hook_entry_026g.py <original survarium.exe> [--every N]
+    python check_hook_entry_026g.py <original survarium.exe> [--every N | --bare]
+
+`--every N`: each Nth entry; `--bare`: the bare entries alone, all of them.
 
 Requires Python `unicorn`, NASM and ld (the dev shell).
 """
@@ -92,6 +100,21 @@ probe_end:
 global caller_return
 caller_return:
     nop
+global alone
+alone:                              ; the stub by itself on the site's machine: what it leaves of the floating point
+    pushfd
+    pushad
+    cld
+    mov ebp, esp
+    and esp, -16
+    sub esp, 4
+    push 0
+    push ebp
+    push esp
+    call stub_handler
+global alone_end
+alone_end:
+    nop
 stub_handler:                       ; cdecl (&Frame): log, act, return the case's Flow
     push ebx
     push esi
@@ -99,8 +122,11 @@ stub_handler:                       ; cdecl (&Frame): log, act, return the case'
     push ebp
     mov ebx, [esp + 20]
     mov esi, [ebx]                  ; Regs
-    mov edi, [ebx + 4]              ; xmm0..7 as saved (at XMM0, the Context's offset)
+    mov edi, [ebx + 4]              ; xmm0..7 as saved (at XMM0, the Context's offset); none at a bare entry
+    test edi, edi
+    jz .bare
     add edi, XMM0
+.bare:
     lea eax, [esp + 20]
     and eax, 15
     mov [CFG + 0x200], eax          ; ESP at the call, mod 16
@@ -110,13 +136,15 @@ stub_handler:                       ; cdecl (&Frame): log, act, return the case'
     inc ecx
     cmp ecx, 10
     jb .regs
+    test edi, edi
+    jz .site
     xor ecx, ecx
 .xmm: mov eax, [edi + ecx * 4]
     mov [CFG + 0x240 + ecx * 4], eax
     inc ecx
     cmp ecx, 32
     jb .xmm
-    mov edx, [esi + 12]
+.site: mov edx, [esi + 12]
     add edx, 8                      ; the site's ESP (Context::site_esp)
     xor ecx, ecx
 .stack: mov eax, [edx + ecx * 4]
@@ -134,6 +162,8 @@ stub_handler:                       ; cdecl (&Frame): log, act, return the case'
     mov dword [esi + 24], 0xC0FFEE  ; ecx
     xor dword [esi + 32], 0x8C1     ; CF, ZF, SF, OF
 .b2: test eax, 2
+    jz .b4
+    test edi, edi                   ; no handler writes what its entry does not keep
     jz .b4
     mov dword [edi + 48], 0x3FC00000
     mov dword [edi], 0x12345678
@@ -283,6 +313,10 @@ class Machine:
         uc.mem_map(STACK, 0x100000, UC_PROT_ALL)
         self.symbols = symbols
 
+    def alone(self, case):
+        """What the stub by itself leaves of the floating-point machine, from the case's."""
+        return self.run(case, self.symbols["alone"], self.symbols["alone_end"])
+
     def run(self, case, start, stop):
         """The case's machine at `start`, run to `stop`: what the game sees
         there, and what the handler saw."""
@@ -335,6 +369,21 @@ def case_for(rng, depth, mxcsr, flow, behaviour):
     return {"regs": regs, "eflags": 0x202 | (rng.getrandbits(32) & 0xCD5),
             "xmm": [rng.getrandbits(128) for _ in range(8)], "stack": bytearray(rng.getrandbits(8) for _ in range(0x100)),
             "cfg": cfg, "writes": []}
+
+
+#: what of the machine is the floating point's
+FLOATING = ("fcw", "fsw", "ftw", "mxcsr", "xmm", "held", "st")
+#: where in what the stub saw the saved xmm0..7 are
+SEEN_XMM = slice(0x40, 0xC0)
+
+
+def compare_bare(old, new, alone):
+    """The same of a bare entry, which keeps the general registers and the flags and leaves the floating-point
+    machine to its handler: the first as the reference's, the second as the handler by itself leaves it."""
+    seen = lambda out: out["seen"][:SEEN_XMM.start] + out["seen"][SEEN_XMM.stop:]
+    differ = [k for k in (*GP, "eflags", "stack") if old[k] != new[k]]
+    differ += ["seen"] if seen(old) != seen(new) or any(new["seen"][SEEN_XMM]) else []
+    return differ + [f"{k}, which is not as the handler left it" for k in FLOATING if new[k] != alone[k]]
 
 
 def compare(old, new):
@@ -401,14 +450,15 @@ def main():
     exe = sys.argv[1]
     every = int(sys.argv[sys.argv.index("--every") + 1]) if "--every" in sys.argv else 1
     original = open(exe, "rb").read()
-    hs = [h for h in H.hooks(exe=H.original_reader(original)) if h["kind"] in ("lohook", "entry")][::every]
+    hs = [h for h in H.hooks(exe=H.original_reader(original)) if h["kind"] in ("lohook", "entry")]
+    hs = [h for h in hs if h.get("bare")] if "--bare" in sys.argv else hs[::every]
     old = Machine(original, *build(hs, lambda h: reference_lohook(h) if h["kind"] == "lohook" else reference_entry(h),
                                    [], 160))         # the Context's XMM0 until this change: the fxsave area's
     new = Machine(original, *build(hs, lambda h: H.lohook_entry(h) if h["kind"] == "lohook" else H.entry_template(h),
                                    H.machine_routines(), 0))
     assert old.symbols["caller_return"] == new.symbols["caller_return"]
     rng = random.Random(2026_12_17)
-    counts = {"cases": 0, "equal": 0, "x87 pointers": 0, "empty x87 registers": 0, "eight values, light save": 0}
+    counts = {"cases": 0, "equal": 0, "x87 pointers": 0, "empty x87 registers": 0, "eight values, light save": 0, "bare": 0}
     failures = []
     for n, h in enumerate(hs):
         e = h["entry"]
@@ -439,7 +489,11 @@ def main():
                                 m.uc.mem_write(m.symbols[symbol], data)
                             outs.append(m.run(case, m.symbols[e], stop(m)))
                         counts["cases"] += 1
-                        differ, excluded = compare(*outs)
+                        if h.get("bare"):
+                            counts["bare"] += 1
+                            differ, excluded = compare_bare(*outs, new.alone(case)), []
+                        else:
+                            differ, excluded = compare(*outs)
                         if outs[0]["eip"] != stop(old) or outs[1]["eip"] != stop(new):
                             differ.append(f"stops at {outs[0]['eip']:#x} / {outs[1]['eip']:#x}")
                         for item in excluded:
@@ -456,6 +510,8 @@ def main():
           f"{sum(h['kind'] == 'lohook' for h in hs) - light} with the full one, "
           f"{sum(h['kind'] == 'entry' for h in hs)} entries of our own code), {counts['cases']} cases:")
     print(f"  {counts['equal']} equal in everything compared")
+    print(f"  of them at a bare entry, whose general registers, flags and stack are the reference's and whose "
+          f"floating-point machine is as its handler left it: {counts['bare']} cases")
     print(f"  not compared, different in: x87 pointers {counts['x87 pointers']}, "
           f"empty x87 registers {counts['empty x87 registers']} cases")
     print(f"  eight x87 values (TOP 0) at a light save's site, ruled out there by x87_room, and a handler that "

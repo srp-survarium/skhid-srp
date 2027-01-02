@@ -102,6 +102,25 @@ pub enum Action {
     Recover(Strike),
 }
 
+/// What a carrier does with it, as the game's own three things: to strike with it is a way to carry it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Take,
+    Carry,
+    Put,
+}
+
+impl Kind {
+    /// Whether something else can be in the hands now. `over` is whether its clip is.
+    pub fn lets_go(self, over: bool, alive: bool) -> bool {
+        match self {
+            Kind::Take => false,
+            Kind::Put => over,
+            Kind::Carry => !alive,
+        }
+    }
+}
+
 /// The carrier, as the machine asks for them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Carrier {
@@ -130,9 +149,22 @@ impl Action {
         !matches!(self, Action::Carry(_))
     }
 
+    pub fn kind(self) -> Kind {
+        match self {
+            Action::Take => Kind::Take,
+            Action::Put => Kind::Put,
+            Action::Carry(_) | Action::Swing(_) | Action::Recover(_) => Kind::Carry,
+        }
+    }
+
+    /// Whether it goes on whatever its carrier is about: its clip is not over yet.
+    pub fn waits(self, over: bool) -> bool {
+        self.has_clip() && !over
+    }
+
     /// What comes now, if this does not go on. `over` is whether its clip is.
     pub fn next(self, over: bool, carrier: Carrier) -> Option<Action> {
-        if self.has_clip() && !over {
+        if self.waits(over) {
             return None;
         }
         match self {
@@ -152,11 +184,7 @@ impl Action {
 
     /// Whether something else can be in the hands now.
     pub fn lets_go(self, over: bool, alive: bool) -> bool {
-        match self {
-            Action::Take => false,
-            Action::Put => over,
-            Action::Carry(_) | Action::Swing(_) | Action::Recover(_) => !alive,
-        }
+        self.kind().lets_go(over, alive)
     }
 }
 
@@ -216,13 +244,12 @@ pub fn stored(own: bool, empty: bool, hands: Hands) -> Stored {
     }
 }
 
-/// How far who uses a thing may go from the point of it that they looked at, m.
-const REACH: f32 = 2.0;
-
 /// Whether what somebody uses is still at hand: their eyes were so far over their feet when they looked at this point.
-pub fn is_near(feet: Vec3, eyes: Vec3, point: Vec3) -> bool {
+/// `reach`: how far they may go from it, m. That is a setting of the game's (`usable_objects_detection_distance`), which
+/// it reads when it asks: whoever calls hands in what the game has now, never a number of their own.
+pub fn is_near(feet: Vec3, eyes: Vec3, point: Vec3, reach: f32) -> bool {
     let away = point - (eyes + feet);
-    REACH >= core::f32::math::sqrt(away.z * away.z + away.x * away.x + away.y * away.y)
+    reach >= core::f32::math::sqrt(away.z * away.z + away.x * away.x + away.y * away.y)
 }
 
 /// Under this height a battery fell out of the map, m: it is back where it lay.
@@ -312,9 +339,10 @@ mod tests {
     #[test]
     fn two_metres_are_near() {
         let eyes = Vec3::new(0.0, 1.5, 0.0);
-        assert!(is_near(Vec3::new(1.0, 0.0, 0.0), eyes, Vec3::new(3.0, 1.5, 0.0)));
-        assert!(!is_near(Vec3::new(1.0, 0.0, 0.0), eyes, Vec3::new(3.01, 1.5, 0.0)));
-        assert!(!is_near(Vec3::new(f32::NAN, 0.0, 0.0), eyes, eyes));
+        assert!(is_near(Vec3::new(1.0, 0.0, 0.0), eyes, Vec3::new(3.0, 1.5, 0.0), 2.0));
+        assert!(!is_near(Vec3::new(1.0, 0.0, 0.0), eyes, Vec3::new(3.01, 1.5, 0.0), 2.0));
+        assert!(!is_near(Vec3::new(1.0, 0.0, 0.0), eyes, Vec3::new(3.0, 1.5, 0.0), 1.8));
+        assert!(!is_near(Vec3::new(f32::NAN, 0.0, 0.0), eyes, eyes, 2.0));
     }
 
     #[test]

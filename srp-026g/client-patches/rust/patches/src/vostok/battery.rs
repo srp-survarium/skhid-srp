@@ -6,7 +6,7 @@ use core::ffi::CStr;
 use core::iter::successors;
 
 use engine_math::{GameTime, Vec3, trig};
-use game_core::battery::{Action, BOTTOM, Carrier, Hands, Lying, THROWN, is_near, lying};
+use game_core::battery::{Action, BOTTOM, Carrier, Hands, Kind, Lying, THROWN, is_near, lying};
 use physics::motion::Motion;
 
 use super::arms_race::RuleAddress;
@@ -28,7 +28,7 @@ use super::ticks::{self, TickList};
 use super::usables::Usable;
 use super::world::{floats, read, write_floats};
 use super::world_event;
-use crate::frame::{GameMatrix, flip, moved, then, to_physics, turned_about_y};
+use crate::frame::{GameMatrix, flip, moved, then_whole, to_physics, turned_about_y};
 use crate::raw::{self, image, site};
 
 /// The bone of a carrier that a battery hangs on, and where the hands' clips have it from there.
@@ -148,7 +148,7 @@ impl<'t> Battery<'t> {
         }
         match self.container() {
             Some(container) => container.usable().place(),
-            None => then(&moved(self.middle().map(|part| -part)), &self.body_at()),
+            None => then_whole(&moved(self.middle().map(|part| -part)), &self.body_at()),
         }
     }
 
@@ -184,7 +184,7 @@ impl<'t> Battery<'t> {
         unsafe {
             self.raw.inserted().write(1);
             let safe = self.user().map_or(*place, |user| floats(user.transform()));
-            write_floats(self.raw.safe_place(), then(&moved(self.middle()), &safe));
+            write_floats(self.raw.safe_place(), then_whole(&moved(self.middle()), &safe));
         }
     }
 
@@ -249,7 +249,7 @@ impl<'t> Battery<'t> {
 
     /// It lies where its carrier let it go, and falls: at once if they are dead, else when they have moved, out of their way.
     fn drop(&self) {
-        let place = then(&moved(self.middle()), &self.body_at());
+        let place = then_whole(&moved(self.middle()), &self.body_at());
         // SAFETY: `of`'s contract. The game copies nothing of the event: its words are plain, and it is cleared before the
         // battery leaves the world.
         unsafe {
@@ -442,17 +442,35 @@ impl<'t> Battery<'t> {
         self.now().expect("battery: what is done with it")
     }
 
+    /// What of the game's three things its carrier does now, and whether its clip is over: by what the state was made
+    /// as (+20h; the states of a strike are made as carries, patch 143), without asking which of them all it is.
+    fn kind(&self) -> (Kind, bool) {
+        // SAFETY: `of`'s contract.
+        unsafe {
+            let state = self.raw.machine_current().expect("battery: what is done with it");
+            let kind = match read(state.kind()) {
+                1 => Kind::Take,
+                2 => Kind::Put,
+                3 => Kind::Carry,
+                _ => panic!("battery: a state that is none of the three"),
+            };
+            (kind, read(state.ready()) != 0)
+        }
+    }
+
     fn state_of(&self, action: Action) -> raw::BatteryState {
         let index = Action::ALL.into_iter().position(|one| one == action);
         self.states().nth(index.expect("battery: one of all")).expect("battery: a state for each")
     }
 
     /// Its carrier does this from now on.
-    fn turn_to(&self, action: Action) {
+    fn turn_to(&self, action: Action) -> Doing<'t> {
         let state = self.state_of(action);
         // SAFETY: `of`'s contract: it is one of its own.
         unsafe { self.raw.set_machine_current(Some(state)) };
-        Doing { battery: *self, state, action }.begin();
+        let doing = Doing { battery: *self, state, action };
+        doing.begin();
+        doing
     }
 
     fn is_dead(&self) -> bool {
@@ -474,24 +492,28 @@ impl<'t> Battery<'t> {
 
     /// A tick in somebody's hands.
     fn go_on(&self) {
-        let now = self.doing();
-        if let Some(next) = now.action.next(now.is_over(), self.how_carrier_is()) {
+        let mut now = self.doing();
+        let over = now.is_over();
+        // What its carrier is about is asked only of one that may go on to something else.
+        if !now.action.waits(over)
+            && let Some(next) = now.action.next(over, self.how_carrier_is())
+        {
             // SAFETY: `of`'s contract.
             if let (Action::Swing(strike), Some(striker)) = (now.action, unsafe { Striker::of(self.raw, self.thread) }) {
                 striker.strike(strike).expect("a carrier's strike (patch 143)");
             }
             now.end();
-            self.turn_to(next);
+            now = self.turn_to(next);
         }
-        self.doing().follow_hands();
+        now.follow_hands();
         // SAFETY: `of`'s contract; who carries it is a live player.
         unsafe { Moves::of(self.raw.user_animations().expect("battery: its clips").selector(), self.thread) }.go_on();
     }
 
     /// Whether something else can be in the hands now.
     fn can_go(&self) -> bool {
-        let now = self.doing();
-        if !now.action.lets_go(now.is_over(), !self.is_dead()) {
+        let (kind, over) = self.kind();
+        if !kind.lets_go(over, !self.is_dead()) {
             return false;
         }
         // SAFETY: `of`'s contract.
@@ -540,10 +562,11 @@ impl<'t> Battery<'t> {
         let [goes, turns] = loose.speeds();
         // SAFETY: as above.
         unsafe {
-            to.floats::<16>(c"m_last_safe_transform", floats(self.raw.safe_place()));
-            to.floats(c"m_transform", self.body_at());
-            to.floats(c"linear_velocity", goes);
-            to.floats(c"angular_velocity", turns);
+            // By the writers the original has here (0x30157C to 0x3015F2): a place and three floats in a call each.
+            to.matrix(c"m_last_safe_transform", floats(self.raw.safe_place()));
+            to.matrix(c"m_transform", self.body_at());
+            to.float3(c"linear_velocity", goes);
+            to.float3(c"angular_velocity", turns);
             to.f32(c"deactivation_time", read(loose.object().object().slow_for()));
             to.u32(c"activation_state", read(loose.object().object().activation()));
         }
@@ -715,8 +738,9 @@ impl<'t> Doing<'t> {
         };
         let half = core::f32::consts::PI;
         let turned = turned_about_y([trig::sine(half), trig::cosine(half)].map(|part| part as f32));
-        let in_hands = then(&turned, &then(&offset, &then(&turned, &bone)));
-        Held { item: then(&in_hands, &stands), in_hands }
+        // Every float of them the game's product's (0xEE700), the fourth of each row too: a world saves them.
+        let in_hands = then_whole(&turned, &then_whole(&offset, &then_whole(&turned, &bone)));
+        Held { item: then_whole(&in_hands, &stands), in_hands }
     }
 
     /// While it may fall, how fast the hands move it is known.
@@ -742,10 +766,10 @@ impl<'t> Doing<'t> {
             Saving::of(writer, c"vostok::ai::fsm::serialize", self.battery.thread).u8(c"state_id", index as u8);
             let to = Saving::of(writer, c"survarium::victory_item_core_base_state::serialize", self.battery.thread);
             to.bool(c"m_animation_has_been_ended", self.is_over());
-            to.floats::<3>(c"m_last_angular_speed", floats(self.state.turns()));
-            to.floats::<3>(c"m_last_linear_speed", floats(self.state.goes()));
-            to.floats::<16>(c"m_last_position", floats(self.state.item_at()));
-            to.floats::<16>(c"m_last_rotation", floats(self.state.hands_at()));
+            to.float3(c"m_last_angular_speed", floats(self.state.turns()));
+            to.float3(c"m_last_linear_speed", floats(self.state.goes()));
+            to.matrix(c"m_last_position", floats(self.state.item_at()));
+            to.matrix(c"m_last_rotation", floats(self.state.hands_at()));
             to.u32(c"m_last_time", read(self.state.since()));
             if self.action.has_clip() {
                 const PART: &CStr = c"survarium::victory_item_core_animation_end_aware_state::serialize";
@@ -834,7 +858,9 @@ pub(super) unsafe fn is_at_hand(player: raw::Player) -> bool {
         let its = player.use_user();
         let [feet, eyes, point] = [player.transform().add(12), its.offset(),
                                    its.point()].map(|at| Vec3::from_array(floats(at)));
-        is_near(feet, eyes, point)
+        // The game's setting as it is now (usable_objects_detection_distance: 2 in the exe, what startup.cfg says in
+        // a game), read where the original reads it (0x3008E0, 0x31CD8C).
+        is_near(feet, eyes, point, read(raw::image::usable_distance().value()))
     }
 }
 
@@ -962,8 +988,8 @@ pub fn can_go(ctx: &mut Context<'_>) {
 /// Whether it is neither being taken nor put away.
 pub fn is_carried(ctx: &mut Context<'_>) {
     // SAFETY: as `tick`.
-    let action = unsafe { Battery::of(site::battery_is_carried::battery(ctx), ctx.thread()).doing().action };
-    ctx.set_reg(Reg::Eax, u32::from(!matches!(action, Action::Take | Action::Put)));
+    let (kind, _) = unsafe { Battery::of(site::battery_is_carried::battery(ctx), ctx.thread()) }.kind();
+    ctx.set_reg(Reg::Eax, u32::from(kind == Kind::Carry));
 }
 
 pub fn save(ctx: &mut Context<'_>) {

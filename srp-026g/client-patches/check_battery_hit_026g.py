@@ -2,7 +2,7 @@
 """Patch 143 (the Rust patch battery_hit, rust/patches/src/battery_hit.rs):
 a battery's carrier hits with it (docs/notes/battery-hit.md).
 
-    python check_battery_hit_026g.py <original survarium.exe>
+    python check_battery_hit_026g.py <original survarium.exe> [--patched <built exe>]
 
 Requires Python `unicorn`. check_hide_ui_026g.py's harness (the exe's
 sections and the arena loaded as they are), the original beside the build.
@@ -124,8 +124,10 @@ MELEE_DAMAGE_READ = 0x2E1D00
 DEACTIVATE = 0x300F40        # victory_item_core::deactivate (ECX, a bool; ret 4)
 PUT_AWAY = 0x301270          # victory_item_core::is_ready_to_be_deactivated (ECX the battery)
 SERIALIZE, DESERIALIZE = 0x301470, 0x301660    # ECX the battery; the writer, the effects'; ret 8 / the reader, the effects', a word; ret 0Ch
-WRITERS = {0x1F3DE0: 1, 0x80FA0: 1, 0x81A70: 12, 0x301DE0: 64, 0x1F48A0: 4}  # w<u8>, w<bool>, w<float3>, w<float4x4>, w<u32>
+# w<u8>, w<bool>, w<float3>, w<float4x4>, w<u32>; and w<float> and w<u16>, by which ours writes what has several of them
+WRITERS = {0x1F3DE0: 1, 0x80FA0: 1, 0x81A70: 12, 0x301DE0: 64, 0x1F48A0: 4, 0x804E0: 4, 0x2F5DA0: 2}
 STUBS = DATA + 0xF0000           # get_transform / set_transform of the battery: ret 4
+ROUND_ABOUT = 0x2F000000         # the jumps by which a hooked function of ours is come to here: a page no case clears
 SIZE = 0x100000
 ALLOCATOR, AI_ALLOCATOR = DATA + 0xE8000, DATA + 0xE9000   # the slots 0x1F1D9C4, 0x1F1DA44 (run-time in the game)
 FSM = BATTERY + 0x168
@@ -154,6 +156,19 @@ class Run(hide.Run):
         self.written = bytearray()
         for at in WRITERS:
             self.emu.hook_add(UC_HOOK_CODE, self.write, begin=at, end=at)
+        self.emu.mem_map(ROUND_ABOUT, 0x1000, UC_PROT_ALL)
+        for n, at in enumerate((MALLOC, NAME, SCALE, SUBSCRIBE, UNSUBSCRIBE, EMIT, POOL, RAY_TEST, DAMAGE, LEAST_DAMAGE, *WRITERS)):
+            self.seen(at, ROUND_ABOUT + 8 * n)
+
+    def seen(self, at, room):
+        """A function that this stands in for, or looks at, by a hook of the emulator's is one of ours in the built exe if a
+        jump to our code stands there. Our own code calls such a one without going by the address, for as long as the
+        address has that very jump (hooks_026g.py, direct_calls): so the jump goes round by `room` here, to the same place,
+        and whoever of ours calls the function comes by its address, where the emulator's hook is."""
+        jump, to = self.read(at, 1), self.read(at + 1)
+        if jump == b"\xE9" and (at + 5 + to) & 0xFFFFFFFF >= 0xA42D000:
+            self.emu.mem_write(room, b"\xE9" + struct.pack("<I", (at + 5 + to - room - 5) & 0xFFFFFFFF))
+            self.emu.mem_write(at + 1, struct.pack("<I", (room - at - 5) & 0xFFFFFFFF))
 
     def write(self, emu, address, *_):
         """A world writer (EAX the value, the writer and four names; ret 14h): its bytes kept."""
@@ -390,6 +405,7 @@ class Run(hide.Run):
             self.floats(gun + 0x578, [1.7 if gun == GUN7 else 1.5])
             self.word(INVENTORY + 0x10C + 4 * slot, gun + 0x10)
             self.word(gun + 0x10 + 0x250, INVENTORY)  # its item's inventory, as the kit's build sets it
+            self.word(gun + 0x10 + 0x25C, gun + 0x2000)  # and its dictionary entry, as every item has one
         sp = hide.STACK + 0x9000
         self.word(sp, hide.SENTINEL)
         for i, value in enumerate((CLIPS, struct.unpack("<I", struct.pack("<f", 0.5))[0], CLIPS + 0x18, CLIPS + 0x30,
@@ -442,11 +458,14 @@ def check(ok, what):
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 4) or sys.argv[2:3] not in ([], ["--patched"]):
         sys.exit(__doc__)
     original = open(sys.argv[1], "rb").read()
-    built, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None,
-                          open(base.late_join_bin(), "rb").read())
+    if len(sys.argv) == 4:
+        built = open(sys.argv[3], "rb").read()
+    else:
+        built, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None,
+                              open(base.late_join_bin(), "rb").read())
     old, new = Run(original), Run(bytes(built))
 
     print("the cook's site (battery.logic 0x2FA7E9)")
@@ -779,7 +798,8 @@ def main():
         new.site()
         reader = DATA + 0xE3000
         new.emu.mem_write(DATA + 0xE4000, stream)
-        new.word(reader + 4, DATA + 0xE4000)
+        # a reader as the game's: where its bytes begin, where it is in them, and how many they are
+        new.emu.mem_write(reader, struct.pack("<3I", DATA + 0xE4000, DATA + 0xE4000, len(stream)))
         new.call(DESERIALIZE, BATTERY, (reader, 0, 0))
         loaded = new.read(BATTERY + 0x178)
         check(loaded == new.states()[index] and new.read(reader + 4) == DATA + 0xE4000 + len(stream) and layout(loaded) == fields,
