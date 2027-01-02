@@ -263,6 +263,19 @@ fn datagrams_are_paced_and_none_goes_past_127_unacked_and_the_link_closes_at_256
 }
 
 #[test]
+fn a_datagram_that_comes_again_is_taken_once() {
+    let (mut link, mut host) = open(0);
+    let first = server(0, 0xFF, false, &[0xF3, 1, 2, 3]);
+    let second = server(1, 0xFF, false, &[0xF3, 4, 5, 6]);
+    assert!(matches!(link.receive(Millis::new(1), &first, &mut host), Received::Taken));
+    assert!(matches!(link.receive(Millis::new(2), &second, &mut host), Received::Taken));
+    // The first is not the newest any more: it is known by the window of what came.
+    assert!(matches!(link.receive(Millis::new(3), &first, &mut host), Received::Duplicate));
+    assert!(matches!(link.receive(Millis::new(4), &second, &mut host), Received::Duplicate));
+    assert_eq!(host.delivered, [(0xF3, Vec::from([1, 2, 3])), (0xF3, Vec::from([4, 5, 6]))]);
+}
+
+#[test]
 fn silence_closes_an_open_link_and_any_datagram_keeps_it() {
     let (mut link, mut host) = open(0);
     link.flush(Millis::new(4999), &mut host);
