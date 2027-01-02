@@ -772,3 +772,18 @@ engine_tree_bones	0x39f750	ECX:tree EAX:scales ESP+4:object ESP+8:skeleton ESP+1
 engine_tree_local_bones	0x39f7a0	ECX:tree EAX:resolver ESP+4:object ESP+8:skeleton ESP+12:matrices ESP+16:reads ESP+20:scales	void engine_tree_local_bones(struct n_ary_tree *tree, struct event_functor *resolver, unsigned int object, struct skeleton *skeleton, float *matrices, unsigned int readers, unsigned int scaled)	thunk	
 engine_tree_join_bones	0x39f7f0	ECX:tree EAX:reads ESP+4:object ESP+8:skeleton ESP+12:matrices	void engine_tree_join_bones(struct n_ary_tree *tree, unsigned int readers, unsigned int object, struct skeleton *skeleton, float *matrices)	thunk	
 engine_listeners_end	0x391db0	EAX:channel	void engine_listeners_end(unsigned int channel)	thunk	
+engine_function_assign	0x219470	EDI:to ECX:from	void engine_function_assign(void *to, const void *from)	thunk	
+engine_packet_destroy	0x278de0	EAX:packet	void engine_packet_destroy(struct match_packet *packet)	thunk	
+engine_packet_free	0x279d40	EDI:place ESP+4:pool	void engine_packet_free(void *place, struct match_packet_pool *pool)	thunk	
+engine_match_message	-	-	void engine_match_message(void *functor, unsigned int id, void *reader)	invoker	
+engine_match_connected	-	-	void engine_match_connected(void *functor, unsigned int connection, unsigned int handshake, unsigned int socket, unsigned int answer)	invoker	
+engine_match_disconnected	-	-	void engine_match_disconnected(void *functor, unsigned int reason)	invoker	
+engine_socket	-	-	unsigned int engine_socket(unsigned int family, unsigned int kind, unsigned int protocol)	dynamic	
+engine_bind	-	-	unsigned int engine_bind(unsigned int socket, const void *address, unsigned int size)	dynamic	
+engine_closesocket	-	-	unsigned int engine_closesocket(unsigned int socket)	dynamic	
+engine_ioctlsocket	-	-	unsigned int engine_ioctlsocket(unsigned int socket, unsigned int command, unsigned int *argument)	dynamic	
+engine_setsockopt	-	-	unsigned int engine_setsockopt(unsigned int socket, unsigned int level, unsigned int name, const void *value, unsigned int size)	dynamic	
+engine_sendto	-	-	unsigned int engine_sendto(unsigned int socket, const unsigned char *bytes, unsigned int size, unsigned int flags, const void *to, unsigned int to_size)	dynamic	
+engine_recvfrom	-	-	unsigned int engine_recvfrom(unsigned int socket, unsigned char *bytes, unsigned int size, unsigned int flags, void *from, unsigned int *from_size)	dynamic	
+engine_getaddrinfo	-	-	unsigned int engine_getaddrinfo(const unsigned char *node, const unsigned char *service, const void *hints, void **result)	dynamic	
+engine_freeaddrinfo	-	-	void engine_freeaddrinfo(void *info)	dynamic	

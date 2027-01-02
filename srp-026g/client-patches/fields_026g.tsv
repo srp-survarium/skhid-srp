@@ -5191,3 +5191,29 @@ vostok::animation::event_channels	room	0xE118	u8	the channels' room, 0A00h bytes
 vostok::mutable_buffer	capacity	0x8	u32	how many bytes it has room for (0x7AB39)
 vostok::mutable_buffer	size_bytes	0x10	size	{allocator, begin, capacity, size}
 vostok::writer_packet	begin	0x4	ptr<u8>	its bytes (0x2DB0E2)
+vostok::network::match_client	pool	0x0	ptr<survarium::match_packet_pool>	the pool its packets come from and go back to (new_packet 0x37A0E4; the enqueue order's end 0x378349)
+vostok::network::match_client	on_connected	0x8	obj<vostok::network::callback>	the function told how the connect went, a copy of connect's (0x3790B2); called with (0, 0, 0, 80h) when the server's first message is its yes (match_client_impl 0x385DAD)
+vostok::network::match_client	on_message	0x28	obj<vostok::network::callback>	the function a message is handed to on the logic thread, (id, reader &) (0x379891)
+vostok::network::match_client	on_disconnect	0x68	obj<vostok::network::callback>	the function told a disconnect's reason (survarium::match_client::set_on_disconnect 0x279FC1: client+57918h)
+vostok::network::callback	manager	0x0	u32	a boost::function's table of {manager, invoker}, its lowest bit a flag; 0 for an empty one
+vostok::network::callback	buffer	0x8	u8	the first byte of its functor's buffer, which its invoker takes first
+survarium::match_options_holder	queued	0x4	u8	1 from an enqueue until the next send of the queue (0x27A2A4, 0x27A2C7)
+survarium::match_options_holder	flushed_at	0x8	u32	the game time of the last send of the queue (0x27A2C4)
+survarium::match_options_holder	mask_bytes	0x23CE80	u8	the size of the player mask of 0xED and 0xEE, set from the roster (set_players_count 0x27A2F1)
+survarium::match_packet	lifetime	0x88	u32	milliseconds it is sent again for after its first send: 0 once, FFFFFFFFh until acked (construct_packet 0x3780D0, from its id's row)
+survarium::match_packet	resend	0x8C	u16	milliseconds until an unacked copy goes again (0x3780D8)
+survarium::match_packet	data	0x29C	ptr<u8>	its bytes: three of the datagram's header, then the id and the payload (the packet's own buffer at +99h; ctor 0x278D9F)
+survarium::match_packet	used	0x2A4	u32	how many of its bytes are written, the header's three among them
+vostok::network::connect_frame	client	0x4	ptr<vostok::network::match_client>	match_client::connect's first argument at its start (0x379090): the engine's match client
+vostok::network::connect_frame	host	0x8	ptr<u8>	its second: the server's host, a C string
+vostok::network::connect_frame	port	0xC	u16	its third: the server's UDP port, the dword's low 16 bits
+vostok::network::connect_frame	time	0x10	u32	its fourth: the game time
+vostok::network::connect_frame	packet	0x14	ptr<survarium::match_packet>	its fifth: the first message (0xD8), the connection's from here on
+vostok::network::client_frame	client	0x4	ptr<vostok::network::match_client>	match_client::disconnect's argument at its start (0x379230): the engine's match client
+vostok::network::ports_frame	client	0x4	ptr<vostok::network::match_client>	match_client::set_connection_ports' first argument at its start (0x379320): the engine's match client
+vostok::network::ports_frame	id	0x8	u8	its second: the port probe's message id (D9h)
+vostok::network::ports_frame	session	0xC	u32	its third: the session
+vostok::network::ports_frame	first	0x10	u16	its fourth: the first port of the server's range
+vostok::network::ports_frame	last	0x14	u16	its fifth: the last port of the range
+survarium::match_enqueue_frame	packet	0x4	ptr<survarium::match_packet>	survarium::match_client::enqueue's argument at its start (0x27A2A0): the packet, its message written
+survarium::match_flush_frame	time	0x4	u32	survarium::match_client::send_queued_packets' argument at its start (0x27A2C0): the game time

@@ -8,4 +8,5 @@ workspace = true
 
 [dependencies]
 # the patched client's E0 carriers (reports, executable data): their lengths, from their codec
-srp-validate = { workspace = true }
+# (by path: link_026g.py builds the arena's crates from their `path` dependencies only)
+srp-validate = { path = "../srp-validate" }

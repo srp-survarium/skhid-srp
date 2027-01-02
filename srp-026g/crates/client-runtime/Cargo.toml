@@ -7,7 +7,8 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-net-protocol = { workspace = true }
+# By path, not `workspace = true`: link_026g.py builds the arena's crates from their `path` dependencies only.
+net-protocol = { path = "../net-protocol" }
 
 [dev-dependencies]
 # the server's end of the link, and the model of the game's own reader, which the link is tested against

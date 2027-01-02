@@ -348,6 +348,8 @@ pub mod input_age;
 
 pub mod match_message;
 pub mod packet_recovery;
+// Patch 612: the match connection's host, the game's match client over `client_runtime::link`.
+pub mod match_link;
 pub mod exact_world;
 pub mod match_close;
 pub mod match_start;

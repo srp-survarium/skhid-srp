@@ -1,0 +1,48 @@
+name = "match_link"
+patch = 612
+
+# The game's match client calls the engine's transport at five places (its wrappers of connect,
+# disconnect, the ports, enqueue and the queue's send) and reads its state at three. Each is the
+# link's while the connection is (docs/notes/match-link.md); for a connection the game's own
+# transport runs (SKHID_MATCH_LINK=native) each goes on as the game's own code.
+[[hook]]
+site = "match_link.connect"
+handler = "on_connect"
+
+[[hook]]
+site = "match_link.disconnect"
+handler = "on_disconnect"
+
+[[hook]]
+site = "match_link.ports"
+handler = "on_ports"
+
+[[hook]]
+site = "match_link.enqueue"
+handler = "on_enqueue"
+
+[[hook]]
+site = "match_link.flush"
+handler = "on_flush"
+
+[[hook]]
+site = "match_link.is_connected"
+handler = "on_is_connected"
+
+[[hook]]
+site = "match_link.is_disconnected"
+handler = "on_is_disconnected"
+
+[[hook]]
+site = "match_link.last_received"
+handler = "on_last_received"
+
+# the logic thread's turn: what came is handed to the game
+[[hook]]
+site = "match_link.dispatch"
+handler = "on_dispatch"
+
+# the network thread's turn: a sign of life for a logic thread that is away
+[[hook]]
+site = "match_link.network_tick"
+handler = "on_network_tick"

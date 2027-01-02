@@ -31,11 +31,25 @@ name = "catch-battery-rule"
 version = "0.1.0"
 
 [[package]]
+name = "client-runtime"
+version = "0.1.0"
+dependencies = [
+ "net-protocol",
+]
+
+[[package]]
 name = "engine-math"
 version = "0.1.0"
 
 [[package]]
 name = "ffa-spawn"
+version = "0.1.0"
+dependencies = [
+ "srp-validate",
+]
+
+[[package]]
+name = "net-protocol"
 version = "0.1.0"
 dependencies = [
  "srp-validate",
@@ -51,6 +65,7 @@ dependencies = [
  "artefact-hunt-rule",
  "ban-reason",
  "catch-battery-rule",
+ "client-runtime",
  "engine-math",
  "ffa-spawn",
  "physics",
