@@ -9755,3 +9755,61 @@ va	name	location	role	basis
 0x00278de0	vostok::network_core::udp_match_packet::~udp_match_packet	EAX	the packet	observed
 0x00279d40	vostok::network_core::delete_udp_match_packet	EDI	the place of the packet's pointer, zeroed	observed
 0x00279d40	vostok::network_core::delete_udp_match_packet	entry ESP+4	the pool the packet came from	observed
+0x003f9d60	vostok::network_core::udp_match_connection::udp_match_connection	ESI	this (udp_match_client+8)	observed
+0x003f9d60	vostok::network_core::udp_match_connection::udp_match_connection	entry ESP+4	the pool of packets, kept at +134h	observed
+0x003f9d60	vostok::network_core::udp_match_connection::udp_match_connection	entry ESP+8	the message table (its vtable: sent info, received info, length), kept at +138h	observed
+0x003f9d60	vostok::network_core::udp_match_connection::udp_match_connection	entry ESP+12	the timeout in ms, kept at +140h	observed
+0x003f9d60	vostok::network_core::udp_match_connection::udp_match_connection	entry ESP+16	the idle time in ms, kept at +148h	observed
+0x003f9d60	vostok::network_core::udp_match_connection::udp_match_connection	entry ESP+20	the statistics (udp_match_stats), kept at +130h	observed
+0x003fcc40	vostok::network_core::udp_match_connection::connect	entry ESP+4	the connection	observed
+0x003fcc40	vostok::network_core::udp_match_connection::connect	entry ESP+8	the time in ms	observed
+0x003fcc40	vostok::network_core::udp_match_connection::connect	entry ESP+12	the first message's packet, or 0	observed
+0x003fcf00	vostok::network_core::udp_match_connection::enqueue	EAX	the connection	observed
+0x003fcf00	vostok::network_core::udp_match_connection::enqueue	ESI	the packet	observed
+0x003fce30	vostok::network_core::udp_match_connection::enqueue_impl	EAX	the packet	observed
+0x003fce30	vostok::network_core::udp_match_connection::enqueue_impl	entry ESP+4	the connection	observed
+0x003fbf70	vostok::network_core::udp_match_connection::send_queued_packets	entry ESP+4	the connection	observed
+0x003fbf70	vostok::network_core::udp_match_connection::send_queued_packets	entry ESP+8	the time in ms	observed
+0x003fbf70	vostok::network_core::udp_match_connection::send_queued_packets	entry ESP+12	the client's send function, a boost::function3 called (packet &, the completion's function, the statistics' function): udp_match_client::send_packet bound at 0x3F2AF7	observed
+0x003f3bb0	vostok::network_core::udp_match_connection::process_incoming_packet<vostok::network_core::process_packet_predicate>	entry ESP+4	the connection	observed
+0x003f3bb0	vostok::network_core::udp_match_connection::process_incoming_packet<vostok::network_core::process_packet_predicate>	entry ESP+8	a reader over the datagram: {begin, cursor, size}	observed
+0x003f3bb0	vostok::network_core::udp_match_connection::process_incoming_packet<vostok::network_core::process_packet_predicate>	entry ESP+12	the predicate: its first word the udp_match_client	observed
+0x003f3bb0	vostok::network_core::udp_match_connection::process_incoming_packet<vostok::network_core::process_packet_predicate>	entry ESP+16	the sender's port, for the statistics	observed
+0x003f3bb0	vostok::network_core::udp_match_connection::process_incoming_packet<vostok::network_core::process_packet_predicate>	entry ESP+20	the time in ms	observed
+0x003fb270	vostok::network_core::udp_match_connection::send	EDI	the connection	observed
+0x003fb270	vostok::network_core::udp_match_connection::send	entry ESP+4	the packet, a finished datagram	observed
+0x003fb270	vostok::network_core::udp_match_connection::send	entry ESP+8	the client's send function (send_queued_packets' third argument)	observed
+0x003fb270	vostok::network_core::udp_match_connection::send	entry ESP+12	the count of tail ACK bytes the datagram ends with (a byte)	observed
+0x003faf90	vostok::network_core::udp_match_connection::handle_send	ECX	the connection	observed
+0x003faf90	vostok::network_core::udp_match_connection::handle_send	entry ESP+4	the count of tail ACK bytes (a byte)	observed
+0x003faf90	vostok::network_core::udp_match_connection::handle_send	entry ESP+8	the packet	observed
+0x003faf90	vostok::network_core::udp_match_connection::handle_send	entry ESP+12	the error_code: its first word 0 for none	observed
+0x003faf90	vostok::network_core::udp_match_connection::handle_send	entry ESP+16	the bytes sent: the packet's size	observed
+0x003fb4f0	vostok::network_core::udp_match_connection::send_packets_list	entry ESP+4	the connection	observed
+0x003fb4f0	vostok::network_core::udp_match_connection::send_packets_list	entry ESP+8	the packet, or the first of those joined (linked through +4)	observed
+0x003fb4f0	vostok::network_core::udp_match_connection::send_packets_list	entry ESP+12	the client's send function	observed
+0x003fb4f0	vostok::network_core::udp_match_connection::send_packets_list	entry ESP+16	the time in ms	observed
+0x003fb4f0	vostok::network_core::udp_match_connection::send_packets_list	entry ESP+20	the count of tail ACK bytes (a byte)	observed
+0x003fb4f0	vostok::network_core::udp_match_connection::send_packets_list	entry ESP+24	1 when that count is all the connection wants to send (kept with the datagram's ACK state, +18h of its entry)	observed
+0x003504c0	vostok::network_core::udp_match_stats::udp_match_stats	EAX	this (the match client's at +57BD8h, its table after it at +23D0E0h)	observed
+0x003504c0	vostok::network_core::udp_match_stats::udp_match_stats	entry ESP+4	the message table	observed
+0x003504c0	vostok::network_core::udp_match_stats::udp_match_stats	entry ESP+8	the address of the switch's byte (0x1F1D9EA for a match and for the lobby's 0x1F1D9E8: console variables, 0 in the image)	observed
+0x003504c0	vostok::network_core::udp_match_stats::udp_match_stats	entry ESP+12	the first id sent (0D8h)	observed
+0x003504c0	vostok::network_core::udp_match_stats::udp_match_stats	entry ESP+16	the first id received (0E3h)	observed
+0x00278d00	vostok::network_core::udp_match_packet::udp_match_packet	EAX	the packet, 2C0h bytes of the pool	observed
+0x003f6690	vostok::network_core::udp_match_connection: a held packet's message to the predicate, its parts joined [descriptive]	entry ESP+4	the packet: a whole message, or the first part with the others in its tree +34h	observed
+0x003f6690	vostok::network_core::udp_match_connection: a held packet's message to the predicate, its parts joined [descriptive]	entry ESP+8	the predicate: its first word the udp_match_client	observed
+0x003f1c40	vostok::network_core::udp_match_connection: whether a datagram's seq and rseq are taken [descriptive]	EAX	the connection	observed
+0x003f1c40	vostok::network_core::udp_match_connection: whether a datagram's seq and rseq are taken [descriptive]	entry ESP+4	the datagram's seq (a byte)	observed
+0x003f1c40	vostok::network_core::udp_match_connection: whether a datagram's seq and rseq are taken [descriptive]	entry ESP+8	the datagram's rseq (a byte)	observed
+0x003f1f20	vostok::network_core::process_packet_predicate::operator()	EAX	the predicate: its first word the udp_match_client	observed
+0x003f1f20	vostok::network_core::process_packet_predicate::operator()	ESI	the message_data: its first 12 bytes a reader {begin, cursor, size} over the payload	observed
+0x003f1f20	vostok::network_core::process_packet_predicate::operator()	EDX	passed on as the function's third argument (register_received_message's answer at 0x3F47F6)	observed
+0x003f1f20	vostok::network_core::process_packet_predicate::operator()	entry ESP+4	the message's id	observed
+0x00378080	vostok::network_core::udp_match_connection::construct_packet	ESI	the packet, as its constructor left it	observed
+0x00378080	vostok::network_core::udp_match_connection::construct_packet	entry ESP+4	the message table	observed
+0x00378080	vostok::network_core::udp_match_connection::construct_packet	entry ESP+8	the message's id	observed
+0x00279c40	vostok::memory::single_size_buffer_allocator<704,vostok::threading::multi_threading_policy>::single_size_buffer_allocator	ECX	a boost function copied to this+0, called when every node is in use (0x279DA4); an empty one at 0x279225	observed
+0x003fe260	boost::function2::operator() [descriptive]	EAX	the function: its first word its table of {manager, invoker}, its functor at +8	observed
+0x003fe260	boost::function2::operator() [descriptive]	entry ESP+4	the first argument	observed
+0x003fe260	boost::function2::operator() [descriptive]	entry ESP+8	the second argument	observed

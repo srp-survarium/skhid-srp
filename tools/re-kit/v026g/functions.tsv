@@ -3625,3 +3625,6 @@ va	status	ref_021d	name
 0x00110d30	observed		vostok::network::network_world::process_orders
 0x00110d80	observed		vostok::network::network_world::process_responses
 0x00385d50	observed		vostok::network::match_client_impl::on_packet_received
+0x00278d00	observed		vostok::network_core::udp_match_packet::udp_match_packet
+0x003f6690	observed		vostok::network_core::udp_match_connection: a held packet's message to the predicate, its parts joined [descriptive]
+0x003f1c40	observed		vostok::network_core::udp_match_connection: whether a datagram's seq and rseq are taken [descriptive]
