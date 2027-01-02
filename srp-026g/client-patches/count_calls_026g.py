@@ -106,7 +106,7 @@ def named(arena=None):
         listed = subprocess.run(["nm", "-n", "-C", "--defined-only", arena], capture_output=True, text=True, check=True).stdout
         for line in listed.splitlines():
             at, kind, name = line.split(None, 2)
-            if kind in "tT":
+            if kind in "tTwW":
                 found[int(at, 16)] = name
     found.update({calls.DATA: "the row's own code", calls.FRAME: "?"})
     return sorted(found.items())

@@ -857,7 +857,9 @@ pub(super) unsafe fn is_at_hand(player: raw::Player) -> bool {
         let its = player.use_user();
         let [feet, eyes, point] = [player.transform().add(12), its.offset(),
                                    its.point()].map(|at| Vec3::from_array(floats(at)));
-        is_near(feet, eyes, point)
+        // The game's setting as it is now (usable_objects_detection_distance: 2 in the exe, what startup.cfg says in
+        // a game), read where the original reads it (0x3008E0, 0x31CD8C).
+        is_near(feet, eyes, point, read(raw::image::usable_distance().value()))
     }
 }
 
