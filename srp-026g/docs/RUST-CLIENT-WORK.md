@@ -163,8 +163,8 @@ branch: of what names a bot map (`crates/mapdata-srchash`: the tokens of `mapdat
 toolchain, the lock's registry lines) it changes a comment in `mapdata/src/pierce.rs` and adds a workspace crate to the
 lock, neither of which is in a digest; said from the digest's rules, its tool was not run.
 
-After those runs, written and not yet in an exe, nor compiled again (the machine's queue was shut, and the arena's
-check waited its turn): so `match_statistics` and `player_hit` as they are now have not passed on any exe.
+After those runs, written and not yet in an exe (the machine's queue was shut; the arena's Rust checks clean with
+`tools/port compile`): so `match_statistics` and `player_hit` as they are now have not passed on any exe.
 
 - **Who is in a match is nobody when its statistics are made and when it starts** (`vostok/match_statistics.rs`): the
   original writes that word in neither, so it is what the memory was. A Difference, with its row in the plan.
