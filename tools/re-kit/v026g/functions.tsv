@@ -196,6 +196,7 @@ va	status	ref_021d	name
 0x0007bd10	reviewed		vostok::physics::bullet_character_controller::need_push_from_low_ceiling
 0x000804e0	reviewed	0x00158d51	vostok::network_core::buffer_writer::w<float>
 0x00080fa0	reviewed	0x00159507	vostok::network_core::buffer_writer::w<bool>
+0x00089b80	reviewed		vostok::physics::character_move_sweep_callback::get_head_on_wall_normal
 0x0008a900	reviewed		btCompoundShape::getAabb
 0x0008b1c0	reviewed		btRigidBody::~btRigidBody
 0x0008bbc0	reviewed		btRigidBody::setGravity
@@ -969,6 +970,7 @@ va	status	ref_021d	name
 0x001e8270	observed		vostok::render::sphere_occluder_geometry::fill_bounds
 0x001e8340	observed		vostok::render::sphere_occluder_geometry::draw_bounds
 0x001e8410	reviewed	0x00150868	vostok::render::effect_hiz_occlusion::compile
+0x001e8f60	observed		survarium::max_angular_velocity_command, the maker of its one object [descriptive]
 0x001ec250	reviewed	0x00153359	survarium::game::on_config_loaded
 0x001ec510	reviewed	0x0015350e	survarium::game::load_config_query
 0x001edbf0	reviewed	0x0015468c	survarium::game::play_ui_sound

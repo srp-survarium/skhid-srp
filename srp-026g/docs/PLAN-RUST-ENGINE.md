@@ -235,6 +235,11 @@ differences says, and Bullet's native code is unreachable.
   world (`walk_step.rs`), whose order then decides the ties as it does today.
 - The controller stays where it is in the game's memory: read once at the start of a step into a typed
   value, written back once at the end. The match still saves and loads it with the game's code, until part 2.
+- The walk's console settings (`cc_...`) are the game's: each time a controller is asked for a step, or whether it stands on
+  ground, the adapter reads the 29 words the original's code read them from (`vostok::controller::settings`) and hands them
+  in. `startup.cfg` sets them as the game starts, and nothing after: only that file's commands may set a variable of
+  their kind (`console_commands::execute` 0xEBAA7; the console and `user.cfg` pass another). So a read at each step is the
+  original's, and no copy can go stale. The file's thirtieth line, `cc_slope_slide_full_dot`, sets a float no code of the exe reads.
 - The nine caches (257 answers each, about 180 KB a body) are not ported. A cache is emptied only when its body goes, so its
   answer can be older than a door or a box that moved since; Rust always asks the world. A row of the differences table.
 - What stays native: `initialize`, `insert`, `remove`, the transforms, saving and loading, `on_ground`, `end_jump`. Rust
@@ -242,6 +247,9 @@ differences says, and Bullet's native code is unreachable.
 - Proof: `check_walk_step_026g.py`, whole lives of bodies of the game's own constructor in made-up yards, in both exes on the
   real processor, the whole controller compared after every step. It checks itself by turning every conditional jump of the
   original's step. Then `world-diff`, part 0.
+- The check sets the console settings in both exes' words: as `startup.cfg` has them for 8,000 bodies, and to other values,
+  each body its own, for 2,000 more. With `--settings` it checks itself on those: the original with one setting held at the
+  file's value, as a port with that constant would have it, must be told from the original, for each of the 29.
 - The core of the move test's cylinder rounds again when its margin is set. The complex move test sums a length in
   another order than the simple one. The facing goes through a quaternion at each new stance. The step reports
   a landing before rounding the body.
@@ -855,6 +863,7 @@ until its simulation passes the same replays.
 | 2026-12-23 | One walk step for the game and the bots, each with its own world behind a trait | mine |
 | 2026-12-23 | The walk's settings are numbers in the code, as the game's `startup.cfg` sets them. The console variables that held them (`cc_...`) do nothing now | mine |
 | 2026-12-23 | A walk step keeps no answers from one step to the next | mine |
+| 2027-01-02 | The walk's settings are read, not copied. This takes back the row of 2026-12-23 above: `startup.cfg` is a file of `resources.db` that a content patch can change, and a line of it for a setting held as a number in the code would have changed nothing, without a word. The adapter reads the game's own words when a controller is asked, as the original's code did, and the physics crate holds no number of theirs. The server runs no game and its game data has of `startup.cfg` the size and the sum alone, so the bots keep a copy of the file's numbers, the server's own (`mapdata`'s `controller::tick::LIVE`): a release that changes a `cc_` line changes that copy and builds the bots' maps again | the owner's rule |
 | 2026-12-23 | Thrown things get a small step of our own, not Rapier: three kinds of body, nearly always alone. Rapier would need a second copy of the map, an allocator, and patches for the same bits | mine, against the first plan |
 | 2026-12-23 | Contacts of thrown things are found anew in every step, so a rollback cannot make two games part | mine |
 | 2026-12-23 | Lists from the physics world are ordered by distance, not by the box tree, so two games never deal a blast's damage in two orders | mine |
