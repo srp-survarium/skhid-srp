@@ -572,8 +572,9 @@ def of_two(rng):
 CHECK = Check(
     kinds=((of_a_life, 0.5), (of_a_world, 0.48), (of_two, 0.02)),
     own={"model": body.LEFT_OVER, "walker's end": {at - 0x2C700 for at in walk.OWN if at >= 0x2C700},
-         # its loose_ptr and its world, which each keeps somewhere else
-         "walker": walk.OWN | {8, 0x14, 0x40, 0x44, 0x48}},
+         # its loose_ptr and its world, which each exe keeps in memory of its own: whether it is in a world is asked apart
+         # (HAS_A_WORLD)
+         "walker": walk.OWN | {8, 0x14}},
     ported=((0x2D9930, 0x2D997C), (0x2D9980, 0x2D99BC), (0x2D99C0, 0x2D9A50), (0x2DA480, 0x2DA4A4),
             (0x2DA790, 0x2DA84D), (0x2DA850, 0x2DA99A), (0x2DAB70, 0x2DABFC), (0x2DAC00, 0x2DAF52), (0x2DAF60, 0x2DB487),
             (0x2DB490, 0x2DBB4E), (0x2DBED0, 0x2DBF36), (0x2DC0B0, 0x2DC0BD), (0x2DC0C0, 0x2DC0E6), (0x1F28E0, 0x1F2985)),
