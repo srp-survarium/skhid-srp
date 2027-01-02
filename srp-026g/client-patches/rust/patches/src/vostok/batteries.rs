@@ -303,7 +303,7 @@ pub fn choose_first(ctx: &mut Context<'_>) {
         let chosen = batteries.chosen();
         raw::engine_spawners_copy(Some(chosen), Some(batteries.spawners()));
         // filled where it stands: a list of 512 places handed back by value is copied, which cost more than the choice
-        let mut all = Spawners::NONE;
+        let mut all = Spawners::new();
         spawners(chosen, &mut all);
         let mut random = Random(read(batteries.random()));
         let priority = |spawner: &Option<raw::BatterySpawner>| spawner.map_or(0, |spawner| read(spawner.priority()));
@@ -556,7 +556,7 @@ pub fn choose_balanced(ctx: &mut Context<'_>) {
         let batteries = timed.batteries().0;
         let count = read(at::arguments(ctx).expect("batteries: how many").count()) as usize;
         let (list, chosen) = (batteries.spawners(), batteries.chosen());
-        let mut all = Spawners::NONE;
+        let mut all = Spawners::new();
         spawners(list, &mut all);
         raw::engine_spawners_resize(Some(chosen), count as u32, &mut None);
         let mut random = Random(read(batteries.random()));

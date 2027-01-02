@@ -123,7 +123,12 @@ pub(super) struct List<T, const N: usize> {
 }
 
 impl<T: Copy, const N: usize> List<T, N> {
-    pub(super) const NONE: Self = Self { items: [MaybeUninit::uninit(); N], count: 0 };
+    /// An empty one, where it is made: as a constant its room, written or not, was copied into each new list.
+    #[inline(always)]
+    pub(super) fn new() -> Self {
+        // SAFETY: an array of places that need no value has none to be given.
+        Self { items: unsafe { MaybeUninit::<[MaybeUninit<Option<T>>; N]>::uninit().assume_init() }, count: 0 }
+    }
 
     pub(super) fn add(&mut self, item: T) {
         self.items.get_mut(self.count).expect("a list of the match: too many").write(Some(item));
@@ -261,7 +266,7 @@ impl<'t> Rule<'t> {
         if free_for_all::select(self.thread, &mut RespawnSelect { rule: self, due, living, now: step.now, chosen }) {
             return;
         }
-        let mut free = List::<_, MOST_POINTS>::NONE;
+        let mut free = List::<_, MOST_POINTS>::new();
         for point in self.group(team as usize) {
             // SAFETY: a live point of the rule, with its two zones, which count who is in them.
             unsafe {
@@ -844,7 +849,7 @@ pub fn spawn(ctx: &mut Context<'_>) {
 /// # Safety
 /// The vector and its players are live.
 unsafe fn players(vector: Option<raw::PlayerVector>) -> Players {
-    let mut players = Players::NONE;
+    let mut players = Players::new();
     // SAFETY: the caller's.
     unsafe {
         let vector = vector.expect("respawn: a vector of players");
@@ -866,7 +871,7 @@ pub fn select(ctx: &mut Context<'_>) {
         let rule = Rule::of(at::rule(ctx), ctx.thread());
         let told = at::arguments(ctx).expect("respawn: select_respawn_points' arguments");
         let (due, living) = (players(told.due()), players(told.living()));
-        let mut chosen = Points::NONE;
+        let mut chosen = Points::new();
         let step = Step { elapsed: read(told.elapsed()), now: read(told.time()) };
         rule.select(read(told.team()), &due, &living, step, &mut chosen);
         for mut point in chosen.iter().map(Some) {
@@ -888,7 +893,7 @@ pub fn tick(ctx: &mut Context<'_>) {
     freeze_tag::respawn_tick(&tick);
     artefact_hunt::respawn_tick(&tick);
 
-    let (mut due, mut living) = ([Players::NONE, Players::NONE], Players::NONE);
+    let (mut due, mut living) = ([Players::new(), Players::new()], Players::new());
     for place in Place::all() {
         let at = srp_validate::Place::new(place.get()).expect("respawn: a place");
         let Some(player) = freeze::player_at(rule.core(), at) else { continue };
@@ -903,7 +908,7 @@ pub fn tick(ctx: &mut Context<'_>) {
         }
     }
     for (team, due) in due.iter().enumerate().filter(|(_, due)| due.count > 0) {
-        let mut chosen = Points::NONE;
+        let mut chosen = Points::new();
         rule.select(team as u32, due, &living, step, &mut chosen);
         for (index, player) in due.iter().enumerate() {
             // SAFETY: a player of the match, and a live point of the rule.
