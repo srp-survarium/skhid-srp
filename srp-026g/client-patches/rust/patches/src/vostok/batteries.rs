@@ -237,8 +237,7 @@ unsafe fn container_at(container: raw::VictoryItemsContainerCore) -> [f32; 3] {
 ///
 /// # Safety
 /// The list and its spawners are live.
-unsafe fn spawners(list: raw::BatterySpawnerVector) -> Spawners {
-    let mut spawners = Spawners::NONE;
+unsafe fn spawners(list: raw::BatterySpawnerVector, spawners: &mut Spawners) {
     // SAFETY: the caller's.
     unsafe {
         let first = list.begin();
@@ -247,7 +246,6 @@ unsafe fn spawners(list: raw::BatterySpawnerVector) -> Spawners {
             spawners.add(slot.spawner().expect("batteries: a spawner"));
         }
     }
-    spawners
 }
 
 /// Puts them in a list of as many, which ends after the first `count` of them.
@@ -304,7 +302,9 @@ pub fn choose_first(ctx: &mut Context<'_>) {
         let count = read(at::arguments(ctx).expect("batteries: how many").count()) as usize;
         let chosen = batteries.chosen();
         raw::engine_spawners_copy(Some(chosen), Some(batteries.spawners()));
-        let mut all = spawners(chosen);
+        // filled where it stands: a list of 512 places handed back by value is copied, which cost more than the choice
+        let mut all = Spawners::NONE;
+        spawners(chosen, &mut all);
         let mut random = Random(read(batteries.random()));
         let priority = |spawner: &Option<raw::BatterySpawner>| spawner.map_or(0, |spawner| read(spawner.priority()));
         let left = rule::choose_first(all.filled_mut(), count, priority, &mut random);
@@ -556,7 +556,8 @@ pub fn choose_balanced(ctx: &mut Context<'_>) {
         let batteries = timed.batteries().0;
         let count = read(at::arguments(ctx).expect("batteries: how many").count()) as usize;
         let (list, chosen) = (batteries.spawners(), batteries.chosen());
-        let mut all = spawners(list);
+        let mut all = Spawners::NONE;
+        spawners(list, &mut all);
         raw::engine_spawners_resize(Some(chosen), count as u32, &mut None);
         let mut random = Random(read(batteries.random()));
         shuffle(all.filled_mut(), &mut random);
