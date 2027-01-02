@@ -340,7 +340,7 @@ class Flesh(hit.Target):
 
     def __init__(self, whose):
         self.rng, self.program, self.player, self.kit = whose.rng, whose.program, whose.player, whose.kit
-        self.kinds, self.resources, self.effect, self.model = [hit.RANGED, hit.BLUNT], [], 0, whose.wounds
+        self.kinds, self.routes, self.resources, self.effect, self.model = [hit.RANGED, hit.BLUNT], [], [], 0, whose.wounds
         self.parts = [self.program.put(bytes(body.PART)) for _ in self.names]
         self.poke(self.model + body.OWNER, self.player)
         self.poke(self.model + body.PROTECTOR, self.model)
