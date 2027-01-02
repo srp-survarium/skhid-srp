@@ -712,7 +712,8 @@ impl JumpPart<'_> {
             for clip in 0..SPRINT_CLIPS {
                 raw::engine_managed_release(found.clips().add(clip).cast());
             }
-            hurry(read(found.left()), read(found.speed()))
+            // the setting is the game's own, which its startup.cfg changes (0x3375A3 reads it at each jump)
+            hurry(read(found.left()), read(found.speed()), read(raw::image::jump_settings().prepare()))
         }
     }
 

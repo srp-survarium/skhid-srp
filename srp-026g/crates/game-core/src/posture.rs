@@ -395,11 +395,11 @@ impl Jump {
 /// The least of a jump on the spot is in any.
 const MOST: f32 = 0.99;
 
-/// How fast the clip of a sprint's step plays that one makes ready to jump in: what is left of the step, s, and how fast it
-/// plays now.
-pub fn hurry(left: f32, speed: f32) -> f32 {
-    const IN: f32 = 0.1;
-    (left - speed * IN) / IN * 0.5 + speed
+/// How fast the clip of a sprint's step plays that one makes ready to jump in: what is left of the step, s, how fast it
+/// plays now, and in how long the jump's clips come in, s (the game's setting `jump_prepare_interval_length`: 0.1 as the
+/// exe has it, 0.040 as its startup.cfg sets it).
+pub fn hurry(left: f32, speed: f32, within: f32) -> f32 {
+    (left - speed * within) / within * 0.5 + speed
 }
 
 /// Which of so many ways one dies, drawn from a seed: it leaves the next.
@@ -588,8 +588,10 @@ mod tests {
 
     #[test]
     fn a_step_is_hurried_to_its_end() {
-        assert_eq!(hurry(0.1, 1.0), 1.0);
-        assert!((hurry(0.3, 1.0) - 2.0).abs() < 1.0e-6);
+        assert_eq!(hurry(0.1, 1.0, 0.1), 1.0);
+        assert!((hurry(0.3, 1.0, 0.1) - 2.0).abs() < 1.0e-6);
+        // as a game has it: its startup.cfg says 0.040
+        assert!((hurry(0.1, 1.0, 0.04) - 1.75).abs() < 1.0e-6);
     }
 
     #[test]
