@@ -30,8 +30,10 @@ none differs. Not played: the option for far players is off, and how a pose look
 
 Draft #5148 puts parts 2a through 2q on main, over the physics and the animation: the branch they were written on merged, and
 what main had got since brought into them. Its exe compiles and links. Of the parts' checks three have run on that exe (2a,
-2b, 2c: no row differs); the others have not, by the owner's word that day ("less testing, more coding"). Nothing of it is
-played or released. Patches 424, 425, 494 and the head pain of 229, which main had hooked into functions that are Rust here,
+2b, 2c: no row differs); the others have not, by the owner's word that day ("less testing, more coding"). Since
+2027-01-02 it runs in a game: recorded matches of revision 118 replayed through it are revision 118's world in every tick
+(one whole match, and the others up to the faults the replays found and that are fixed since). No live match has run to
+its end yet, the owner has not played it, and nothing of it is released. Patches 424, 425, 494 and the head pain of 229, which main had hooked into functions that are Rust here,
 are called from that Rust. See [the work log](RUST-CLIENT-WORK.md#the-match-in-5148) for what was decided and what is open.
 
 ## Roadmap
