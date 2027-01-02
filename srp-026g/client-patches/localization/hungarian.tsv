@@ -4593,7 +4593,7 @@ st_srp_m02l_body_desc	A váz, az akkumulátor és a lábak hajtása egy egysége
 st_srp_m02l_body_name	"Ereklyetartó" külső váz
 st_srp_m02l_helmet_desc	A fejpántok a légzőmaszkkal együtt vehetők le. A hozzá tartozó külső vázzal a zöld feketepiaci elsősegélycsomag és az érzéstelenítő együttes hatásakor csak lassú szívverés és a kép enyhe lüktetése marad.
 st_srp_m02l_helmet_name	"Ereklyetartó" sisak
-st_srp_m04l_helmet_desc	A csíkos kendő az archoz szorítja a légzőmaszkot. Az „Ereklyetartó” külső vázzal együtt a fej és az arc találatai 10%-kal kevesebb fájdalmat okoznak. A közvetlen sebzés nem változik.
+st_srp_m04l_helmet_desc	A csíkos kendő az archoz szorítja a légzőmaszkot. Az „Ereklyetartó” külső vázzal együtt a fej és az arc találatai 15%-kal kevesebb fájdalmat okoznak. A közvetlen sebzés nem változik.
 st_srp_m04l_helmet_name	„Fátyol” sisak
 st_srp_map_names_option	Nevek a térképen
 st_srp_matches_another_joining	Másik játékos csatlakozik

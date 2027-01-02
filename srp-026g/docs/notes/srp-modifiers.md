@@ -25,7 +25,7 @@ a modifier whose key the config lacks, so an item that can carry one has the key
 | `ArtefactRestore` | `srp_artefact_restore_modifier` | the Pilgrim container's 1460 | patch 109 at `player_tick::on_tick`: the share of full power its holder's worn artefacts get back per second (artefacts.md, "Restoration") |
 | `ArtefactPower` | `srp_artefact_power_modifier` | full Pilgrim set, 1490 | Scales remaining power for effects and quick slots. Packed as kind 10 in the set's modifier 37. |
 | `GreenMedkitStack` | `srp_green_medkit_stack_modifier` | full Monolith Reliquary set, 1500 | Keeps the mild pulse when the two medicines overlap. Packed as kind 11. |
-| `HeadPain` | `srp_head_pain_modifier` | full Monolith Veil set, 1530 | [Brain and face hits](damage_model.md#monolith-veil) cause 10% less pain. Packed as kind 12. |
+| `HeadPain` | `srp_head_pain_modifier` | full Monolith Veil set, 1530 | [Brain and face hits](damage_model.md#monolith-veil) cause 15% less pain. Packed as kind 12. |
 
 The grenade state builds the current substate's hands clip at 0x33A6C3. For the pin pull and throw,
 `grenade.throw_scale` sets its playback rate to the reciprocal of the rolled duration factor.

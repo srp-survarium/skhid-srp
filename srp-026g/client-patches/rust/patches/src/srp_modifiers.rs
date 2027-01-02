@@ -497,13 +497,13 @@ mod tests {
 
     #[test]
     fn the_wrap_changes_head_pain_before_the_pool_caps_a_lethal_hit() {
-        let change = with_set(0.0, 3308.0, HeadPain);
-        assert_eq!(head_pain(1.5, change), 1.35);
+        let change = with_set(0.0, 3298.0, HeadPain);
+        assert!((head_pain(1.5, change) - 1.275).abs() < 1e-6);
         assert_eq!(head_pain(1.5, with_set(0.0, 2817.0, HeadPain)), 1.5);
         assert_eq!(head_pain(1.5, with_set(0.0, 0.0, HeadPain)), 1.5);
         assert_eq!(head_pain(1.5, -2.0), 0.0);
         let remaining = |damage: f32| (0.28 - damage * head_pain(1.5, change)).max(0.0);
-        assert!((remaining(0.20) - 0.01).abs() < 1e-6);
+        assert!((remaining(0.20) - 0.025).abs() < 1e-6);
         assert_eq!(remaining(0.25), 0.0);
     }
 

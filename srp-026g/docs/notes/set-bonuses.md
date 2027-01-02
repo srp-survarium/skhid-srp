@@ -63,7 +63,7 @@ The other level 3 sets keep their rewards. The three skill rewards are in
 | Freedom | exoskeleton helmet, suit, gloves, boots | movement +2 % (1113), dispersion off the hip -6 % (1072) |
 | Whisper of Freedom | hood, jacket, cape, trousers, gloves, boots | backpedal speed +12 % (1394), Quiet Steps +15 % (1414) |
 | Monolith “Reliquary” | helmet, suit | overdose protection when the green medkit and painkiller overlap (1500) |
-| Monolith “Veil” | wrapped helmet, Reliquary suit | 10% less pain from brain and face hits (1530) |
+| Monolith “Veil” | wrapped helmet, Reliquary suit | 15% less pain from brain and face hits (1530) |
 | Pilgrim | helmet, vest, container, pants, gloves, boots | [artifact power](artefacts.md#pilgrim-set) +15% (1490) |
 | Heavy armour | helmet, mask, vest, backpack, pants, gloves, boots | item depth +1 (1170, `pocket_slot_size_modifier`), blast damage -15 % (1404, srp's own) |
 | Nomad | helmet, vest, pants, gloves, boots | quiet steps +10 % (1412, srp's own) |
@@ -108,7 +108,7 @@ slot and fit the same Reliquary exoskeleton (1936). Players who already own the 
 | Helmet | Armour | Isolation | Weight | With the suit |
 |---|---:|---:|---:|---|
 | Reliquary (1937) | 74 | 70 | 5 kg | Green medkit and painkiller protection |
-| Veil (1938) | 72 | 80 | 4.5 kg | Head pain multiplier 1.35 instead of 1.50 |
+| Veil (1938) | 72 | 80 | 4.5 kg | Head pain multiplier 1.275 instead of 1.50 |
 
 Wearing either helmet alone gives its ordinary armour stats. The two set bonuses cannot stack.
 The Veil bonus changes only [pain from a head hit](damage_model.md#monolith-veil). A 20-point

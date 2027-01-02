@@ -357,10 +357,10 @@ def head_parts(rng):
 def head_row(rng):
     """Hits on a body with a face and a brain, in a kit of some set: the row, and the same with every share of the two into
     pain as the kit's head pain leaves it; where in the row's dumps those shares are; whether any was changed."""
-    wrap, green = float(line("head pain", -10)), float(line("green medkits", 0.5))
-    packed = rng.choice((wrap, wrap, wrap, 0.0, green, wrap + 0.5, float(line("head pain", -10) << LINE_BITS | line("quiet steps", 10)),
+    wrap, green = float(line("head pain", -15)), float(line("green medkits", 0.5))
+    packed = rng.choice((wrap, wrap, wrap, 0.0, green, wrap + 0.5, float(line("head pain", -15) << LINE_BITS | line("quiet steps", 10)),
                          float(line("crouch speed", 5) | line("head pain", 25) << LINE_BITS), float(line("head pain", -63.5)),
-                         float(line("head pain", -10) << LINE_BITS), float(13 << 8 | 236)))
+                         float(line("head pain", -15) << LINE_BITS), float(13 << 8 | 236)))
     program, target = player_hit.hits(rng, head_parts, {37: packed})
     change, changed = head_pain_of(packed), []
     for at, source, to in target.routes:

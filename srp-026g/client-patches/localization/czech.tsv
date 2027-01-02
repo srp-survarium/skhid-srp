@@ -4593,7 +4593,7 @@ st_srp_m02l_body_desc	Rám, baterie a pohony nohou tvoří s kalhotami, rukavice
 st_srp_m02l_body_name	Exoskelet "Relikviář"
 st_srp_m02l_helmet_desc	Popruhy na hlavě se sundávají s respirátorem. S exoskeletem "Relikviář" zůstává při souběžném účinku zelené lékárničky Černého trhu a anestetika jen pomalý tep a slabé pulzování obrazu.
 st_srp_m02l_helmet_name	Přilba "Relikviář"
-st_srp_m04l_helmet_desc	Pruhovaná látka přitiskne masku k obličeji. S exoskeletem „Relikviář“ působí zásahy do hlavy a obličeje o 10 % méně bolesti. Přímé poškození se nemění.
+st_srp_m04l_helmet_desc	Pruhovaná látka přitiskne masku k obličeji. S exoskeletem „Relikviář“ působí zásahy do hlavy a obličeje o 15 % méně bolesti. Přímé poškození se nemění.
 st_srp_m04l_helmet_name	Přilba "Závoj"
 st_srp_map_names_option	Jména na mapě
 st_srp_matches_another_joining	Připojuje se jiný hráč

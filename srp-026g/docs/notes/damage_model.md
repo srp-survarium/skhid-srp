@@ -15,7 +15,7 @@ body between hits (patch 490) and the hits themselves (patch 491) are Rust, `cra
 | 0 | body | 1.0, lethal | | 0.03 / s up to 50 % | 0: death |
 | 1, 2 | back, front | hit box | body x 1, pain x 1 | | |
 | 3 | head | 0.4, lethal | | 0.03 / s up to 50 % | half: concussion; 0: death |
-| 4, 5 | brain, face | hit box | head x 1, pain x 1.5 (1.35 with [Veil](#monolith-veil)) | | |
+| 4, 5 | brain, face | hit box | head x 1, pain x 1.5 (1.275 with [Veil](#monolith-veil)) | | |
 | 6, 7 | right leg, left leg | 0.5 | | 0.03 / s up to 20 % | 20 %: speed -0.1; 0: speed -0.2 and `leg_damage` |
 | 8, 9 | hips | hit box | leg x 1, pain x 0.9 | | |
 | 10, 11 | feet | hit box | leg x 1, pain x 0.8 | | |
@@ -32,11 +32,11 @@ players.
 
 ## Monolith Veil
 
-The [complete set](set-bonuses.md#two-monolith-helmets-one-body) adds −10% to the pain
+The [complete set](set-bonuses.md#two-monolith-helmets-one-body) adds −15% to the pain
 coefficient for a head hit. Patch 229 reads the source hit box and the destination pool
 together where a hit is passed on to other parts (`vostok/body/hit.rs`, `pass_on`; the game's apply_damage 0x33FABE),
 before the hit that is passed on caps the loss at the remaining pool. Only the routes from `brain` or `face` to `pain` qualify. The multiplier becomes
-1.50 × 0.90 = 1.35. Head damage, pain from other hit boxes, infection and pain recovery keep
+1.50 × 0.85 = 1.275. Head damage, pain from other hit boxes, infection and pain recovery keep
 their existing rules. The ordinary painkiller factor still applies separately.
 
 ## A hit

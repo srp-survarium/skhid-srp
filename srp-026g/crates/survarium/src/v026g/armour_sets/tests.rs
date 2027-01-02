@@ -657,8 +657,8 @@ fn on_the_live_data_the_repositorys_table_is_its_sets() {
     }
     let mut block = [0.0; MODIFIERS];
     for (items, packed) in [
-        (vec![1937, 1936], 2817.0), (vec![1936, 1938], 3308.0), (vec![1938], 0.0),
-        (vec![1936, 1930], 0.0), (vec![1938, 1936], 3308.0), (vec![1936, 1937], 2817.0),
+        (vec![1937, 1936], 2817.0), (vec![1936, 1938], 3298.0), (vec![1938], 0.0),
+        (vec![1936, 1930], 0.0), (vec![1938, 1936], 3298.0), (vec![1936, 1937], 2817.0),
     ] {
         sets.add_bonus(items, &mut block);
         assert_eq!(block[SET_MODIFIER], packed);
