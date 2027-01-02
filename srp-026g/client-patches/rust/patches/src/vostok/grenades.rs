@@ -22,7 +22,7 @@ use super::ticks::{self, TickList};
 use super::types::Tick;
 use super::world::{floats, read, write_floats};
 use super::{item, parse::Reader};
-use crate::frame::{GameMatrix, then, turned_about_x, turned_about_y};
+use crate::frame::{GameMatrix, then_whole, turned_about_x, turned_about_y};
 use crate::raw::{self, image, site};
 
 /// The bone a grenade lies in, and how: turned with the palm, and so far from the bone along its own three axes, m.
@@ -436,7 +436,7 @@ pub(super) unsafe fn grenade(set: raw::GrenadeSet, index: u8) -> Option<raw::Gre
     }
 }
 
-/// Where a player's hand has a grenade.
+/// Where a player's hand has a grenade: every float of it the game's, the fourth of each row too, which a world saves.
 ///
 /// # Safety
 /// `player` is live, with a skeleton, on the thread that ticks them.
@@ -448,12 +448,12 @@ pub(super) unsafe fn palm(player: raw::Player) -> GameMatrix {
         floats(player.transform())
     };
     let [up, over] = TURNED.map(|angle| [trig::sine(angle), trig::cosine(angle)].map(|part| part as f32));
-    let mut lies = then(&turned_about_y(over), &then(&turned_about_x(up), &bone));
+    let mut lies = then_whole(&turned_about_y(over), &then_whole(&turned_about_x(up), &bone));
     let [x, y, z] = FROM_BONE;
     for axis in 0..3 {
         lies[12 + axis] += lies[axis] * x + lies[8 + axis] * z + lies[4 + axis] * y;
     }
-    then(&lies, &stands)
+    then_whole(&lies, &stands)
 }
 
 /// A tick of one whose pin is out.
