@@ -25,7 +25,7 @@ PEOPLE, PERSON = CORE + statistics.MINE, 0x10000
 PEOPLE_COUNT = 3
 SIMULATED, OF_THE_CLIENT, CLIENT_SIZE = 0x760, 0xF470, 0xE0
 #: a player: how many keep them, their faces, their place, what they hold, their body and zones, their life, where they are, who
-#: hears them, their profile and when they killed somebody last, which nobody reads
+#: hears them, their profile and when they killed somebody last (their stamina's m_last_boost_time_in_ms, +6C0h+7Ch)
 KEPT, HOLDER, INVENTORY, SHOOTS, PLACE, IS_HIT, WORLD, HELD, BODY, ZONES, SPAWNED, ALIVE, WHERE, HEARERS, PROFILE, KILLED_AT = \
     0xD0, 0x108, 0x10C, 0x110, 0x114, 0x118, 0x120, 0x128, 0x2E0, 0x2E4, 0x328, 0x33C, 0x40C, 0x4C8, 0x6B8, 0x73C
 #: the tables of three of their faces
@@ -378,8 +378,6 @@ def of_a_match(rng):
 
 CHECK = Check(
     kinds=((of_a_match, 1),),
-    # when they killed somebody last, which nobody reads
-    own={"player": (KILLED_AT,)},
     ported=((0x1F3C70, 0x1F3D82), (0x2D7610, 0x2D7647), (0x2DBCA0, 0x2DBCC2), (0x2D7800, 0x2D78AE), (0x2D9F40, 0x2DA170),
             (0x2DA170, 0x2DA477)),
     entry=HIT,
