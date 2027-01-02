@@ -354,7 +354,7 @@ def check(game):
 
     # The logic thread is back: an input of the game's (sent for 500 ms, every 50) goes with the ACK of what
     # came meanwhile; the server's relay is handed on.
-    game.arriving = [(SERVER, PORT, server_datagram(1, 2, bytes.fromhex("eb 01 02 03 04 05 06 07 08 09 0a"), bits=0x40))]
+    game.arriving = [(SERVER, PORT, server_datagram(1, 2, bytes.fromhex("eb 01 02 03 04 05 06 07 08 09 0a"), bits=0x60))]
     game.run(ENQUEUE, (game.packet(2, bytes.fromhex("dc 07 01 02 03 04 05 06 07 08"), 500, 50),), ecx=HOLDER)
     game.ms(16)
     assert game.frame(1500) == (RETURN, 4)
