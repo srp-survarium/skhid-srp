@@ -74,8 +74,8 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2m | The match: who is in what: sensors, zones and anomalies; what players use; ammo crates | **built**, native-tested, not played (patches 510 to 514). On the exe of `fix/theseus-match-zones` (99603f6fd1, SHA-256 `e6997e07…7994`): `check_zones_026g.py`: 20,000 rows, none differs, 405 of 405 told; `check_usables_026g.py`: 20,000 rows, none differs, 37 of 37 told. One fault found by reading and fixed: who uses a thing in a loaded world (patch 513) |
 | 2n | The match: batteries: who takes one, carries it, strikes with it, throws it and puts it in, and the teams' containers | **built**, native-tested, not played (patches 515, 516). On the same exe: `check_battery_026g.py`: 20,000 rows, none differs, 107 of 107 told; `check_battery_hit_026g.py` (Unicorn): 68 of its 68 statements hold |
 | 2o | The match: what a player has: the slots of a kit, its weight, its keys, what comes of it from the profile and goes back, a crate's fill | **built**, native-tested, not played (patches 517, 518). On the same exe: `check_inventory_026g.py`: 20,000 rows, none differs, 280 of 280 told |
-| 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **built**, native-tested, not played (patches 519 to 521). On #5148's exe: `check_player_life_026g.py`: 20,000 rows, none differs, 94 of 94 told; `check_player_events_026g.py`: 20,000 rows, none differs, 53 of 53 told |
-| 2q | The match: its world: it goes on from step to step, is saved and is loaded | **built**, native-tested, not played (patches 522, 523). On #5148's exe: `check_world_026g.py`: 20,000 rows, none differs, 91 of 91 told, each kept state's hash among what is compared; main's checks of patches 425 and 494 and the world's round trip call its run, its save and its load whole, and pass |
+| 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **built**, native-tested, not played (patches 519 to 521). On the exe of a64bb12d40: `check_player_life_026g.py`: 20,000 rows, none differs, 94 of 94 told; `check_player_events_026g.py`: 20,000 rows, none differs, 53 of 53 told, with no word of a player left out |
+| 2q | The match: its world: it goes on from step to step, is saved and is loaded | **built**, native-tested, not played (patches 522, 523). On the exe of a64bb12d40: `check_world_026g.py`: 20,000 rows, none differs, 91 of 91 told, each kept state's hash of all its parts among what is compared; main's checks of patches 210, 211, 425 and 494 and the world's round trip call its run, its save and its load whole, and pass |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -678,7 +678,16 @@ In this order, because each uses the ones before:
 - Still the game's: how a player is made from their config, their bones and which clips they play.
 - Proof: `check_player_life_026g.py` (born, moved about, killed, saved, loaded into another player and taken out; all of the
   original's 94 changed branches are noticed) and `check_player_events_026g.py` (53 of 53; three more are named in it as what
-  no row can tell). Both pass on #5148's exe (2027-01-02), which the parts needed no change for.
+  no row can tell). Both passed on #5148's exe (2027-01-02), and one of them should not have: a kill writes its time into
+  the killer's +73Ch, which is their stamina's `m_last_boost_time_in_ms` and is read by its tick (0x329827); the Rust did not
+  write it, and the check had that word among those it does not compare, as one nobody reads. A replay found it. The kill
+  writes it now and the check leaves no word of a player out (on the exe before, 269 of 500 rows differ there).
+- What the checks of these two parts do not compare was gone through after that (2027-01-02), each with its reader looked for
+  in the original: the work log has the list. Two more things came of it. The mark on a shooter's sight multiplies a hit's pain
+  by the console setting `hit_mark_damage_amount_koef`, which the game reads from its data at each hit (0x1F3D35); the Rust
+  had the exe's 1.0 as a number, which no check could tell, both of its exes holding the same word: the adapter reads the
+  word now, and the check's rows set it to other values. And three words of a walker that the life's check left out never
+  differ: they are compared.
 
 **2q, a match's world: how** (2026-12-25; this section written from the code when the parts were put on main, 2026-12-30).
 
@@ -712,21 +721,56 @@ In this order, because each uses the ones before:
   each step's end; an input may come late; the world becomes one of the states it kept and goes on from there. Who plays,
   the rules, the things of the map and what goes by the world's time are stand-ins that say what they are asked. Of each
   state a row keeps the hash is compared too, so every byte of the world's parts and not only a part's length and its first
-  words; the statistics' part is hashed as empty there, since patches 165 and 425 add their tables to it, which the original
-  has not (with it the hash was another than the original's in 369 of 1,000 rows, as it is on main; without it in none). All 91 of the original's
+  words. The original is told there what we ship of the statistics' save and load, which are its own: twenty places'
+  records whatever the match's count (the late join's change). With that the hash of every part is the original's; before,
+  the statistics' part was hashed as empty, on the guess that patches 165 and 425 made the difference, which they do not
+  in a match's first states. All 91 of the original's
   changed sums, products and branches are told. The same inputs give the same hash: 2,000 rows run twice on the built exe,
   the second time in the other order, so with other leftovers on the stack and in what a row does not lay out itself, gave
   the same words and the same 3,281 hashes of kept states with all their parts (2,204 different values).
-- What the step costs (2027-01-02, instructions under Unicorn in a match of 16 places laid out by the check, so without what
-  players, rules and things do themselves; the original against the built exe): a part of a step 2,230 against 23,350; a
-  save without statistics 3,090 against 4,130 and 1,960 words copied; with statistics 3,470 against 85,460 and 22,630; a
-  load 2,620 against 6,330 and 3,070, with statistics 2,760 against 46,520 and 15,330; a hash 7,300 against 7,070, with
-  statistics 7,470 against 13,640 (and 96,500 once, for the table of its sum). Two things take it. Each of the seven tick lists is copied into room for 1,024 things that is
-  laid out as nothing first (`vostok/ticks.rs`, `call`: 21,000 of a step's 23,350). And the statistics' part of a world
-  (part 2j's, with patches 165 and 425): 81,000 instructions and 20,700 words copied in every save, 40,000 and 12,300 in
-  every load, for a match in which nothing has happened. The original's figure is of its own count of places, which is
-  none in the check's match; ours writes all twenty, as we ship it. Neither is changed here: they are where the speed pass
-  begins.
+- What the step costs (2027-01-02; instructions under Unicorn in a match of 16 places laid out by the check, so without what
+  players, rules and things do themselves; a word copied or set by a repeated instruction is counted apart). The original
+  with our statistics' count, the exe before the speed pass (#5148's), the exe after it (a64bb12d40), and for what players
+  pay today revision 118's:
+
+  | | Original | Before | After | 118 |
+  |---|---|---|---|---|
+  | A part of a step, 25 things called | 2,458 | 23,486 | 3,059 | 2,472 |
+  | A save, no statistics | 3,094 | 4,126 + 1,957 words | 3,945 + 1,957 | 3,137 + 1,957 |
+  | A load, no statistics | 2,615 | 6,332 + 3,065 | 5,414 | 4,397 + 3,065 |
+  | A hash, no statistics | 7,296 | 7,072 | 5,842 | as the original's |
+  | A save with statistics | 56,149 | 85,461 + 22,628 | 82,325 + 22,628 | 50,839 + 21,368 |
+  | A load with statistics | 42,245 | 46,516 + 15,325 | 45,688 + 12,260 | 44,312 + 3,065 |
+  | A hash with statistics | 13,864 | 13,640 + 1,221 | 8,496 + 1,221 | as the original's |
+
+  (The original also makes the table of its sum at its first hash, 96,523.)
+- What the speed pass did (2027-01-02), each with the same bits (the rows above and all the checks after it):
+  - A tick list's copy writes only what the list has (`vostok/ticks.rs`): it was laid out as nothing for 1,024 things, seven
+    times a stop. A list in the order of its numbers is not sorted: no two have the same number, so a sort leaves it. Of the
+    seven lists only two change while they are walked, the fourth (a grenade that goes off leaves it) and the sixth (a thing
+    in use leaves it when it is done); the others change at a match's start, where somebody comes or leaves, at a load, and
+    by the respawn rule, which is in the first. All seven are still copied, since the copy is the sort's room and costs two
+    stores a thing. What is left over the original in the table is the direct call's glue of a thing that is not ours
+    (about 25 a thing, all 25 of the check's stand-ins); a thing of ours is entered without its hook.
+  - A value goes straight to the packet's end (`vostok/saving.rs`: the packet's room asked, the game's writer with its names
+    where the dump or the log is switched on or the packet has to grow), and another patch's record whole, not a byte at a
+    call. A byte written was 36 instructions in the game's writer and our call of it and is 30; a player's part of a world was 10,878 and is 7,191 (5,364 in the
+    original, which has no records of other patches; 10,065 on revision 118).
+  - A kept state's hash sums its bytes by the patches' own function (`vostok/crc32.rs`, eight bytes a step, or folded where
+    the processor can), in place of the game's byte a step: the same 32 bits, compared with zlib's and with the original's.
+  - A load walks who is in the world a bit at a step, reads a place's two kits where they lie, and the Keeper's lists at
+    its end are as long as what is registered (they were 12 KB laid out as nothing at every load, on revision 118 too).
+  - Eleven entries are bare (no call of them that still runs is direct).
+- What is left, and whose: the statistics' part of a world (part 2j's, with patches 165 and 425: 72,000 instructions of a save
+  and 40,000 of a load in a match where nothing happened, and 19,400 words set; revision 118 pays 47,700 and 41,700 for the
+  same bytes), which becomes rows; the bullets' part with the lamps' and the flamethrower's (859 and 2,002 words copied a
+  save, on 118 too); the calls of a player's four methods through the direct call's glue, which finds none of them ours
+  (the game's own `player` stands before `base_player`), about 26 a call; and a hook's entry, 18 or 56.
+- The copy of a player's clips at every save (`keep_clips`, the game's own `clone_into_buffer` into the state's 0x7000
+  bytes of the place) is not in these numbers: the check's players are stand-ins. Read in the code, not measured: a tree
+  that plays changes at every tick (its lexemes' times and weights go on), so a state could share the copy of the state
+  before only for a player whose clips stand still, and the copies lie in the states' own room, which a state that
+  leaves the ring gives up. What it needs is the tree as rows, which is the state's part.
 
 **A1, the pose the clips make: how** (2026-12-25).
 
@@ -1393,8 +1437,8 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2n, 2o | A world ends in the middle of a battery, a container, an inventory or an item | The game stops with a report: ours reads within the reader's bytes. The original reads on behind them | Only a broken world ends so | patches 515 to 518 |
 | 2o | A loaded world has an inventory's artefacts begin at a slot from which they reach past the last, a carried battery that is no object of the world, or an item whose owner has no inventory | The game stops with a report. The original takes the slots behind the last for artefacts' (0x2FE608), such a battery for none (0x2FE5C8), and such an item for nobody's (0x2FFF87) | Only a broken world says so | patches 517, 518 |
 | 2p | A bullet whose shooter has no player any more hits somebody | No mark is made. The original stops with a fault | Nobody is there to see it | patch 521 |
-| 2p | A kill's record of the killer's own last hit (+73Ch), and the unused numbers beside a death in the statistics | Not written, not computed | Nobody reads them | patch 521 |
-| 2p | The word before the memory of a loaded world's clips (FFBDDDDDh) | Not written | It marks an array for a debugger | patch 520 |
+| 2p | Numbers a hit and a kill hand the statistics beside what they count: of a kill a bullet's +58h, whether killer and victim are in a zone and what the killer's item has left; of a hit the stance of who hit or a bullet's +58h, what their item has left and a bullet's +5Ch | Not computed | The statistics have one handler of each (0x26DA00, 0x26DA50, in both their classes' tables), which reads nine of a kill's seventeen arguments and five of a hit's ten, and none of these | patch 521 |
+| 2p | The word before the memory of a loaded world's clips (FFBDDDDDh) | Not written | It marks a tree that has ended: the exe stores that number in 65 places and compares nothing with it | patch 520 |
 | 2q | A tick list of the world with more than 1,024 things in it | The game stops with a report. The original has room for any number | A full match has some hundred in its longest list | patch 522 |
 | 2q | The place a rule is told of as it comes or leaves | The place alone. The original's word has what was on the stack in its upper three bytes | A rule reads a byte of it | patch 522 |
 | 2q | A world is loaded, or comes or leaves in it, at a time older than all that is known of who was in it | The game stops with a report. The original reads from the address 8 and ends so | Both end the game; ours says why | patches 522, 523 |

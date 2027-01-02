@@ -165,6 +165,69 @@ patches crate (i686) with the fix: no error, no warning.
 - The numbers a check tells differ from the plan's sections of 2026-12-24 (2a: 104 where the section says 131): later
   parts moved functions from one check to another.
 
+### The speed pass of 2p and 2q, and what their checks do not compare, 2027-01-02
+
+Branch `fix/theseus-match-life`, with `fix/theseus-match-zones` merged (our own calls direct, bare entries). Exe of
+a64bb12d40 (SHA-256 `21de2c31…88b3`), built in a second worktree checked out at the commit.
+
+| Part | Check | Rows | Differ | Told |
+|---|---|---|---|---|
+| 2p | `check_player_life_026g.py` | 20,000 | 0 | 94 of 94 |
+| 2p | `check_player_events_026g.py`, no word of a player left out, the hit mark's setting set by the rows | 20,000 | 0 | 53 of 53 |
+| 2q | `check_world_026g.py`, each kept state's hash of all its parts | 20,000 | 0 | 91 of 91 |
+
+Under Unicorn on the same exe: `check_stale_sounds_026g.py` (29 lines), `check_departed_026g.py` (9 parts),
+`check_world_roundtrip_026g.py` (its coverage and 90 loads and saves), `check_exact_world_026g.py` (23 lines: the sum of a
+world's bytes is zlib's), `check_sync_log_026g.py` (43 lines; its hook at a load's start is a line of the Rust load, so it
+runs the load from its start as far as its first act): no line fails. 2,000 rows of the world's check run twice, forwards
+and backwards: no word differs, 3,281 hashes with all their parts.
+
+Written, built, native-tested. Not played: no game was started. Not released.
+
+What a step, a save, a load and a hash cost before and after is in the plan ("2q, a match's world: how"), with what is left
+and whose. Per call of a player's life (the middle of 60 rows; the original, revision 118, before, after): a birth 4,839 /
+5,337 / 6,833 / 6,454; a load 5,534 / 10,081 / 10,676 / 11,300; a save 5,428 / 10,065 / 11,319 / 7,691; a death 3,058 /
+7,474 / 7,395 / 7,820; a removal 1,311 / 3,768 / 3,884 / 3,916; a placing 421 / 421 / 1,137 / 583; a kill 10,487 / 11,145 /
+13,193 / 12,620; a hit 430 / 676 / 1,037 / 957. Most of what a load, a death and a removal have over the original is
+revision 118's too (the pickup's record and its log lines, which the check's made-up players cause). A load and a death
+grew a little with the direct calls: the check's things are stand-ins, which the glue looks for among ours and does not find.
+
+Found:
+
+- A kill did not write the killer's stamina's boost time (+73Ch); the play lane's replay found it, and the check had the word
+  among those it leaves out. Fixed, and the exclusion is gone.
+- The hit mark's setting was a number in the Rust (`hit_mark_damage_amount_koef`, 0xA799A0). Fixed; the check's rows set it.
+- The world's check had the statistics out of the hash for a reason that was a guess. The reason is the late join's change
+  of the game's own save (twenty records); the original is told so and the hash is of every part.
+- The whole-life fixture found the end of the game's own bytes by a call of the game's writer, which a game no longer
+  makes: it saves with the dump's switch on for that, then as a game does, and requires the same bytes.
+- The first exe of the pass was built while the working tree changed under it and is of no commit: it was thrown away, and
+  an exe is built in a worktree of its own since.
+
+What the checks of 2p and 2q do not compare, each with what was found of its readers in the original:
+
+| Left out | Where | Found |
+|---|---|---|
+| A player's +73Ch | events | Read by the stamina's tick (0x329827): a bug. Compared now |
+| The statistics in a state's hash | world | Differed by twenty records, not by our tables. In the hash now |
+| A walker's +40h, +44h, +48h | life | The same in 976 of 976 dumps. Compared now |
+| A walker's +8h, +14h, +138h | life | Addresses of memory each exe takes for itself (both large in all dumps that differ); whether it is in a world is asked apart |
+| A walker's +190h, +1A0h and the low byte of +2C780h | life, from the walk's check | The ghost's list of what its box meets (1 and an address in the original, nothing in ours) and a constructor's argument (7, nothing): the physics' exclusions, not looked into here |
+| Eight words of a body's two protectors (+3E0h.., +4C0h..) | life, from the body's check | Whatever was on the stack, in both exes other leftovers: part 2g's exclusion, not looked into here |
+| The upper three bytes of the place a rule is told of | world (its stand-in says the byte) | Every rule class's two methods take a byte of it: the respawn rule (0x316BC0, 0x316BE0), the time limit (0x3180C0, 0x3180E0: `mov cl`), the kills (0x3239F0, 0x323A00); the other four classes have the empty method |
+| Where the statistics have who counts the batteries' events (+2760h, 32 bytes) | departed, as the statistics' check | The seven functions of the original that use it are all gone from the built exe |
+| EAX, ECX, EDX where the hash has its sum | exact world | The game takes all three anew before it reads them (0x32522C on, and 0x110520 reads ESI alone) |
+| Registers after a load's first act | sync log | The load is the world's check's; here only that it tells the log and changes nothing before |
+
+Every store of the ported functions to a displacement of 100h or more (found by a scan of their code) lies in what the
+three checks dump. Of the turned branches that no row can tell (11 in the life's check, 3 in the events') the three of the events
+were read again: the statistics' method for a limb is empty (0x31AD50), a player is never at the address 0, and the stance
+of who hit goes to an argument the handler does not read.
+
+Not mine, seen on this exe: `check_match_statistics_026g.py` stops in its first rows on #5148's exe and on this one alike
+(a read of the address 8); `check_zones_026g.py` as of 71b384068e has 6 rows in 1,000 that differ (what a sensor tells of
+players made in any order), and none as it was before that commit.
+
 ### A player's life and the match's world (2p, 2q), 2027-01-02
 
 Branch `fix/theseus-match-life`, on #5148's tip. Its exe is that of 3120219148 (SHA-256 `59b1b82f…8fb1`, the same bytes as #5148's own: the commits of this branch change checks and documents only).
@@ -180,8 +243,8 @@ Branch `fix/theseus-match-life`, on #5148's tip. Its exe is that of 3120219148 (
   the branch the parts were written on was not found again.
 - The world's check compares the hash of each state a row keeps (`game_state_history_item::hash` 0x325150, the game's own
   in both exes, by the list of who was in the world when). What the hash is of is in the plan ("2q, a match's world: how").
-  The statistics' part is hashed as empty in the check: with it the hash was another than the original's in 369 of 1,000
-  rows, and without it in none, for patches 165 and 425 write their tables behind the original's, as on main.
+  The statistics' part was hashed as empty in the check that day: with it the hash was another than the original's in 369
+  of 1,000 rows. (Why was guessed wrong here: see the entry above.)
 - The same inputs give the same hash: 2,000 of the check's rows run twice on the built exe, forwards and backwards, so with
   other leftovers on the stack and in the memory a row does not lay out: no word differs, and the 3,281 hashes of kept
   states with all their parts (2,204 different values) are the same both times.
