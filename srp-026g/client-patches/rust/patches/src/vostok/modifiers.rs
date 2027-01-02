@@ -73,7 +73,10 @@ impl Modifiers for KitModifiers<'_> {
         let index = kind as u32;
         // SAFETY: `of`'s contract: a number of its own for every kind.
         let mut own = unsafe { read(self.at.values().add(kind as usize)) };
-        if let Some(springs) = artefact_skills::shared_modifier(self.thread, self.at, index) {
+        // The Springs change six kinds: the others, which are most that are asked for, are asked of them neither here nor
+        // below.
+        let of_springs = crate::artefact_skills::SPRING_LISTS.contains(&index);
+        if of_springs && let Some(springs) = artefact_skills::shared_modifier(self.thread, self.at, index) {
             own += springs;
         }
         if let Some(carried) = crate::artefact_hunt::shared_modifier(self.thread, ModifiersKey::of(self.at), index) {
@@ -81,7 +84,8 @@ impl Modifiers for KitModifiers<'_> {
         }
         let list = self.list(kind);
         list.sort();
-        match artefact_skills::own_modifier(self.thread, list.0, index) {
+        let springs = if of_springs { artefact_skills::own_modifier(self.thread, list.0, index) } else { None };
+        match springs {
             Some(sum) => own + sum,
             // SAFETY: as `list`.
             None => total(own, list.nodes().map(|node| unsafe { read(node.value()) })),
