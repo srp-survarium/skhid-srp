@@ -1,5 +1,12 @@
-//! What a part of ours writes into a world: each value by the game's own writer of its kind, which takes its name too, for
-//! the dump of a world that is not the others'.
+//! What a part of ours writes into a world: each value as the game's own writer of its kind writes it.
+//!
+//! A writer (`buffer_writer::w<T>`, 0x1F48A0 and its kin) does three things with a value: it notes the value's names for the
+//! dump of a world that is not the others' (`-debug_hash_mismatch`, the bytes 0x1F1D32C and 0x1F1D32D), makes the packet a
+//! value longer (`mutable_buffer::resize` 0x7AB30: within the packet's room that is its new length and nothing else) and
+//! stores the value at the old length; then it logs the value if the byte 0x1F1D32E says so, which the game never sets. In the
+//! games players run both switches are off and a world's parts have room, so a value is its bytes at the packet's end:
+//! those are written here, by 10 instructions where the call of the game's writer through our two hooks took about 45. With a
+//! switch on, or where the packet has to grow, the game's writer is called as before, names and all.
 
 use core::ffi::{CStr, c_void};
 use core::marker::PhantomData;
@@ -7,7 +14,11 @@ use core::marker::PhantomData;
 use engine_math::GameTime;
 
 use super::hook::Thread;
+use super::world::read;
 use crate::raw;
+
+/// The dump's switch and the log's, of the writers' three bytes: with either on, the game's writer writes.
+const NAMED_OR_LOGGED: u32 = 0x00FF_00FF;
 
 /// A thing is saved with its world from now on, after those that came before it.
 ///
@@ -44,16 +55,41 @@ impl<'t> Saving<'t> {
         Saving { writer: writer.expect("saving: a world"), of, _thread: PhantomData }
     }
 
-    fn write<T>(&self, write: Write, name: &'static CStr, value: T) {
-        // SAFETY: `of`'s contract. A writer copies its value, a local, before it returns; the names are terminated statics.
+    /// `stored` at the end of the packet, which is that much longer; or `given` to the game's writer, which stores the same.
+    #[inline]
+    fn write<const N: usize>(&self, write: Write, name: &'static CStr, stored: [u8; N], given: [u8; N]) {
+        // SAFETY: `of`'s contract: the writer's packet has as many bytes from its beginning as it says it has room for, of
+        // which the first `count` are written. The switches are three bytes of the game's own, and a fourth beside them.
+        unsafe {
+            if read(raw::image::writer_switches().all()) & NAMED_OR_LOGGED == 0
+                && let Some(packet) = self.writer.packet_buffer()
+            {
+                let count = read(packet.count());
+                if let Some(end) = count.checked_add(N as u32).filter(|&end| end <= read(packet.capacity())) {
+                    packet.count().write(end);
+                    packet.begin().add(count as usize).cast::<[u8; N]>().write_unaligned(stored);
+                    return;
+                }
+            }
+        }
+        self.named(write, name, given.as_ptr().cast());
+    }
+
+    /// The game's writer of the value's kind: with the dump or the log on, or when the packet has to grow.
+    #[cold]
+    #[inline(never)]
+    fn named(&self, write: Write, name: &'static CStr, value: *const c_void) {
+        // SAFETY: `of`'s contract. A writer copies its value, the caller's local, before it returns; the names are
+        // terminated statics.
         unsafe {
             let of = self.of.as_ptr().cast();
-            write((&raw const value).cast(), Some(self.writer), of, 0, of, name.as_ptr().cast());
+            write(value, Some(self.writer), of, 0, of, name.as_ptr().cast());
         }
     }
 
     pub fn f32(&self, name: &'static CStr, value: f32) {
-        self.write(raw::engine_write_f32, name, value);
+        let bytes = value.to_le_bytes();
+        self.write(raw::engine_write_f32, name, bytes, bytes);
     }
 
     pub fn floats<const N: usize>(&self, name: &'static CStr, values: [f32; N]) {
@@ -61,11 +97,13 @@ impl<'t> Saving<'t> {
     }
 
     pub fn u32(&self, name: &'static CStr, value: u32) {
-        self.write(raw::engine_write_u32, name, value);
+        let bytes = value.to_le_bytes();
+        self.write(raw::engine_write_u32, name, bytes, bytes);
     }
 
     pub fn u16(&self, name: &'static CStr, value: u16) {
-        self.write(raw::engine_write_u16, name, value);
+        let bytes = value.to_le_bytes();
+        self.write(raw::engine_write_u16, name, bytes, bytes);
     }
 
     pub fn time(&self, name: &'static CStr, value: GameTime) {
@@ -73,10 +111,11 @@ impl<'t> Saving<'t> {
     }
 
     pub fn u8(&self, name: &'static CStr, value: u8) {
-        self.write(raw::engine_write_u8, name, value);
+        self.write(raw::engine_write_u8, name, [value], [value]);
     }
 
+    /// A yes is FFh in a world (the writer's `neg al` / `sbb al, al`, 0x80FA0), of whatever is no nought.
     pub fn bool(&self, name: &'static CStr, value: bool) {
-        self.write(raw::engine_write_bool, name, value);
+        self.write(raw::engine_write_bool, name, [if value { 0xFF } else { 0 }], [value.into()]);
     }
 }

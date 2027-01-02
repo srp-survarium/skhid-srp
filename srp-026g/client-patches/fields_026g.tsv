@@ -5029,6 +5029,9 @@ vostok::animation::event_channels	room	0xE118	u8	the channels' room, 0A00h bytes
 vostok::mutable_buffer	capacity	0x8	u32	how many bytes it has room for (0x7AB39)
 vostok::mutable_buffer	size_bytes	0x10	size	{allocator, begin, capacity, size}
 vostok::writer_packet	begin	0x4	ptr<u8>	its bytes (0x2DB0E2)
+vostok::writer_packet	capacity	0x8	u32	how many bytes it has room for: a writer's resize stays within it or grows the packet (mutable_buffer::resize 0x7AB39)
+vostok::image	writer_switches	0x1F1D32C	obj<vostok::writer_switches>	the three bytes every buffer_writer::w<T> asks (w<unsigned char> 0x1F3DF4, 0x1F3DFC, 0x1F3E98): the dump of a world's names (-debug_hash_mismatch), its second half, and the log of each value, which the game never sets
+vostok::writer_switches	all	0x0	u32	the three and the byte beside them (patch 405 tests the first and the third as one word, serialize_writers_026g.asm)
 survarium::core_world	presence	0x12280	obj<survarium::presence_list>	who was in the world from when on, the last times it changed (on_player_entered_match 0x2D1EF4, deserialize 0x2D277D)
 survarium::presence_list	count	0x0	u32	its entries (insert_before 0x2D4854)
 survarium::presence_list	first	0x4	ptr<survarium::presence>	the oldest (0x2D1EF4)
