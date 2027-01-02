@@ -311,10 +311,7 @@ pub fn overdose_tick(tick: &Ticked<'_>) {
     let (alive, place) = unsafe { (*at.alive() != 0, Place::new(u32::from(*at.place()))) };
     let overdose = if alive { Player::new(thread, at).overdose() } else { Overdose::None };
     if let Some(place) = place {
-        OVERLAPS.update(thread, |mut overlaps| {
-            overlaps[place.index()] = overdose.warning();
-            overlaps
-        });
+        OVERLAPS.put(thread, place.index(), overdose.warning());
     }
     let dose = overdose.toxic_dose(tick.elapsed);
     if dose <= 0.0 {
