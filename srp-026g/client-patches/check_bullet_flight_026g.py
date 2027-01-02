@@ -40,6 +40,8 @@ SAID, SAYS = TABLE - 0x1000, 0x200
 ORDINAL, ENGINE, OWNED, CLAMP, WORLD, OBJECT, USER, BODY, BEGIN, AGAIN, COUNTS, KNOWN = (calls.EXTRA + 0x80 * n for n in range(12))
 #: whether the log has filters, the game's own chance, and where marks are known of
 FILTERED, CHANCE, MARKS, MARKS_SIZE = 0x1F1D60C, 0xAA32F8, 0xA2AE3B8, 0x14F8
+#: the game's setting of how much of its way a bullet's trail shows, s
+EXPOSITION = 0xA70838
 #: the game's functions that a bullet has something shown by, or the log, and what answers in their place
 SHOWS = {0x321FA0: "decal", 0x3222F0: "sound", 0x3223E0: "sparks", 0x3225D0: "trail", 0x111C90: "heading", 0x111D10: "line",
          0x111860: "passes"}
@@ -254,6 +256,9 @@ def of_a_way(rng):
         velocity, ticks[0] = vector(rng, rng.choice((300, 30, 30))), rng.randrange(20, 1000)
     elif how == "not shot yet":
         ticks = [-rng.randrange(1, 1 << 31)]
+    # how many seconds of its way a trail shows is a setting, which the game reads each time (bullet_tracer_exposition): what
+    # the exe has until a game reads startup.cfg, and other numbers
+    program.write(EXPOSITION, real(rng.choice((0.5, 0.5, 0.04, 0.2, 1.5, rng.uniform(0, 2)))))
     bullet = match.shoot(rng, velocity)
     if how in ("falls", "stands still"):
         program.write(bullet + 0x6C, 0)
