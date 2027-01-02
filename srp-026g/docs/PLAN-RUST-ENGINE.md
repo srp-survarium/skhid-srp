@@ -928,7 +928,7 @@ until its simulation passes the same replays.
 | 2027-01-02 | The link is cut in at the game's match client, the engine's own seam (`base_match_client`): the lobby's link stays the engine's until T8 | mine |
 | 2027-01-02 | The logic thread owns the link and its socket; the network thread only says "alive" for it with a copy of its last datagram. No lock is waited on anywhere | the owner's rule (data has one owner); the way is mine |
 | 2027-01-02 | A message before the server's greeting (0xE3) is dropped, as the original drops it ("connection forbidden") | mine: kept as it is |
-| 2027-01-02 | `SKHID_MATCH_LINK=native` leaves a connection to the engine's own transport; it is read at each connect | mine |
+| 2027-01-02 | The engine's own transport is the default until the link has carried a played match; `SKHID_MATCH_LINK=rust` gives a connection to the link, read at each connect. The commit that records a played match makes the link the default | mine |
 
 ## Open decisions
 

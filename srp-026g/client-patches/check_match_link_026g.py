@@ -2,7 +2,8 @@
 """Patch 612, the match link in the exe: its ten hooks run on a made-up match client, with ws2_32 a stub.
 
 What is checked, in the built exe under Unicorn:
-- before a connect, and for a connection with SKHID_MATCH_LINK=native, every hook runs the game's own code;
+- before a connect, and for a connection without SKHID_MATCH_LINK=rust (the default, or any other value), every
+  hook runs the game's own code;
 - a connect opens a socket as the game's own does (nonblocking, bound, its buffers), keeps the caller's
   connected function, and answers the getters; the first message goes at the next send of the queue, byte
   for byte the game's own first datagram;
@@ -288,12 +289,14 @@ def check(game):
         assert at == on and not game.calls and not game.sent, (hex(site), hex(at), game.calls)
         assert game.emu.reg_read(UC_X86_REG_ESI) == KEPT and (site == DISPATCH or game.emu.reg_read(UC_X86_REG_ECX) == ecx)
 
-    # A connection the player keeps for the game's own transport.
-    game.environment = b"native"
-    at, _, _ = connect()
-    assert at == CONNECT_ON and not game.calls, (hex(at), game.calls)
-    assert game.run(ENQUEUE, (PACKETS,), ecx=HOLDER)[0] == ENQUEUE_ON
-    game.environment = None
+    # The default, and any value but "rust": the connection is the game's own transport's.
+    for environment in (None, b"native"):
+        game.environment = environment
+        at, _, _ = connect()
+        assert at == CONNECT_ON and not game.calls, (hex(at), game.calls)
+        assert game.run(ENQUEUE, (PACKETS,), ecx=HOLDER)[0] == ENQUEUE_ON
+        assert game.run(FLUSH, (5,), ecx=HOLDER)[0] == FLUSH_ON and not game.sent
+    game.environment = b"rust"
 
     # The connect: a socket as the game's own, the caller's function kept, the game's own connect not run.
     at, _, popped = connect()

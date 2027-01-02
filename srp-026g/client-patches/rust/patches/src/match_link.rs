@@ -4,7 +4,7 @@
 //! `base_match_client`) keeps building its messages and keeps its handlers; what carried them, the
 //! engine's reliable-UDP transport, is the link for this one connection. The lobby's link stays the
 //! engine's. Each hook answers for the link, or lets the game's own code run when the connection is
-//! the game's own (`SKHID_MATCH_LINK=native`, or a socket that could not be opened).
+//! the game's own: the default for now; `SKHID_MATCH_LINK=rust` gives a connection to the link.
 #![forbid(unsafe_code)]
 
 use crate::vostok::match_link::{self, Asked};

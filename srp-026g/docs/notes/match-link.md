@@ -18,7 +18,7 @@ Status: see the newest entry of [RUST-CLIENT-WORK.md](../RUST-CLIENT-WORK.md).
 | Reads and writes of the game's memory | Reads: a packet's bytes (+29Ch, +2A4h), lifetime (+88h), resend time (+8Ch), its "may be joined" flag (+98h bit 6); the mask size (`match_client+23CE80h`). Writes: the match client's queued byte (+4) and send time (+8), as the wrappers do; the connected function (+8 of the engine client, a copy of the caller's, as `connect` makes it). Packets go back to their pool by the engine's own two functions (0x278DE0, 0x279D40) |
 | Our hooks inside | One: `match_client.connect` at 0x27A1B0 (voice, and the lobby's looks). It is the wrapper's start and still runs: the link hooks the call the wrapper makes |
 | Effects, in order | At the greeting (the server's 0xE3): the connected function with (0, 0, 0, 80h), then the message. A message before the greeting: the connected function with (0, 0, 0, 81h), and the message is dropped (`match_client_impl::on_packet_received` 0x385D50). A message: the message function with its id and a reader over its payload. A close not by the game's leave: the disconnect function with the engine's reason (0 timeout, 1 lost, 2 the server left, 4 closed by the server at once). All on the logic thread, from `network_world::dispatch_callbacks` (0x110E10), where the engine's own come from |
-| Not unreachable yet | The engine's transport stays whole: the lobby's link runs on it, and a connection with `SKHID_MATCH_LINK=native` too. Nothing is trapped by this part |
+| Not unreachable yet | The engine's transport stays whole: the lobby's link runs on it, and every connection without `SKHID_MATCH_LINK=rust` too. Nothing is trapped by this part |
 
 The hooks are ten lohooks (`rust/patches/src/match_link.toml`); each leaves by the function's own
 `ret` when the link answered and runs the game's own code otherwise.
@@ -102,6 +102,6 @@ with its row in the plan's Differences:
 
 ## The switch
 
-`SKHID_MATCH_LINK=native` in the game's environment leaves a connection to the engine's own
-transport; it is read at each connect. Without it, and when the link's socket opens, the link has the
-connection. One connection has one owner from its connect to its end.
+The engine's own transport is the default until the link has carried a played match.
+`SKHID_MATCH_LINK=rust` in the game's environment gives a connection to the link (when its socket
+opens); it is read at each connect. One connection has one owner from its connect to its end.

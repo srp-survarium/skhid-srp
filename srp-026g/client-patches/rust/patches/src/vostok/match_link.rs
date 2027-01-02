@@ -679,10 +679,12 @@ fn timed<R>(thread: &Thread, live: &mut Live, f: impl FnOnce(&mut Live) -> R) ->
     out
 }
 
-/// Whether this connection is the link's: decided by the environment at each connect.
+/// Whether this connection is the link's: decided by the environment at each connect. The game's
+/// own transport is the default until the link has carried a played match; `SKHID_MATCH_LINK=rust`
+/// gives a connection to the link.
 fn wanted(thread: &Thread) -> bool {
     let mut value = [0u8; 16];
-    super::memory_profile::environment(thread, b"SKHID_MATCH_LINK\0", &mut value) != Some(&b"native"[..])
+    super::memory_profile::environment(thread, b"SKHID_MATCH_LINK\0", &mut value) == Some(&b"rust"[..])
 }
 
 /// `match_link.connect`: the game's match client connects. True: the link took the connection

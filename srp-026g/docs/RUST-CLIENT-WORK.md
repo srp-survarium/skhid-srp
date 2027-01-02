@@ -142,7 +142,7 @@ The exe's side: the branch's exe links (the arena's own rustc build of the patch
 Its first link failed on `__udivdi3`: the clock's milliseconds were a 64-bit division, which the arena does not have;
 they come from the processor's own division of 64 bits by 32 now. `check_match_link_026g.py` runs the ten hooks of
 that exe under Unicorn on a made-up match client with ws2_32 a stub, and passes: before a connect, and for a connection
-with `SKHID_MATCH_LINK=native`, every hook runs the game's own code with its registers as they came; a connect opens
+without `SKHID_MATCH_LINK=rust` (the default), every hook runs the game's own code with its registers as they came; a connect opens
 the socket as the game's own does and keeps the caller's function; the first datagram is the game's byte for byte; the
 greeting is handed on as the engine does it and its ACK gives the first message's packet back to the pool; a datagram
 from another address or port is not the server's; the ports' probe; the network thread sends the last datagram again
