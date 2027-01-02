@@ -2,7 +2,7 @@
 //! exchanges with a model of the client over a lossy link (`exchange`).
 
 mod bytes;
-mod client_model;
+use crate::client_model;
 mod exchange;
 
 use std::time::Instant;

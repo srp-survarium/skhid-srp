@@ -13,6 +13,10 @@ log = { workspace = true }
 # srp-relay: report the open flows when it is stopped
 libc = { workspace = true }
 
+[features]
+# `client_model`: the model of the game's own connection, for other crates' tests
+model = []
+
 [dev-dependencies]
 # the carriers the tests build (client reports, executable data) come from their codec
 srp-validate = { workspace = true }

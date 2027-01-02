@@ -297,8 +297,10 @@ dependencies = [
 name = "client-runtime"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "net-protocol",
  "sha2",
+ "udp-transport",
 ]
 
 [[package]]

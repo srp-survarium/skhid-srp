@@ -161,13 +161,12 @@ mod tests {
         assert_eq!(mailbox.publish(&reply(9, 0x31)), Published::Credentials);
         assert!(!mailbox.is_wiped());
         let mut seen = [0; 32];
-        let CredentialUpdate::Replace(credentials) = mailbox.take(|k| {
+        let CredentialUpdate::Replace(_) = mailbox.take(|k| {
             seen = *k;
             k.fill(0);
         }) else {
             panic!("credentials expected")
         };
-        drop(credentials);
         assert_eq!(seen, [0x31; 32]);
         assert!(mailbox.is_wiped());
         assert!(matches!(mailbox.take(|k| *k), CredentialUpdate::Unchanged));

@@ -8,12 +8,14 @@
 #![forbid(unsafe_code)]
 
 pub mod connection;
+pub mod link;
 pub mod login;
 pub mod owner;
 pub mod peer;
 pub mod peer_bank;
 pub mod rendezvous;
 
+extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
