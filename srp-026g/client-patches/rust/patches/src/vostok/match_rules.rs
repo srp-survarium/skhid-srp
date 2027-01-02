@@ -289,13 +289,14 @@ unsafe fn team_of(core: raw::CoreWorld, place: Place) -> Team {
     unsafe { Team(read(player_of(core, place).profile().expect("rules: a player's profile").team())) }
 }
 
+/// The game's number for a death without a killer.
+const NOBODY: u8 = u8::MAX;
+
 /// Who killed whom, as a rule is told of a death.
 ///
 /// # Safety
 /// `core` is a live match's; `death` is what it tells its rules of one.
 unsafe fn who(core: raw::CoreWorld, death: Option<raw::KillEvent>) -> (Killer, Place, Team) {
-    /// The game's number for a death without a killer.
-    const NOBODY: u8 = u8::MAX;
     // SAFETY: the caller's.
     unsafe {
         let death = death.expect("rules: who died");
@@ -565,11 +566,18 @@ pub fn kd_event(ctx: &mut Context<'_>) {
         if read(told.event()) != DEATH || !free_for_all::counts_a_death(ctx.thread(), || rule.standing(read(told.time()))) {
             return;
         }
-        let (killer, victim, team) = who(rule.core(), told.data());
+        let death = told.data().expect("kills: who died");
+        let (by, victim) = (read(death.killer()), place(read(death.victim())));
         let deaths = rule.record(victim).deaths();
         deaths.write(read(deaths).wrapping_add(1));
-        if killer.has_a_kill(team) {
-            let kills = rule.record(place(read(told.data().expect("kills: who died").killer()))).kills();
+        // Who died by nobody's hand or by their own gives nobody a kill. Only for two players are the match and their
+        // profiles asked for their teams, as in the original (0x323800..0x32384F).
+        if by == NOBODY || by == victim.get() {
+            return;
+        }
+        let core = rule.core();
+        if Killer::OfTeam(team_of(core, place(by))).has_a_kill(team_of(core, victim)) {
+            let kills = rule.record(place(by)).kills();
             kills.write(read(kills).wrapping_add(1));
         }
     }
