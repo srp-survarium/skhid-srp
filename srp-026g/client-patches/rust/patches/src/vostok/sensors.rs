@@ -156,6 +156,8 @@ pub(super) struct Seen {
 }
 
 impl Seen {
+    /// None yet: made where it is used, so that its room is never copied.
+    #[inline(always)]
     pub fn new() -> Seen {
         Seen { things: [const { MaybeUninit::uninit() }; MOST], count: 0 }
     }
@@ -505,6 +507,7 @@ const MOST_PARTS: usize = 32;
 
 /// A sensor's shapes as the rule of how deep somebody is in them reads them: their sizes and where they stand now,
 /// read from the physics world once for a step. Each shape's parts lie one after another, as far as `ends` says.
+/// It is 2 KB: made where it is used and filled there ([`Sensor::reach`]), never handed on by value.
 pub(super) struct Reach {
     parts: [MaybeUninit<(Solid, Stand)>; MOST_PARTS],
     ends: [u8; MOST_AREAS],
@@ -512,6 +515,12 @@ pub(super) struct Reach {
 }
 
 impl Reach {
+    /// Of no shapes yet.
+    #[inline(always)]
+    pub fn new() -> Reach {
+        Reach { parts: [const { MaybeUninit::uninit() }; MOST_PARTS], ends: [0; MOST_AREAS], areas: 0 }
+    }
+
     /// How far from the middle of them a point is, by the shape that it is the deepest in: 1 at its edge and beyond.
     pub fn out(&self, point: Vec3) -> f32 {
         let (mut least, mut from) = (1.0, 0);
@@ -616,9 +625,10 @@ impl<'t> Sensor<'t> {
         self.areas().map(|area| area.out(point)).fold(1.0, |least, out| if least > out { out } else { least })
     }
 
-    /// Its shapes, read once for all who are in it; None for one of more shapes or parts than [`Reach`] has room for.
-    pub fn reach(self) -> Option<Reach> {
-        let mut reach = Reach { parts: [const { MaybeUninit::uninit() }; MOST_PARTS], ends: [0; MOST_AREAS], areas: 0 };
+    /// Its shapes, read once into `reach` for all who are in it. Whether they are all there: one of more shapes or parts
+    /// than [`Reach`] has room for is read for each point by itself ([`Sensor::out`]).
+    pub fn reach(self, reach: &mut Reach) -> bool {
+        reach.areas = 0;
         let (mut count, mut fits) = (0, true);
         for area in self.areas() {
             area.parts(|solid, stand| {
@@ -633,7 +643,7 @@ impl<'t> Sensor<'t> {
             }
             reach.areas += 1;
         }
-        fits.then_some(reach)
+        fits
     }
 
     /// What is in it now, by the places of the players in the match: each is in the physics world, which has a count of
