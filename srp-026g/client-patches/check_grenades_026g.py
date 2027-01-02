@@ -10,6 +10,9 @@ life; or they are saved, and another player's are loaded from that. Compared are
 inventory, the world's lists, and all that was told on the way: the physics world, the blasts, and what a grenade's own class
 hears (it does with it what the game's does).
 
+The fourth float of each axis of a place that a hand had is a zero of either sign (docs/PLAN-RUST-ENGINE.md, Differences):
+where a grenade is shown, in a saved one, and in what a loaded one is thrown from.
+
 How a pin is pulled and a grenade thrown is asked by a gun's states alone: check_gun_026g.py has that."""
 import struct
 
@@ -83,6 +86,29 @@ rows:                                   ; ecx words at eax
     add eax, 4
     loop rows
     ret
+a_place:                                ; the place at eax, thrown from: one that was loaded may be one that a hand had, so
+    push ebx                            ; of its fourth column a zero has no sign, as `evens` has it of the saved one
+    push edx
+    xor ebx, ebx
+.float:
+    mov edx, [eax + ebx * 4]
+    mov ecx, ebx
+    and ecx, 3
+    cmp ecx, 3
+    jne .told
+    cmp ebx, 12
+    jae .told
+    cmp edx, 80000000h
+    jne .told
+    xor edx, edx
+.told:
+    log edx
+    inc ebx
+    cmp ebx, 16
+    jb .float
+    pop edx
+    pop ebx
+    ret
 armed:                                  ; one whose pin is in: ecx
     cmp dword [ecx + {ENDS}], -1
     jne .not
@@ -119,8 +145,7 @@ throws:
     log 3, ecx
     push ecx
     mov eax, [esp + 8]
-    mov ecx, 16
-    call rows
+    call a_place
     mov eax, [esp + 12]
     mov ecx, 3
     call rows
