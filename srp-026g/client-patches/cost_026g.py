@@ -200,7 +200,7 @@ class Names:
     def of(self, at):
         if isinstance(at, str):
             return at
-        if at[0] == "site":
+        if isinstance(at, tuple) and at[0] == "site":
             n = bisect.bisect_right(self.site_starts, at[1]) - 1
             inside = n >= 0 and at[1] < self.sites[n][0] + max(self.sites[n][1], 8)
             return f"hook at {at[1]:X} {self.sites[n][2] if inside else '(' + self.kit.of(at[1]) + ')'}"
