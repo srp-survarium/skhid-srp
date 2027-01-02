@@ -78,7 +78,7 @@ impl Mover<'_> {
         // SAFETY: `Mover::of`'s contract: a player has its config's speeds.
         let (forward, drug) = unsafe {
             let [walks, sprints, least_of_walks, least_of_sprints] = floats(self.player.forward_speeds());
-            let forward = if self.gun().is_some_and(|hands| hands.user().is_sprinting(&hands)) {
+            let forward = if self.gun().is_some_and(|hands| hands.is_sprinting()) {
                 Forward { wanted: sprints, least: least_of_sprints }
             } else {
                 Forward { wanted: walks, least: least_of_walks }

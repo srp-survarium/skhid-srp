@@ -6,7 +6,7 @@ use core::ffi::{CStr, c_void};
 
 use engine_math::{GameTime, Vec3};
 use game_core::breath::Breath;
-use game_core::gun::{burdens, is_held, one_of, worn};
+use game_core::gun::{Facts, burdens, is_held, one_of, worn};
 use game_core::scatter::Eyes;
 use game_core::spread::{Eased, Movement, Spread};
 
@@ -269,7 +269,7 @@ pub fn is_usable(ctx: &mut Context<'_>) {
 pub fn is_sprinting(ctx: &mut Context<'_>) {
     // SAFETY: at is_sprinting's start ECX is a gun in the hands of a player.
     let hands = unsafe { InHand::of(site::gun_is_sprinting::weapon(ctx), ctx.thread()) };
-    let answer = hands.user().is_sprinting(&hands);
+    let answer = hands.is_sprinting();
     ctx.set_reg(Reg::Eax, u32::from(answer));
 }
 
@@ -295,7 +295,7 @@ pub fn user_dies(ctx: &mut Context<'_>) {
             raw::engine_gun_lower(Some(weapon));
         }
         hands.wait_no_more();
-        if hands.user().movement == Movement::Jump {
+        if hands.movement() == Movement::Jump {
             hands.user.jump().write(0);
             walker::land(hands.user.controller().and_then(|holder| holder.controller()).expect("gun: who jumped"));
         }
@@ -325,7 +325,7 @@ pub fn sprint_over(ctx: &mut Context<'_>) {
         let event = at::arguments(ctx).and_then(|told| told.event()).expect("gun: which clip");
         let clips = hands.weapon.user_animations().and_then(|clips| clips.clips()).expect("gun: its user's clips");
         let awaited = read(clips.sprints().add(read(hands.weapon.state_5ec()) as usize));
-        if read(event.clip()) == awaited && !hands.user().sprints {
+        if read(event.clip()) == awaited && !hands.arms_sprint() {
             event.stop().write(1);
             hands.wait_no_more();
         }

@@ -6,7 +6,7 @@ use core::ffi::CStr;
 use core::iter::successors;
 
 use game_core::anomaly::Deed;
-use game_core::gun::Doing;
+use game_core::gun::{Doing, Rule};
 use game_core::modifiers::{Modifier, Modifiers};
 use game_core::posture::{
     Body, ClipSpeed, Jump, Keys, Leap, Legs, Part, Posture, hurry, tries_to_sprint, way_to_die,
@@ -140,14 +140,14 @@ impl Body for Mover<'_> {
 
     fn hands_let_sprint(&self) -> bool {
         match self.held().expect("posture: empty hands") {
-            Held::Gun(hands) => hands.gun().can_sprint(),
+            Held::Gun(hands) => hands.can_sprint(),
             Held::Battery(_) => false,
         }
     }
 
     fn hands_let_jump(&self) -> bool {
         match self.held().expect("posture: empty hands") {
-            Held::Gun(hands) => hands.gun().can_jump(),
+            Held::Gun(hands) => hands.can_jump(),
             // SAFETY: as above: a battery in the hands does something.
             Held::Battery(battery) => unsafe {
                 read(battery.machine_current().expect("posture: what a battery does").kind()) == CARRIED
@@ -222,7 +222,7 @@ impl<'t> Moves<'t> {
             self.leaping().go_on();
         }
         if let Some(hands) = self.mover.gun() {
-            let aims = now.aims(&self.mover) && hands.gun().can_aim();
+            let aims = now.aims(&self.mover) && hands.can_aim();
             // SAFETY: `of`'s contract.
             unsafe {
                 match (read(hands.weapon.aimed()) != 0, aims) {

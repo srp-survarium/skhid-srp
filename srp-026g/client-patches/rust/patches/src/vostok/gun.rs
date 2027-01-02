@@ -5,8 +5,9 @@
 use core::iter::successors;
 
 use engine_math::GameTime;
-use game_core::gun::{Body, Choice, Doing, Gun, Keys, Make, Rounds, Stack, Swap, User};
+use game_core::gun::{Body, Choice, Doing, Facts, Keys, Make, Mechanism, Rounds, Rule, Stack, Swap};
 use game_core::modifiers::{Modifier, Modifiers};
+use game_core::spread::{Movement, Stance};
 
 use super::context::{Context, Reg};
 use super::hook::Thread;
@@ -37,6 +38,129 @@ impl Body for InHand<'_> {
     fn has_grenade(&self) -> bool {
         // SAFETY: `of`'s contract.
         unsafe { deserialize::can_throw(self.thread, self.inventory()) }
+    }
+}
+
+/// What the rule asks of a gun, read from the game's memory as it is asked: nothing is gathered beforehand. A gun is asked
+/// about several times a tick by every player, and most questions end at what it does or at a key.
+impl Facts for InHand<'_> {
+    #[inline]
+    fn make(&self) -> Make {
+        // SAFETY: `of`'s contract.
+        unsafe { make(self.weapon) }
+    }
+
+    fn throws(&self) -> bool {
+        // SAFETY: `of`'s contract.
+        unsafe { does(self.weapon, Doing::Throw) }
+    }
+
+    fn strikes(&self) -> bool {
+        // SAFETY: `of`'s contract.
+        unsafe { does(self.weapon, Doing::Strike) }
+    }
+
+    #[inline]
+    fn doing(&self) -> Doing {
+        InHand::doing(self)
+    }
+
+    #[inline]
+    fn done(&self) -> bool {
+        // SAFETY: `of`'s contract: a gun's states live as long as it.
+        unsafe { read(self.state().done()) != 0 }
+    }
+
+    #[inline]
+    fn rounds(&self) -> Rounds {
+        // SAFETY: `of`'s contract.
+        unsafe { rounds(self.weapon) }
+    }
+
+    #[inline]
+    fn ammunition(&self) -> Option<Stack> {
+        // SAFETY: `of`'s contract; a gun keeps the item it is loaded from.
+        unsafe { self.weapon.retained_ammo().map(|item| stack(item)) }
+    }
+
+    #[inline]
+    fn choice(&self) -> Choice {
+        InHand::choice(self)
+    }
+
+    #[inline]
+    fn loads_itself(&self) -> bool {
+        // SAFETY: `of`'s contract.
+        unsafe { read(self.weapon.auto_reload()) != 0 }
+    }
+
+    #[inline]
+    fn aimed(&self) -> bool {
+        // SAFETY: `of`'s contract.
+        unsafe { read(self.weapon.aimed()) != 0 }
+    }
+
+    #[inline]
+    fn raised(&self) -> bool {
+        // SAFETY: `of`'s contract.
+        unsafe { read(self.weapon.aim_progress()) != 0.0 }
+    }
+
+    #[inline]
+    fn at_hand(&self) -> bool {
+        // SAFETY: `of`'s contract.
+        unsafe { read(self.weapon.state_5ec()) == NO_SPRINT }
+    }
+
+    #[inline]
+    fn alive(&self) -> bool {
+        // SAFETY: `of`'s contract.
+        unsafe { read(self.user.alive()) != 0 }
+    }
+
+    #[inline]
+    fn keys(&self) -> Keys {
+        Keys {
+            fire: self.holds(ActionMask::FIRE),
+            reload: self.holds(ActionMask::RELOAD),
+            aim: self.holds(ActionMask::AIM),
+            strike: self.holds(ActionMask::MELEE),
+        }
+    }
+
+    #[inline]
+    fn stance(&self) -> Stance {
+        // SAFETY: `of`'s contract.
+        spread::stance(unsafe { read(self.posture().kind()) })
+    }
+
+    #[inline]
+    fn movement(&self) -> Movement {
+        // SAFETY: `of`'s contract.
+        spread::movement(unsafe { read(self.posture().motion()) })
+    }
+
+    #[inline]
+    fn arms_sprint(&self) -> bool {
+        // SAFETY: `of`'s contract.
+        unsafe { read(self.posture().sprints()) != 0 }
+    }
+
+    #[inline]
+    fn broken_arms(&self) -> u8 {
+        // SAFETY: `of`'s contract.
+        unsafe { broken_arms(self.user) }
+    }
+
+    #[inline]
+    fn puts_away(&self) -> bool {
+        // SAFETY: `of`'s contract.
+        unsafe { self.user.held_item() != self.user.pending_item() && read(self.posture().puts_away()) != 0 }
+    }
+
+    fn mechanism(&self) -> Mechanism {
+        // SAFETY: `of`'s contract.
+        unsafe { mechanism::says(self.thread, self.weapon) }
     }
 }
 
@@ -85,47 +209,19 @@ impl<'t> InHand<'t> {
         ActionMask::from_bits(unsafe { read(self.user.actions()) })
     }
 
-    pub(super) fn user(&self) -> User {
-        // SAFETY: `of`'s contract.
-        unsafe {
-            let posture = self.weapon.user_animations().and_then(|clips| clips.posture()).expect("gun: how its user stands");
-            let holds = |key: ActionMask| self.actions().intersection(key) != ActionMask::NONE;
-            User {
-                alive: read(self.user.alive()) != 0,
-                keys: Keys {
-                    fire: holds(ActionMask::FIRE),
-                    reload: holds(ActionMask::RELOAD),
-                    aim: holds(ActionMask::AIM),
-                    strike: holds(ActionMask::MELEE),
-                },
-                stance: spread::stance(read(posture.kind())),
-                movement: spread::movement(read(posture.motion())),
-                sprints: read(posture.sprints()) != 0,
-                broken_arms: broken_arms(self.user),
-                puts_away: self.user.held_item() != self.user.pending_item() && read(posture.puts_away()) != 0,
-            }
-        }
+    /// How its user stands: what has their clips says.
+    fn posture(&self) -> raw::PostureState {
+        // SAFETY: `of`'s contract: a gun in somebody's hands has their clips, which are in a posture.
+        unsafe { self.weapon.user_animations().and_then(|clips| clips.posture()) }.expect("gun: how its user stands")
     }
 
-    pub(super) fn gun(&self) -> Gun {
-        let weapon = self.weapon;
-        // SAFETY: `of`'s contract.
-        unsafe {
-            Gun {
-                make: make(weapon),
-                doing: self.doing(),
-                done: self.action().done(),
-                rounds: rounds(weapon),
-                ammunition: weapon.retained_ammo().map(|item| stack(item)),
-                choice: self.choice(),
-                loads_itself: read(weapon.auto_reload()) != 0,
-                aimed: read(weapon.aimed()) != 0,
-                raised: read(weapon.aim_progress()) != 0.0,
-                at_hand: read(weapon.state_5ec()) == NO_SPRINT,
-                user: self.user(),
-                mechanism: mechanism::says(self.thread, weapon),
-            }
-        }
+    fn holds(&self, key: ActionMask) -> bool {
+        self.actions().intersection(key) != ActionMask::NONE
+    }
+
+    /// Whether its user sprints, their arms too, and wants to go on.
+    pub(super) fn is_sprinting(&self) -> bool {
+        game_core::gun::is_sprinting(self.arms_sprint(), self.movement(), self)
     }
 
     fn choice(&self) -> Choice {
@@ -158,8 +254,7 @@ impl<'t> InHand<'t> {
 
     /// The keys that change how it fires and what.
     fn switch(&self) {
-        let (weapon, actions) = (self.weapon, self.actions());
-        let pressed = |key: ActionMask| actions.intersection(key) != ActionMask::NONE;
+        let (weapon, pressed) = (self.weapon, |key| self.holds(key));
         if self.doing() != Doing::Idle || pressed(ActionMask::FIRE) {
             return;
         }
@@ -201,7 +296,7 @@ impl<'t> InHand<'t> {
     /// Its last kind of ammunition is out: another there is.
     fn look_for_ammunition(&self) {
         let mut choice = self.choice();
-        if self.gun().wants_ammunition() && choice.first_of(|kind| self.ammunition(kind)) {
+        if self.wants_ammunition() && choice.first_of(|kind| self.ammunition(kind)) {
             self.choose(choice);
             // SAFETY: `of`'s contract.
             unsafe { take(self.weapon, choice.now) };
@@ -210,8 +305,9 @@ impl<'t> InHand<'t> {
 
     /// It does what it does, or goes on to the next thing.
     fn go_on(&self) {
-        if self.action().lets_go()
-            && let Some(next) = self.gun().next(self)
+        let action = self.action();
+        if action.lets_go()
+            && let Some(next) = self.next(self)
         {
             // SAFETY: `of`'s contract.
             let next = unsafe {
@@ -219,8 +315,10 @@ impl<'t> InHand<'t> {
                 states(self.weapon).find(|&state| doing(state) == Some(next))
             };
             self.turn_to(Some(next.expect("gun: one of its states")));
+            self.action().go_on();
+        } else {
+            action.go_on();
         }
-        self.action().go_on();
     }
 
     /// How long it takes to bring it to the eye or down.
@@ -258,7 +356,17 @@ pub(super) const NO_SPRINT: u32 = 6;
 unsafe fn doing(state: raw::WeaponState) -> Option<Doing> {
     // SAFETY: the caller's.
     let id = unsafe { read(state.id()) };
-    Doing::ALL.into_iter().find(|&doing| doing as u32 == id)
+    // the game's numbers of what a gun does are 1 to 8
+    Doing::ALL.get((id as usize).wrapping_sub(1)).copied()
+}
+
+/// Whether a gun can do this at all: one of its states does it. A walk of what it is made of: asked only when a key does.
+///
+/// # Safety
+/// `weapon` is live.
+unsafe fn does(weapon: raw::Weapon, what: Doing) -> bool {
+    // SAFETY: the caller's.
+    unsafe { states(weapon).any(|state| read(state.id()) == what as u32) }
 }
 
 /// How many of a player's arms are broken.
@@ -279,10 +387,10 @@ pub(super) unsafe fn states(weapon: raw::Weapon) -> impl Iterator<Item = raw::We
 
 /// # Safety
 /// `weapon` is live.
+#[inline]
 pub(super) unsafe fn make(weapon: raw::Weapon) -> Make {
     // SAFETY: the caller's.
     unsafe {
-        let does = |what| states(weapon).any(|state| doing(state) == Some(what));
         Make {
             capacity: read(weapon.capacity()),
             has_chamber: read(weapon.has_chamber()) != 0,
@@ -290,8 +398,6 @@ pub(super) unsafe fn make(weapon: raw::Weapon) -> Make {
             aims_while_chambering: read(weapon.aims_while_chambering()) != 0,
             sprints: read(weapon.sprints()) != 0,
             double_handed: read(weapon.double_handed()) != 0,
-            throws: does(Doing::Throw),
-            strikes: does(Doing::Strike),
         }
     }
 }
@@ -422,7 +528,7 @@ pub fn update(ctx: &mut Context<'_>) {
         hands.weapon.previous_state().write(before as u32);
         hands.weapon.state_changed().write(0);
         hands.go_on();
-        if hands.gun().lets_go(before, &hands) {
+        if hands.lets_go(before, &hands) {
             hands.move_on();
         }
     }
@@ -432,21 +538,21 @@ pub fn update(ctx: &mut Context<'_>) {
 pub fn can_sprint(ctx: &mut Context<'_>) {
     // SAFETY: at can_sprint's start ECX is a gun in the hands of a player.
     let hands = unsafe { InHand::of(site::gun_can_sprint::weapon(ctx), ctx.thread()) };
-    let answer = hands.gun().can_sprint();
+    let answer = hands.can_sprint();
     ctx.set_reg(Reg::Eax, u32::from(answer));
 }
 
 pub fn can_jump(ctx: &mut Context<'_>) {
     // SAFETY: as for can_sprint.
     let hands = unsafe { InHand::of(site::gun_can_jump::weapon(ctx), ctx.thread()) };
-    let answer = hands.gun().can_jump();
+    let answer = hands.can_jump();
     ctx.set_reg(Reg::Eax, u32::from(answer));
 }
 
 pub fn can_aim(ctx: &mut Context<'_>) {
     // SAFETY: as for can_sprint.
     let hands = unsafe { InHand::of(site::gun_can_aim::weapon(ctx), ctx.thread()) };
-    let answer = hands.gun().can_aim();
+    let answer = hands.can_aim();
     ctx.set_reg(Reg::Eax, u32::from(answer));
 }
 

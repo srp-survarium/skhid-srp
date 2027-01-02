@@ -584,7 +584,9 @@ pub(super) unsafe fn medicine_heal(thread: &Thread, player: raw::Player, item: r
 /// `at` is a live player, on the thread that ticks them.
 pub(super) unsafe fn stopping(at: raw::Player, thread: &Thread, sum: f32) -> f32 {
     let player = Player::new(thread, at);
-    player.skills().stopping_power(sum, player.painkiller())
+    let skills = player.skills();
+    // Without Unflinching a painkiller leaves the sum as it is (times 1): the drugs in use are asked of who has it.
+    if skills.has_unflinching() { skills.stopping_power(sum, player.painkiller()) } else { sum }
 }
 /// Modifier 13 `reload_speed`, which every reload state's clip speed takes.
 const RELOAD_SPEED: u32 = 13;
@@ -719,7 +721,9 @@ pub(super) unsafe fn speed(at: raw::Player, thread: &Thread) -> (f32, f32) {
     let player = Player::new(thread, at);
     let skills = player.skills();
     let drug = if skills.has_fleet_foot() { skills.speed_bonus(player.antitoxin()) } else { 0.0 };
-    (drug, skills.hurt_speed(player.health()))
+    // Without Adrenalin it is 1 at any health: the health, which is looked up by its part's name, is asked of who has it.
+    let hurt = if skills.has_adrenalin() { skills.hurt_speed(player.health()) } else { 1.0 };
+    (drug, hurt)
 }
 
 pub(super) fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {

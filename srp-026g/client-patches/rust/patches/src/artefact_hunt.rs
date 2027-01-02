@@ -715,6 +715,10 @@ fn decision(thread: &Thread, what: Decision, place: Place, key: u32, now: Time) 
 
 /// What the hunt's artefact adds to the modifier `kind` of its carrier's kit, in the match being played.
 pub fn shared_modifier(thread: &Thread, kit: ModifiersKey, kind: u32) -> Option<f32> {
+    // It changes two kinds. Every read of any kind of any kit asks here, so the others end before the match is looked up.
+    if !matches!(kind, MOVEMENT_LIST | REGENERATION_LIST) {
+        return None;
+    }
     let world = HuntWorld::of_match(thread)?;
     let (carrier, movement, regeneration) =
         hunt_ref(thread, world.key(), |hunt| Some((hunt.state.carrier()?, hunt.item.movement, hunt.item.regeneration)))?;
