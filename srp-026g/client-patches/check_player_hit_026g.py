@@ -31,8 +31,8 @@ BONE, PART = 0x2D9A60, 0x2D9AE0
 ZONES, RECENT, HIT_RECEIVER, PLACE, ALIVE, HIT_MODEL, SUBSCRIBERS = 0x2E4, 0x2E8, 0x118, 0x114, 0x33C, 0x498, 0x4C8
 #: a body's lists of who hears of its hits
 HURT = 0x2C8, 0x2F8
-#: how many hits a part remembers
-MOST_HITS = 64
+#: how many hits a part remembers, and where what a kind of hit does to a part has its shares for others
+MOST_HITS, ROUTES = 64, 0x24
 #: the two of a body's protectors that are its own, and where a protector has the next one
 OWN_PROTECTORS, NEXT = {"infection": 0x10, "pain": 0xF0}, 0x68
 #: the match, past what the calls take: its world, its statistics and options, its places
@@ -255,9 +255,10 @@ SETUP = body.setup(INSTEAD, LOG_SIZE) + "".join(
 class Target(Body):
     """A player to be hit."""
 
-    def __init__(self, rng, program, names, kinds):
-        self.kinds = kinds
-        super().__init__(rng, program, names, {kind: rng.choice(values) for kind, values in CHANGES.items()},
+    def __init__(self, rng, program, names, kinds, given=None):
+        #: where each share is that a part passes on: (the share's place, the part's name, the other's)
+        self.kinds, self.routes = kinds, []
+        super().__init__(rng, program, names, {kind: rng.choice(values) for kind, values in CHANGES.items()} | (given or {}),
                          size=events.SIMULATED)
         self.place = rng.randrange(PLACE_COUNT)
         poke = lambda at, *values: self.poke(self.player + at, *values)
@@ -287,6 +288,7 @@ class Target(Body):
     def is_hit_by(self, part):
         """What each kind of hit does to a part: how much is kept off, whom it passes a share on to, and what is played."""
         rng, first, later = self.rng, 0, self.parts[self.parts.index(part) + 1:]
+        name = lambda one: self.names[self.parts.index(one)]
         for kind in rng.sample(self.kinds, len(self.kinds)):
             routes = [(to, rng.choice((0.0, 1.0, 0.5, rng.uniform(-0.1, 1.2)))) for to in later if rng.random() < 0.5]
             effect = self.effect if rng.random() < 0.4 else 0
@@ -294,6 +296,7 @@ class Target(Body):
             armour = rng.choice((0.0, rng.random(), rng.random(), 1.6))
             first = self.program.put(words(first, kind, armour, len(routes), bool(routes) and rng.random() < 0.3, effect,
                                            cell, self.effect, NONE, *[value for route in routes for value in route]))
+            self.routes += [(first + ROUTES + 8 * n + 4, name(part), name(to)) for n, (to, _) in enumerate(routes)]
         self.poke(part + body.HIT_KINDS, first)
 
     def is_guarded(self, part, name):
@@ -435,11 +438,16 @@ def some_parts(rng):
 
 
 def of_a_hit(rng):
+    return hits(rng)[0]
+
+
+def hits(rng, parts=some_parts, given=None):
+    """A row of hits and whom they hit: a body of `parts`, whose kit has what is `given` beside what changes a hit."""
     program = Program("hits")
     # a hit's kind is one that each part knows
     kinds = rng.sample(KINDS, rng.choice((1, 2, 3)))
-    names = some_parts(rng)
-    target = Target(rng, program, names, kinds)
+    names = parts(rng)
+    target = Target(rng, program, names, kinds, given)
     attacker = Attacker(rng, program, target)
     match = Match(rng, program, target.player, target.place, attacker)
     for n, at in enumerate((target.player, target.emitter, match.client)):
@@ -472,13 +480,12 @@ def of_a_hit(rng):
     match.dump()
     for zone in target.zones:
         zone.is_kept(program)
-    return program
+    return program, target
 
 
 CHECK = Check(
     kinds=((of_a_hit, 1),),
-    # and when they killed themselves last, which nobody reads
-    own={"body": [events.KILLED_AT, *(at + events.SIMULATED - PLAYER for at in body.ROOMS)]},
+    own={"body": [at + events.SIMULATED - PLAYER for at in body.ROOMS]},
     ported=((0x2D9A60, 0x2D9AD4), (0x2D9AE0, 0x2D9B8B), (0x2D9B90, 0x2D9F26), (0x2D9F26, 0x2D9F32), (0x2E5080, 0x2E514B),
             (0x2E5150, 0x2E5290), (0x2E5550, 0x2E55A7), (0x3296C0, 0x329707), (0x329A20, 0x329A67), (0x329FF0, 0x32A41A), (0x32A740, 0x32A797),
             (0x32AB90, 0x32AC8F), (0x32B650, 0x32B6C5), (0x32B830, 0x32B88C), (0x32B890, 0x32B912), (0x32B9A0, 0x32B9E9),

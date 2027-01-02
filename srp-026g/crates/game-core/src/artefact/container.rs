@@ -35,10 +35,14 @@ pub enum Offer {
     NoRoom,
 }
 
-pub fn offer(searched: Searched, holds: Option<State>, room: Room) -> Offer {
-    match (searched, holds, room) {
-        (Searched::ByNobody | Searched::ByThemselves, Some(State::Grown), Room::Container) => Offer::Artefact,
-        (Searched::ByNobody, Some(State::Grown), Room::None) => Offer::NoRoom,
+/// `room` is asked only of who could take what is there: the container is not another's to search and holds a grown one.
+pub fn offer(searched: Searched, holds: Option<State>, room: impl FnOnce() -> Room) -> Offer {
+    match (searched, holds) {
+        (Searched::ByNobody | Searched::ByThemselves, Some(State::Grown)) => match (searched, room()) {
+            (_, Room::Container) => Offer::Artefact,
+            (Searched::ByNobody, Room::None) => Offer::NoRoom,
+            _ => Offer::Nothing,
+        },
         _ => Offer::Nothing,
     }
 }
@@ -64,18 +68,18 @@ mod tests {
     #[test]
     fn one_player_at_a_time_searches_for_a_grown_one() {
         let grown = Some(State::Grown);
-        assert_eq!(offer(Searched::ByNobody, grown, Room::Container), Offer::Artefact);
-        assert_eq!(offer(Searched::ByThemselves, grown, Room::Container), Offer::Artefact);
-        assert_eq!(offer(Searched::ByOthers, grown, Room::Container), Offer::Nothing);
-        assert_eq!(offer(Searched::ByNobody, Some(State::Growing), Room::Container), Offer::Nothing);
-        assert_eq!(offer(Searched::ByNobody, None, Room::Container), Offer::Nothing);
+        assert_eq!(offer(Searched::ByNobody, grown, || Room::Container), Offer::Artefact);
+        assert_eq!(offer(Searched::ByThemselves, grown, || Room::Container), Offer::Artefact);
+        assert_eq!(offer(Searched::ByOthers, grown, || Room::Container), Offer::Nothing);
+        assert_eq!(offer(Searched::ByNobody, Some(State::Growing), || Room::Container), Offer::Nothing);
+        assert_eq!(offer(Searched::ByNobody, None, || Room::Container), Offer::Nothing);
     }
 
     #[test]
     fn who_has_no_container_is_told_so_before_a_search() {
         let grown = Some(State::Grown);
-        assert_eq!(offer(Searched::ByNobody, grown, Room::None), Offer::NoRoom);
-        assert_eq!(offer(Searched::ByThemselves, grown, Room::None), Offer::Nothing);
-        assert_eq!(offer(Searched::ByNobody, grown, Room::Battery), Offer::Nothing);
+        assert_eq!(offer(Searched::ByNobody, grown, || Room::None), Offer::NoRoom);
+        assert_eq!(offer(Searched::ByThemselves, grown, || Room::None), Offer::Nothing);
+        assert_eq!(offer(Searched::ByNobody, grown, || Room::Battery), Offer::Nothing);
     }
 }

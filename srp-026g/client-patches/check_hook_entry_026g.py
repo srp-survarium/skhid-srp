@@ -221,15 +221,7 @@ def reference_lohook(h):
                   f"    jne {e}_save", "    popfd", f"    jmp {e}_replay",
                   f"{e}_save:", "    popfd"]
     save = ["    lea esp, [esp - 4]", "    pushfd"]
-    if h.get("only") and h["only"].index:
-        only = h["only"]
-        lines += [f"extern {e}_only", "    pushfd", *only.index.instructions(),
-                  "    cmp eax, 256", f"    jae {e}_pass",
-                  f"    bt dword [{e}_only], eax", f"    jc {e}_found",
-                  f"{e}_pass:", "    pop eax", "    popfd", f"    jmp {e}_replay",
-                  f"{e}_found:", "    xchg eax, [esp + 4]", "    xchg eax, [esp]"]
-        save = []
-    elif h.get("only"):
+    if h.get("only"):
         reg = h["only"].register
         lines += [f"extern {e}_only", "    pushfd",
                   f"    cmp {reg}, 256", f"    jae {e}_pass",
@@ -432,11 +424,7 @@ def prefixes(h, entered, first):
                 if inside:
                     bits[index // 8] |= 1 << index % 8
                 case["writes"].append((e + "_only", bytes(bits)))
-                if only.index:
-                    base_reg = case["regs"][only.index.base]
-                    case["regs"][only.index.element] = (base_reg + only.index.offset + index * only.index.stride) & 0xFFFFFFFF
-                else:
-                    case["regs"][only.register] = index
+                case["regs"][only.register] = index
             return prepare
         return [(held(True), None)] + ([(held(False), entered)] if first else [])
     if h.get("filter"):

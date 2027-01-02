@@ -1212,6 +1212,7 @@ survarium::collision_geometry	subscribers	0xC	u32	its subscribers' begin (+10h t
 survarium::collision_geometry	ghost	0x18	ptr<vostok::physics::bt_ghost_object>	its ghost (collision_sensor::insert 0x3080F9 adds the ghost's object to the world with the geometry's group +20h and mask +22h while a subscriber senses)
 survarium::collision_geometry	physics	0x8	ptr<vostok::physics::bullet_physics_world>	the physics world it is in, 0 in none (collision_sensor::insert 0x3080E5, remove 0x3081E1)
 vostok::physics::bt_ghost_object	object	0x18	ptr<vostok::physics::bt_collision_object>	its Bullet object (collision_sensor::insert 0x308100: the world's addCollisionObject, vtable +1Ch); its transform and its compound shape (0.10b collision_geometry::load) kept while out of the world
+vostok::physics::sensor_question_frame	touched	0xC	u8	ghost_object_contact_test's callback's flag at 0x357C4E, which it returns (0x357CA1)
 survarium::collision_geometry_slot	geometry	0x0	ptr<survarium::collision_geometry>	one of a collision sensor's geometries
 survarium::collision_geometry_slot	size	0x4	size	a pointer
 survarium::damage_zone	geometries	0x11C	ptr<survarium::collision_geometry_slot>	its collision sensor's (+108h, as generic_anomaly_core::activate_damage_zone 0x31B9B2 passes it) geometries (collision_sensor +14h: insert 0x3080D0)
@@ -3606,6 +3607,7 @@ survarium::image	blend_even	0xA0B528	u32	the vtable of linear_interpolator
 survarium::image	blend_soft	0xA23DD8	u32	the vtable of fermi_interpolator (0x397960)
 survarium::image	lexeme	0xA23EEC	u32	the vtable of n_ary_tree_animation_node
 survarium::image	jump_settings	0xA6FB48	obj<survarium::jump_settings>	two settings a world tells blends by (0x396321, 0x396345)
+survarium::image	tracer_settings	0xA70838	obj<survarium::tracer_settings>	a setting of a bullet's trail (bullet::tick 0x32C489)
 vostok::animation::animation_state	bytes	0x0	u8	the whole record, B0h of them, which move with it when one before it is taken out (0x3A20B0)
 vostok::animation::animated_object_holder	bytes	0x0	u8	the whole holder, 88h of them, which move with it when one before it is dropped (0x3A2081)
 survarium::world_pose_frame	step	0x8	u32	game_world::tick frame duration in ms (0x1F77EF)
@@ -3643,6 +3645,7 @@ vostok::animation::tree_restore_arguments	now	0x8	u32	the time it was kept at
 vostok::animation::tree_bind_arguments	player	0x4	ptr<vostok::animation::event_channels>	by ESP at resolve_links' start 0x395690: whose tree it is
 survarium::jump_settings	prepare	0x0	f32	jump_prepare_interval_length: how long the clips before a sprint jump take to come in, 0.040 in startup.cfg, 0.1 in the exe (0x3426A2)
 survarium::jump_settings	short	0x4	f32	short_jump_transition_time: how long a short jump's do, 0.1 (0x341160)
+survarium::tracer_settings	exposition	0x0	f32	bullet_tracer_exposition: how many seconds of its way a bullet's trail shows, 0.50 in startup.cfg, 0.5 in the exe (0x32C489)
 vostok::engine_cfg	name	0x8	ptr<u8>	the key of a named value, a C string; 0 for the root and an array's value (relocated at 0xF6D0E)
 vostok::resources::queries_result	succeeded	0x40	u32	1: every file of the request is there (0x3ACFCA)
 vostok::resources::query_result_for_cook	short_of	0x144	u32	which memory a cook had too little of, the address of its description (0x3AD086)

@@ -71,7 +71,7 @@ pub struct Eyes {
 
 /// A direction across another.
 fn across(of: Vec3) -> Vec3 {
-    const NOTHING: f32 = 9.999_999_7e-6;
+    const NOTHING: f32 = 1e-5;
     let Vec3 { x, y, z } = of;
     let one = if x.abs() >= NOTHING {
         Vec3::new(-((z + y) / x), 1.0, 1.0)

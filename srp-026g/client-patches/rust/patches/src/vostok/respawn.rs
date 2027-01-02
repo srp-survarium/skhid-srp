@@ -6,6 +6,8 @@
 //! Every field is fields_026g.tsv's, every function engine_026g.tsv's.
 
 
+use core::mem::MaybeUninit;
+
 use engine_math::{GameTime, Vec3};
 use game_core::order::Random;
 use game_core::respawn::{self as rule, Body, gun_seed};
@@ -112,22 +114,40 @@ pub(super) unsafe fn points_of(core: raw::CoreWorld, side: Side) -> impl Iterato
 /// The game's number for no time: the place is not to come back.
 pub(super) const NO_TIME: u32 = u32::MAX;
 
-/// Up to `N` things, in order.
+/// Up to `N` things, in order. Its room is on the stack of who makes it and is not written before a thing is put in it:
+/// the lists of a map's points and spawners have room for 512, and making one with every place empty cost more than the
+/// choice it was made for (4,100 of a choice's 4,500 instructions).
 pub(super) struct List<T, const N: usize> {
-    pub(super) items: [Option<T>; N],
+    items: [MaybeUninit<Option<T>>; N],
     pub(super) count: usize,
 }
 
 impl<T: Copy, const N: usize> List<T, N> {
-    pub(super) const NONE: Self = Self { items: [None; N], count: 0 };
+    /// An empty one, where it is made: as a constant its room, written or not, was copied into each new list.
+    #[inline(always)]
+    pub(super) fn new() -> Self {
+        // SAFETY: an array of places that need no value has none to be given.
+        Self { items: unsafe { MaybeUninit::<[MaybeUninit<Option<T>>; N]>::uninit().assume_init() }, count: 0 }
+    }
 
     pub(super) fn add(&mut self, item: T) {
-        *self.items.get_mut(self.count).expect("a list of the match: too many") = Some(item);
+        self.items.get_mut(self.count).expect("a list of the match: too many").write(Some(item));
         self.count += 1;
     }
 
+    /// Those that were put in.
+    pub(super) fn filled(&self) -> &[Option<T>] {
+        // SAFETY: the first `count` were written by `add`, and `MaybeUninit<X>` has `X`'s layout.
+        unsafe { core::slice::from_raw_parts(self.items.as_ptr().cast(), self.count) }
+    }
+
+    pub(super) fn filled_mut(&mut self) -> &mut [Option<T>] {
+        // SAFETY: as `filled`; the list is borrowed whole.
+        unsafe { core::slice::from_raw_parts_mut(self.items.as_mut_ptr().cast(), self.count) }
+    }
+
     pub(super) fn iter(&self) -> impl Iterator<Item = T> + '_ {
-        self.items[..self.count].iter().flatten().copied()
+        self.filled().iter().flatten().copied()
     }
 }
 
@@ -246,7 +266,7 @@ impl<'t> Rule<'t> {
         if free_for_all::select(self.thread, &mut RespawnSelect { rule: self, due, living, now: step.now, chosen }) {
             return;
         }
-        let mut free = List::<_, MOST_POINTS>::NONE;
+        let mut free = List::<_, MOST_POINTS>::new();
         for point in self.group(team as usize) {
             // SAFETY: a live point of the rule, with its two zones, which count who is in them.
             unsafe {
@@ -269,7 +289,7 @@ impl<'t> Rule<'t> {
         let mut random = Random(unsafe { read(state) });
         // SAFETY: a live point of the rule.
         let priority = |point: &Option<raw::RespawnPointCore>| point.map_or(0, |point| unsafe { read(point.priority()) });
-        for point in rule::given(&mut free.items[..free.count], due.count, &mut random, priority).iter().flatten().copied() {
+        for point in rule::given(free.filled_mut(), due.count, &mut random, priority).iter().flatten().copied() {
             // Who it was for waits a tick, and is then measured against whoever came to the other point.
             let at = position(point);
             if !chosen.iter().any(|other| spawn_clearance::within_reach(at, position(other))) {
@@ -829,7 +849,7 @@ pub fn spawn(ctx: &mut Context<'_>) {
 /// # Safety
 /// The vector and its players are live.
 unsafe fn players(vector: Option<raw::PlayerVector>) -> Players {
-    let mut players = Players::NONE;
+    let mut players = Players::new();
     // SAFETY: the caller's.
     unsafe {
         let vector = vector.expect("respawn: a vector of players");
@@ -851,7 +871,7 @@ pub fn select(ctx: &mut Context<'_>) {
         let rule = Rule::of(at::rule(ctx), ctx.thread());
         let told = at::arguments(ctx).expect("respawn: select_respawn_points' arguments");
         let (due, living) = (players(told.due()), players(told.living()));
-        let mut chosen = Points::NONE;
+        let mut chosen = Points::new();
         let step = Step { elapsed: read(told.elapsed()), now: read(told.time()) };
         rule.select(read(told.team()), &due, &living, step, &mut chosen);
         for mut point in chosen.iter().map(Some) {
@@ -873,7 +893,7 @@ pub fn tick(ctx: &mut Context<'_>) {
     freeze_tag::respawn_tick(&tick);
     artefact_hunt::respawn_tick(&tick);
 
-    let (mut due, mut living) = ([Players::NONE, Players::NONE], Players::NONE);
+    let (mut due, mut living) = ([Players::new(), Players::new()], Players::new());
     for place in Place::all() {
         let at = srp_validate::Place::new(place.get()).expect("respawn: a place");
         let Some(player) = freeze::player_at(rule.core(), at) else { continue };
@@ -888,13 +908,13 @@ pub fn tick(ctx: &mut Context<'_>) {
         }
     }
     for (team, due) in due.iter().enumerate().filter(|(_, due)| due.count > 0) {
-        let mut chosen = Points::NONE;
+        let mut chosen = Points::new();
         rule.select(team as u32, due, &living, step, &mut chosen);
         for (index, player) in due.iter().enumerate() {
             // SAFETY: a player of the match, and a live point of the rule.
             unsafe {
                 let place = Place::new(read(player.place())).expect("respawn: who is due");
-                if let Some(point) = chosen.items.get(index).copied().flatten() {
+                if let Some(point) = chosen.filled().get(index).copied().flatten() {
                     if read(player.inserted()) != 0 {
                         raw::engine_player_take_out(Some(player), 1);
                     }

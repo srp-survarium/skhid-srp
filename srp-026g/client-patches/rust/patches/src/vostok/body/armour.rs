@@ -107,9 +107,14 @@ pub fn linked(ctx: &mut Context<'_>) {
         let piece = Piece(site::armor_linked::armor(ctx).expect("armour: which piece"));
         let wearer = piece.wearer();
         srp_modifiers::linked(ctx.thread(), Some(piece.0.item()), Some(wearer));
-        let kit = KitModifiers::of(medical::kit_modifiers(wearer).expect("armour: a player's kit"), ctx.thread());
-        for at in 0..read(piece.0.node_count()) as usize {
-            kit.link(piece.0.nodes().expect("armour: its modifiers").at(at));
+        // A piece that changes nothing asks for no kit, as in the original (0x33F3AC..0x33F3E1).
+        let count = read(piece.0.node_count()) as usize;
+        if count > 0 {
+            let kit = KitModifiers::of(medical::kit_modifiers(wearer).expect("armour: a player's kit"), ctx.thread());
+            let nodes = piece.0.nodes().expect("armour: its modifiers");
+            for at in 0..count {
+                kit.link(nodes.at(at));
+            }
         }
     }
 }

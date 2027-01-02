@@ -21,8 +21,8 @@ const PAST: f32 = 0.001;
 /// How many stretches a bullet has, and how many of them may end in a ricochet.
 const STRETCHES: u32 = 30;
 const RICOCHETS: u8 = 2;
-/// How much of its way its trail shows, s, and how much of that is still in the barrel after the shot, m.
-const TRAIL: f32 = 0.5;
+/// How much of a trail is still in the barrel after the shot, m. How much of a bullet's way its trail shows is a setting of
+/// the game's, which the match hands in ([`Match::trail`]).
 const BARREL: f32 = 3.0;
 
 fn root(value: f32) -> f32 {
@@ -389,6 +389,8 @@ pub trait Match {
     fn marks(&mut self, bullet: &Bullet, met: &Met<Self::Thing>, direction: Vec3, mark: Mark);
     /// The end of its trail: `length` metres back along `direction`.
     fn trails(&mut self, bullet: &Bullet, direction: Vec3, length: f32);
+    /// How many seconds of its way a bullet's trail shows: the game's setting, read when it is asked.
+    fn trail(&self) -> f32;
     /// The damage of its gun and round, and the least it falls to.
     fn damage(&mut self) -> f32;
     fn least_damage(&mut self) -> f32;
@@ -667,8 +669,9 @@ impl Bullet {
         let way = self.position - self.stretch.start;
         let whole = length([way.z, way.y, way.x]);
         let Vec3 { x, y, z } = self.velocity;
-        let young = TRAIL > self.life;
-        let long = if young { self.life } else { TRAIL } * length([y, x, z]);
+        let trail = game.trail();
+        let young = trail > self.life;
+        let long = if young { self.life } else { trail } * length([y, x, z]);
         let long = match self.turns {
             0 if young => long - BARREL,
             0 => long,
@@ -768,6 +771,9 @@ mod tests {
             self.marks.push(mark);
         }
         fn trails(&mut self, _: &Bullet, _: Vec3, _: f32) {}
+        fn trail(&self) -> f32 {
+            0.5
+        }
         fn damage(&mut self) -> f32 {
             40.0
         }

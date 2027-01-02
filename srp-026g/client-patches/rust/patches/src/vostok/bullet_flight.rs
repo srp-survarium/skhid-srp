@@ -535,6 +535,13 @@ impl<'t> Flying<'t> {
         }
     }
 
+    /// How many seconds of its way a trail shows: the game's setting `bullet_tracer_exposition`, which its console sets on
+    /// this thread and bullet::tick reads each time (0x32C489).
+    pub fn trail(&self) -> f32 {
+        // SAFETY: a number of the exe's data.
+        unsafe { read(raw::image::tracer_settings().exposition()) }
+    }
+
     /// The end of its trail: `length` metres back along `direction`.
     pub fn trails(&self, direction: Vec3, length: f32) {
         let Kept(bullet) = self.kept;

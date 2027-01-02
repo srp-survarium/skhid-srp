@@ -22,11 +22,18 @@ each step, in both exes:
   (srp-modifier-kinds SetLines; 0 for a kit with a piece of its set off or in no set, a value that is
   no packing adds nothing, another kit's set is not this kit's). The original ignores modifier 37.
 
+Then the head pain, on this machine's CPU (calls_026g.py, over check_player_hit_026g.py's rows): bodies with a face and a
+brain are hit, in kits whose modifier 37 is the wrapped helmet's line, another set's, two lines, none or no packing. The
+built exe must leave of each row what the original leaves of the same row with every share of the face's and the brain's
+into pain written as max(0, share + share x the line) beforehand, bit for bit: so every other share, part and kit is the
+original's too.
+
 The replay covers the sites the patch hooks. Before it, a census of the original exe (objdump's
 disassembly of .text, the image's dwords) lists every place that links a node into a kit's lists, empties
 them, or reaches the armour's and the booster's add_modifiers, and holds it to CENSUS: each is hooked or
 classified with why it does not matter. A site a new exe or patch adds, or one gone, fails the check.
 """
+import random
 import re
 import struct
 import subprocess
@@ -34,7 +41,10 @@ import sys
 
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESI, UC_X86_REG_ESP
 
+import calls_026g as calls
 import check_movement_bonuses_026g as movement
+import check_player_hit_026g as player_hit
+import native_run_026g as native
 import patch_026g as base
 import whole_life_026g as whole_life
 from check_movement_bonuses_026g import (CROUCH, DATA, END, INVENTORY, MOVEMENT, MOVEMENT_SPEED, PLAYER, PROFILE,
@@ -303,48 +313,109 @@ def check_grenade_times(life, patched):
           + (" (patched)" if patched else " (original)"))
 
 
-def check_head_pain(life, patched):
-    """Run the actual route loop up to its recursive hit. Inspect the share passed to
-    each receiving pool before its own hit recording, painkillers or health cap."""
-    zone, pool, model, route = (DATA + n * 0x1000 for n in range(0x70, 0x74))
-    life.word(zone + 0x7C, model)
-    life.word(pool + 0x7C, model)
-    life.word(route + 0xC, 1)
-    life.word(route + 0x24, pool)
-    wrap = float(12 << 8 | (-20 & 255))
-    green = float(11 << 8 | 1)
-    for kit, packed in [(0, 0.0), (0, green), (1, wrap), (0, wrap), (0, 0.0), (1, green), (1, 3308.5)]:
-        life.set_block(kit, packed)
-        life.word(model + 0x3B0, [PLAYER, PLAYER_2][kit])
-        for source, target, coeff in [
-            ("face", "pain", 1.5), ("brain", "pain", 1.5),
-            ("face", "head", 1.0), ("brain", "head", 1.0),
-            ("front", "pain", 1.0), ("left_hip", "pain", 0.9),
-            ("face", "infection", 1.0), ("brain", "pain", 0.0),
-        ]:
-            for part, name in [(zone, source), (pool, target)]:
-                life.word(part + 0x80, part + 0x300)
-                life.emu.mem_write(part + 0x300, name.encode() + bytes(1))
-            life.word(route + 0x28, bits(coeff))
-            args = (0x1234, bits(0.20), 1250)
-            regs = {UC_X86_REG_ECX: route, UC_X86_REG_EBP: zone}
-            if not coeff:
-                life.call(0x33FA80, args, regs)
-                continue
-            life.call(0x33FA80, args, regs, 0x329FF0)
-            sp = life.emu.reg_read(UC_X86_REG_ESP)
-            dest, hit_id, _, damage, piercing = struct.unpack("<5I", life.emu.mem_read(sp + 4, 20))
-            actual = struct.unpack("<f", life.emu.mem_read(damage, 4))[0]
-            reduce = patched and packed == wrap and source in ("face", "brain") and target == "pain"
-            expected = 0.2 * (1.35 if reduce else coeff)
-            assert dest == pool and hit_id == 0x1234
-            assert bytes(life.emu.mem_read(piercing, 4)) == bytes(4)
-            assert abs(actual - expected) < 1e-6, (kit, packed, source, target, actual, expected)
-            assert bytes(life.emu.mem_read(route + 0x28, 4)) == struct.pack("<f", coeff)
-    for kit in (0, 1):
-        life.set_block(kit, 0.0)
-    print("  ok  brain and face route to pain at 1.35 only with the wrapped set" if patched else
-          "  ok  original route coefficients stay intact")
+#: a whole set's line in a kit's modifier 37: its kind's place + 1 above its steps of half a percent (srp-modifier-kinds)
+KIND_OF = {"crouch speed": 1, "quiet steps": 6, "green medkits": 11, "head pain": 12}
+KINDS_KNOWN, LINE_BITS, STEPS_PER_UNIT = 12, 12, 200.0
+#: the parts a death asks for, and those of a head and of elsewhere that pass a share of their hits on
+ASKED_FOR, OF_A_HEAD, ELSEWHERE = ("infection", "pain", "body", "head"), ("face", "brain"), ("front", "left_hip")
+HEAD_ROWS, HEAD_SEED = 4000, 229
+
+
+def single(value):
+    return struct.unpack("<f", struct.pack("<f", value))[0]
+
+
+def line(kind, percent):
+    return KIND_OF[kind] << 8 | round(percent * 2) & 0xFF
+
+
+def head_pain_of(packed):
+    """What a kit's modifier 37 adds to the head pain: its lines of that kind, 0 for what is no packing of one or two lines."""
+    bits = int(packed)
+    if bits != packed or bits >> 2 * LINE_BITS:
+        return 0.0
+    lines = [bits & (1 << LINE_BITS) - 1, bits >> LINE_BITS]
+    if any(one and not 1 <= one >> 8 <= KINDS_KNOWN for one in lines) or lines[1] and not lines[0]:
+        return 0.0
+    steps = [(one & 0xFF) - (one & 0x80) * 2 for one in lines if one >> 8 == KIND_OF["head pain"]]
+    return single(sum(single(step / STEPS_PER_UNIT) for step in steps))
+
+
+def lightened(share, change):
+    """The share of a hit on the face or the brain that pain takes, with the kit's head pain: max(0, share + share x change)."""
+    return max(single(share + single(share * change)), 0.0) if change else share
+
+
+def head_parts(rng):
+    """In any order, but pain after the face and the brain: a part has shares only for those after it."""
+    names = [*(name for name in ASKED_FOR if name != "pain"), *OF_A_HEAD, *rng.sample(ELSEWHERE, rng.choice((0, 1)))]
+    names = rng.sample(names, len(names))
+    names.insert(rng.randrange(max(map(names.index, OF_A_HEAD)) + 1, len(names) + 1), "pain")
+    return names
+
+
+def head_row(rng):
+    """Hits on a body with a face and a brain, in a kit of some set: the row, and the same with every share of the two into
+    pain as the kit's head pain leaves it; where in the row's dumps those shares are; whether any was changed."""
+    wrap, green = float(line("head pain", -10)), float(line("green medkits", 0.5))
+    packed = rng.choice((wrap, wrap, wrap, 0.0, green, wrap + 0.5, float(line("head pain", -10) << LINE_BITS | line("quiet steps", 10)),
+                         float(line("crouch speed", 5) | line("head pain", 25) << LINE_BITS), float(line("head pain", -63.5)),
+                         float(line("head pain", -10) << LINE_BITS), float(13 << 8 | 236)))
+    program, target = player_hit.hits(rng, head_parts, {37: packed})
+    change, changed = head_pain_of(packed), []
+    for at, source, to in target.routes:
+        if rng.random() < 0.7:                                       # the game's own shares, and none
+            program.fill(at, struct.pack("<f", rng.choice((1.5, 1.5, 1.0, 0.9, 0.0))))
+    plain = program.frame()
+    for at, source, to in target.routes:
+        share, = struct.unpack_from("<f", program.things, at - calls.FRAME - calls.THINGS)
+        if source in OF_A_HEAD and to == "pain" and share > 0 and lightened(share, change) != share:
+            program.fill(at, struct.pack("<f", lightened(share, change)))
+            changed.append(at)
+    dumped, = (at for at, _, of, _ in program.compared if of == "body")
+    return program, plain, program.frame(), [dumped + at - target.start for at in changed]
+
+
+def check_head_pain(original, built):
+    """A hit on the face or on the brain passes a share on to pain (hit_type_parameters::apply_damage 0x33FA80, which the
+    hit on a part calls for every part it has shares for). In a kit whose whole set has a line of head pain that share is
+    max(0, share + share x line), and nothing else of a hit is another: so the built exe must leave of each row of hits,
+    bit for bit, what the original leaves of the same row with those shares written so beforehand. Rows as
+    check_player_hit_026g.py makes them, natively in both exes."""
+    check = player_hit.CHECK
+    original, built = check.exes(original, built)
+    rng = random.Random(f"head pain {HEAD_SEED}")
+    rows = [head_row(rng) for _ in range(HEAD_ROWS)]
+    made = calls.assembled(calls.code(check.setup, check.extra))
+    memory = made.ljust(calls.ROOM + calls.ROOM_SIZE + check.room - calls.DATA, b"\0")
+    run = lambda exe, frames: native.Runner().run(exe, native.Job(calls.DATA, (), calls.DATA, memory, calls.FRAME, frames))
+    as_it_is = run(original, [plain for _, plain, _, _ in rows])
+    as_the_set_has_it = run(original, [given for _, _, given, _ in rows])
+    ours = run(built, [plain for _, plain, _, _ in rows])
+    seen = {"rows": len(rows), "rows with a share the set lightens": 0, "of them, rows where that is another hit": 0}
+    failed = []
+    for n, ((program, _, _, places), (plain, _), (expected, left), (got, kept)) in enumerate(zip(rows, as_it_is, as_the_set_has_it, ours)):
+        expected = bytearray(expected)
+        for at in places:                                            # the shares themselves: the config is the row's own
+            expected[at:at + 4] = plain[at:at + 4]
+        seen["rows with a share the set lightens"] += bool(places)
+        told = check.difference(program, plain, bytes(expected))
+        seen["of them, rows where that is another hit"] += bool(told)
+        found = check.difference(program, bytes(expected), got)
+        if not native.keeps(left, 0) or not native.keeps(kept, 0):
+            found = "the registers", 0, 0, 0
+        if told and not check.difference(program, plain, got):
+            found = "the whole row", 0, 0, 0                         # as the original without the set
+        if found:
+            what, at, was, now = found
+            failed.append(f"  FAIL head pain, row {n}: {what} +{at:X}h is {now:#x} ({calls.as_float(now):.8g}), "
+                          f"with the share as the set has it {was:#x} ({calls.as_float(was):.8g})")
+    print("  " + ", ".join(f"{count} {what}" for what, count in seen.items()))
+    print("\n".join(failed[:20]))
+    if failed or seen["of them, rows where that is another hit"] < HEAD_ROWS // 50:
+        raise SystemExit(f"patch 229: the head pain differs in {len(failed)} rows")
+    print("  ok  a hit on the face or the brain passes max(0, share + share x the set's head pain) on to pain, bit for bit; "
+          "every other share, part and kit as the original's")
 
 
 def main():
@@ -355,8 +426,7 @@ def main():
     failed = 0
     check_grenade_times(stock, False)
     check_grenade_times(build, True)
-    check_head_pain(stock, False)
-    check_head_pain(build, True)
+    check_head_pain(original, bytes(built))
 
     for kind, sites in census(original, sys.argv[1]).items():
         listed = set(CENSUS[kind])

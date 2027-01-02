@@ -103,12 +103,14 @@ impl Batteries {
 
     /// The batteries and their containers join the match: each battery is an object of it, and is asked at its steps in the
     /// order they joined.
-    fn join(self, core: raw::CoreWorld) {
-        // SAFETY: `of`'s contract; the live core's list of objects, which has room for them.
+    fn join(self, core: Option<raw::CoreWorld>) {
+        // SAFETY: `of`'s contract; the live core's list of objects, which has room for them. A rule without batteries only
+        // keeps what it is given, as in the original (0x313F5D, 0x313F6D).
         unsafe {
-            self.0.set_core(Some(core));
-            let objects = core.objects();
+            self.0.set_core(core);
             for slot in self.slots() {
+                let core = core.expect("batteries: its world");
+                let objects = core.objects();
                 raw::engine_objects_push(Some(objects), Some(slot));
                 let count = objects.end().zip(objects.begin()).and_then(|(end, first)| end.index_from(first)).unwrap_or(0);
                 let battery = slot.item().expect("batteries: a battery").battery();
@@ -235,8 +237,7 @@ unsafe fn container_at(container: raw::VictoryItemsContainerCore) -> [f32; 3] {
 ///
 /// # Safety
 /// The list and its spawners are live.
-unsafe fn spawners(list: raw::BatterySpawnerVector) -> Spawners {
-    let mut spawners = Spawners::NONE;
+unsafe fn spawners(list: raw::BatterySpawnerVector, spawners: &mut Spawners) {
     // SAFETY: the caller's.
     unsafe {
         let first = list.begin();
@@ -245,7 +246,6 @@ unsafe fn spawners(list: raw::BatterySpawnerVector) -> Spawners {
             spawners.add(slot.spawner().expect("batteries: a spawner"));
         }
     }
-    spawners
 }
 
 /// Puts them in a list of as many, which ends after the first `count` of them.
@@ -302,10 +302,12 @@ pub fn choose_first(ctx: &mut Context<'_>) {
         let count = read(at::arguments(ctx).expect("batteries: how many").count()) as usize;
         let chosen = batteries.chosen();
         raw::engine_spawners_copy(Some(chosen), Some(batteries.spawners()));
-        let mut all = spawners(chosen);
+        // filled where it stands: a list of 512 places handed back by value is copied, which cost more than the choice
+        let mut all = Spawners::new();
+        spawners(chosen, &mut all);
         let mut random = Random(read(batteries.random()));
         let priority = |spawner: &Option<raw::BatterySpawner>| spawner.map_or(0, |spawner| read(spawner.priority()));
-        let left = rule::choose_first(&mut all.items[..all.count], count, priority, &mut random);
+        let left = rule::choose_first(all.filled_mut(), count, priority, &mut random);
         keep(chosen, &all, left);
         batteries.random().write(random.0);
     }
@@ -344,7 +346,7 @@ pub fn set_core(ctx: &mut Context<'_>) {
     use site::gather_rule_set_core as at;
     // SAFETY: at set_game_world_core's start, which comes once, ECX is the rule, and the core is on the stack.
     unsafe {
-        let core = at::arguments(ctx).and_then(|told| told.core()).expect("batteries: its world");
+        let core = at::arguments(ctx).and_then(|told| told.core());
         Batteries::of(at::rule(ctx)).join(core);
     }
 }
@@ -539,7 +541,7 @@ pub fn timed_set_core(ctx: &mut Context<'_>) {
     unsafe {
         let rule = Timed::of(at::rule(ctx));
         let core = at::arguments(ctx).and_then(|told| told.core()).expect("batteries: its world");
-        rule.batteries().join(core);
+        rule.batteries().join(Some(core));
         ticks::come_to(core, rule.0.tick(), TickList::Players);
     }
 }
@@ -554,10 +556,11 @@ pub fn choose_balanced(ctx: &mut Context<'_>) {
         let batteries = timed.batteries().0;
         let count = read(at::arguments(ctx).expect("batteries: how many").count()) as usize;
         let (list, chosen) = (batteries.spawners(), batteries.chosen());
-        let mut all = spawners(list);
+        let mut all = Spawners::new();
+        spawners(list, &mut all);
         raw::engine_spawners_resize(Some(chosen), count as u32, &mut None);
         let mut random = Random(read(batteries.random()));
-        shuffle(&mut all.items[..all.count], &mut random);
+        shuffle(all.filled_mut(), &mut random);
         keep(list, &all, all.count);
         batteries.random().write(random.0);
 
@@ -565,7 +568,7 @@ pub fn choose_balanced(ctx: &mut Context<'_>) {
         let first = chosen.begin();
         let mut taken = 0;
         rule::choose_balanced(
-            &all.items[..all.count],
+            all.filled(),
             count,
             &used,
             |spawner| spawner.map_or(0, |spawner| read(spawner.area()) as usize),

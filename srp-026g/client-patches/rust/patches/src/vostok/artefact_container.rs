@@ -116,8 +116,9 @@ impl<'t> Container<'t> {
     }
 
     fn offers(self, asks: raw::UsableUser) -> Offer {
-        // SAFETY: a player who looks at it lives, with an inventory.
-        let room = unsafe {
+        // SAFETY: a player who looks at it lives, with an inventory: asked for only when there is something for them
+        // (can_use reads it at 0x31C6F5, once nobody else searches and a grown artefact is there).
+        let room = || unsafe {
             let inventory = asks.player().and_then(|player| player.inventory()).expect("container: whose inventory");
             match (inventory.carried(), read(inventory.artefact_slot_count())) {
                 (Some(_), _) => Room::Battery,

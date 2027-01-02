@@ -67,10 +67,10 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2d | The match: a gun's life: given to somebody, taken up, shown, shot, saved, loaded, put away | **built**, not played (patch 484). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
 | 2e | The match: what a gun does: shown, loaded, chambered, shot, struck with, thrown past | **written**, built into #5148's exe (patch 485); its check has not run there, and had not passed before |
 | 2f | The match: how a player stands, moves and jumps, and how fast | **written**, built into #5148's exe (patch 486); its check has not run there, and had not passed before |
-| 2g | The match: a body, what a hit does to it, and what is worn against that | **built**, not played (patches 490 to 492). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
-| 2h | The match: bullets and blasts | **built**, not played (patches 495, 496 and 524). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
-| 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 501 to 504 and 526). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
-| 2j | The match: its rules: statistics and scores, respawns, time, tickets, batteries | **built**, not played (patches 505 to 509). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
+| 2g | The match: a body, what a hit does to it, and what is worn against that | **built**, not played (patches 490 to 492). The original's bits on an exe of #5148 (2027-01-02): `body`, `player_hit` and `armour`, 20,000 rows each, none differs, 120, 173 and 51 told of as many. The first game started with it stopped where a player is made with armour on: the piece took the kit through a body that did not know its owner yet; fixed, and the check puts the pieces on in the constructor's order now |
+| 2h | The match: bullets and blasts | **built**, not played (patches 495, 496 and 524). The original's bits on an exe of #5148 (2027-01-02): `bullet_flight`, `bullet_manager` and `blast`, 20,000 rows each, none differs, 683, 71 and 58 told of as many |
+| 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 501 to 504 and 526). The original's bits on an exe of #5148 (2027-01-02): `carried`, `artefact_base`, `artefact_kinds` and `artefact_container`, 20,000 rows each, none differs, 127, 41, 89 and 43 told of as many |
+| 2j | The match: its rules: statistics and scores, respawns, time, tickets, batteries | **built**, not played (patches 505 to 509). The original's bits on an exe of #5148 (2027-01-02): `match_statistics`, `respawn_rule`, `match_rules` and `batteries`, 20,000 rows each, none differs, 276, 115, 52 and 144 told of as many. The statistics' check had to tell a death and stand a container as the game does first |
 | 2k | The match: a player's tick, what an input makes them do, what a fall does | **built**, native-tested, not played (patches 487 to 489). On the exe of `fix/theseus-match-tick` (6102e68e81, SHA-256 `f14bb072…2cd0`): `check_player_tick_026g.py`: 20,000 rows, none differs, 197 of 197 turned sums, products and branches told |
 | 2l | The match: what a player throws and lays: grenades and booby traps | **built**, native-tested, not played (patches 498 and 525). On the same exe: `check_grenades_026g.py`: 20,000 rows, none differs, 56 of 56 told; `check_traps_026g.py`: 20,000 rows, none differs, 227 of 227 told |
 | 2m | The match: who is in what: sensors, zones and anomalies; what players use; ammo crates | **built**, native-tested, not played (patches 510 to 514). On the exe of `fix/theseus-match-zones` (9c5928c5c8, SHA-256 `e0d2ef4b…bbe1`, with direct calls and bare entries): `check_zones_026g.py`: 20,000 rows, none differs, 405 of 405 told; `check_usables_026g.py`: 20,000 rows, none differs, 37 of 37 told. Faults found and fixed: who uses a thing in a loaded world (patch 513); how long a zone's effect is, now the original's sum |
@@ -534,7 +534,20 @@ In this order, because each uses the ones before:
   whole one does, but for a rounding.
 - Proof: `check_body_026g.py`, `check_player_hit_026g.py` and `check_armour_026g.py`. Bodies with random parts, kits and pieces
   live, are hit by everything the game has, heal, are saved and loaded. All 120, 178 and 51 changed sums, products and
-  branches of the original's are noticed, but for those named there with their reason.
+  branches of the original's are noticed, but for those named there with their reason. (On #5148, 2027-01-02: 120, 173 and
+  51, as later parts moved functions between checks.)
+- A piece is put on while its player is made: `base_player`'s constructor gives the inventory its holder (0x2D6E80) before
+  it tells the body whose it is (0x2D7064), and nothing else puts one on. So what a piece asks of a kit it asks of its
+  wearer, as the original does (0x33F259), never of the body's owner. `check_armour_026g.py` has the owner 0 while the
+  pieces are put on in most rows; with the port as it was, its first row stops.
+- A body's tick asks its kit how fast its parts heal once, and again after a part that told anybody (an artefact's
+  regeneration, who waits for its full health, who hears of an affect's end) or healed: the sum is the same until
+  something changes the kit, and the original's asking it for every part is what made it. The same bits, by the body's
+  and the hit's checks.
+- The head pain of the wrapped helmet's set (patch 229) is a line of the hit's way where a part passes a share on. Its
+  rows are in `check_srp_modifiers_026g.py`: hits on bodies with a face and a brain, in kits of that set, of other sets
+  and of none; the built exe must leave what the original leaves of the same row with those shares written as the set
+  makes them beforehand, bit for bit.
 
 **2h, bullets: how** (2026-12-24).
 
@@ -550,7 +563,11 @@ In this order, because each uses the ones before:
 - The original ticks more than 255 bullets on several threads, with other results. A match has room for 192: that way is gone.
 - Proof: `check_bullet_flight_026g.py`, `check_bullet_manager_026g.py` and `check_blast_026g.py`: 20,000 bullets among made-up
   walls and bodies, whole matches of them, and blasts. All 683, 74 and 58 changed sums, products and branches of the original's
-  are noticed, but for those named there with their reason.
+  are noticed, but for those named there with their reason. (On #5148, 2027-01-02: 683, 71 and 58.)
+- How many seconds of its way a bullet's trail shows is a setting of the game's (`bullet_tracer_exposition`), which its
+  code reads from the exe's data each time and the console may set: the match hands it to the rule, the adapter reads
+  the game's word, and the check sets the word to other values. No number of a rule stands for a setting. Of the
+  writable words that the code of 2g to 2j names it is the only one that is not a constant, an allocator or a table.
 
 **2i, what a player carries: how** (2026-12-24).
 
@@ -565,7 +582,7 @@ In this order, because each uses the ones before:
 - Proof: `check_carried_026g.py`, `check_artefact_base_026g.py`, `check_artefact_kinds_026g.py` and
   `check_artefact_container_026g.py`: used, worn, hit through, saved and loaded in the middle of it, by players with random
   skills. All 127, 41, 89 and 46 changed sums, products and branches of the original's are noticed, but for those named there
-  with their reason.
+  with their reason. (On #5148, 2027-01-02: 127, 41, 89 and 43.)
 
 **2j, the rules of a match: how** (2026-12-24).
 
@@ -581,7 +598,14 @@ In this order, because each uses the ones before:
 - Proof: `check_match_statistics_026g.py`, `check_respawn_rule_026g.py`, `check_match_rules_026g.py` and
   `check_batteries_026g.py`: whole matches of made-up events, saved and loaded between them. All 180, 115, 52 and 138 changed
   sums, products and branches of the original's are noticed, and 276 with the batteries' part of the statistics, but for those
-  named there with their reason.
+  named there with their reason. (On #5148, 2027-01-02: 276, 115, 52 and 144.)
+- A list of a map's points or spawners (512 places) is neither written empty when it is made nor handed on by value:
+  either cost more than the choice it was made for. The kills' rule, a container, the batteries' rule, a medicine and
+  a piece of armour read of the game's memory what the original reads, when it reads it.
+- A check's things are the game's own as far as the port reads them. When later parts made the statistics read a death's
+  two positions (patch 521) and a container's place by its shape (patch 513), the statistics' check still told a death
+  without them and answered for the container with a stand-in: two of its rows stopped the built exe, and it had not run
+  since. Its deaths have their positions now and its containers a shape, read by the game's own function in both exes.
 
 **2k, a player's tick: how** (2026-12-24).
 

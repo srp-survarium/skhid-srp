@@ -86,6 +86,10 @@ impl Match for Around<'_, '_> {
         self.0.trails(direction, length);
     }
 
+    fn trail(&self) -> f32 {
+        self.0.trail()
+    }
+
     fn damage(&mut self) -> f32 {
         self.0.damage()
     }

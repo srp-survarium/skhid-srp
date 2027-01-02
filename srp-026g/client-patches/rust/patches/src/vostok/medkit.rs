@@ -94,7 +94,6 @@ impl Kept {
 pub(super) struct Medicine<'t> {
     kept: Kept,
     holder: raw::Player,
-    kit: KitModifiers<'t>,
     thread: &'t Thread,
 }
 
@@ -105,21 +104,27 @@ impl<'t> Medicine<'t> {
         // SAFETY: the caller's; an inventory lives as long as what it holds, and in its holder.
         unsafe {
             let holder = raw.item().inventory().and_then(|inventory| inventory.holder()).expect("medkit: whose").player();
-            let kit = KitModifiers::of(medical::kit_modifiers(holder).expect("medkit: a player's kit"), thread);
-            Medicine { kept: Kept(raw), holder, kit, thread }
+            Medicine { kept: Kept(raw), holder, thread }
         }
+    }
+
+    /// Its holder's kit, looked for where it is asked: a tick of a medicine that waits asks for none (medkit::tick takes
+    /// the holder at 0x33D799 and the kit only once the delay is over, 0x33D806).
+    fn kit(&self) -> KitModifiers<'t> {
+        // SAFETY: `of`'s contract: the kit in use of a live player.
+        unsafe { KitModifiers::of(medical::kit_modifiers(self.holder).expect("medkit: a player's kit"), self.thread) }
     }
 
     /// How long it is used before it works, ms.
     pub(super) fn delay(&self) -> u32 {
-        let delay = self.kept.times().delay(&self.kit);
+        let delay = self.kept.times().delay(&self.kit());
         // SAFETY: `of`'s contract.
         floor(unsafe { medical::adjusted_use_time(self.thread, self.holder, self.kept.0, delay) }) as u32
     }
 
     /// How long it works, ms.
     pub(super) fn activity(&self) -> u32 {
-        let activity = self.kept.times().activity(&self.kit);
+        let activity = self.kept.times().activity(&self.kit());
         // SAFETY: `of`'s contract.
         floor(unsafe { medical::adjusted_duration(self.thread, self.holder, self.kept.0, activity) }) as u32
     }
@@ -169,7 +174,7 @@ impl<'t> Medicine<'t> {
             let activity = self.activity();
             medical::fleet_foot(self.thread, self.holder, self.kept.0);
             if self.course().begun(activity) {
-                self.kit.unlink(self.kept.0.drug_activity());
+                self.kit().unlink(self.kept.0.drug_activity());
             }
         }
         self.tell(time, false);
@@ -205,16 +210,17 @@ impl<'t> Medicine<'t> {
     /// The kit counts it as a drug that works.
     pub(super) fn works(&self) {
         // SAFETY: `of`'s contract; the node is in no list before.
-        self.kit.link(unsafe { self.kept.0.drug_activity() });
+        self.kit().link(unsafe { self.kept.0.drug_activity() });
     }
 
     /// It worked for some milliseconds and has `left`.
     fn heal(&self, worked: u32, left: u32, time: GameTime) {
         let seconds = worked as f32 * 0.001;
+        let kit = self.kit();
         for (influence, healed) in self.kept.influences() {
             // SAFETY: `of`'s contract; healing a part keeps the player and their parts.
             unsafe {
-                let Some(amount) = medicine::healed(&self.kit, read(influence.amount()), seconds) else {
+                let Some(amount) = medicine::healed(&kit, read(influence.amount()), seconds) else {
                     continue;
                 };
                 let amount = medical::medicine_heal(self.thread, self.holder, self.kept.0, left, seconds, amount);
@@ -307,7 +313,7 @@ pub fn protect(ctx: &mut Context<'_>) {
         if let Some(protection) = protectors::against(kept.protections(), hit) {
             let damage = told.damage();
             damage.write(protection::left(read(damage), read(protection.threshold()), || {
-                medicine::let_through(&Medicine::of(kept.0, ctx.thread()).kit, read(protection.coefficient()))
+                medicine::let_through(&Medicine::of(kept.0, ctx.thread()).kit(), read(protection.coefficient()))
             }));
         }
     }
