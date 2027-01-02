@@ -446,7 +446,7 @@ impl Head {
         }
     }
 
-    /// The game's readers took the effects' time: with the switch, it is the row's.
+    /// The game's reader of their effects took the effects' time: with the switch, it is the row's.
     ///
     /// # Safety
     /// As [`Head::check_begins`].

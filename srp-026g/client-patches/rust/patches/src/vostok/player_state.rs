@@ -376,6 +376,7 @@ impl<'t> Reading<'t> {
             world.set_cursor(effects.as_mut_ptr());
             world.size().write(EFFECTS_BYTES as u32);
             raw::engine_effects_load(Some(player.effects()), Some(world), self.own);
+            head.check_effects(player, thread);
             self.shown_effects();
             raw::engine_presenter_loads(player.own_presenter(), Some(world), self.own, Some(player.effects()));
             let taken = (world.cursor() as usize).wrapping_sub(world.begin() as usize);
@@ -384,7 +385,6 @@ impl<'t> Reading<'t> {
                 "state: the readers of place {}'s effects took {taken} bytes of a world, and a head has {EFFECTS_BYTES} for them",
                 self.player.place(),
             );
-            head.check_effects(player, thread);
 
             let before = player.held_item();
             player.set_held_item(self.object(head.hands.held));
