@@ -13,3 +13,10 @@ replaces = true
 site = "world_state.load"
 handler = "on_load"
 replaces = true
+
+# A kept state's hash: the sum of the bytes the game wrote of it, taken our faster way (vostok/crc32.rs), which the game
+# then inverts and keeps (0x32522C). After those who only look at the bytes (patches 211 and the forced rollback).
+[[hook]]
+site = "world_hash.serialized"
+handler = "on_hash"
+order = 9
