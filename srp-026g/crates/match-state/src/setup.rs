@@ -18,6 +18,7 @@
 //! | table | most | what, and where the game has it |
 //! |---|---|---|
 //! | [`Match`], [`Rules`] (one each) | 1 | the options' seed, map and mode (`match_options` +577B0h..), the world's tick and event horizon (`core_world` +18FBCh, +18FB4h), gravity (`bullet_manager` +14h); the time limit's lengths (`timelimit_rule_core` +138h..), tickets at the start (`tdm_rule_core` +114h), the respawn's time and scale, how often a battery appears, the containers' teams |
+//! | [`Settings`] | 1 | the game's console settings the rules compute with (`match_setup.rs:made`) |
 //! | `roster` | 20 | each place's team and games played (`match_place` +45ECh, +45F4h), its usable kits, its profile's item count |
 //! | `kits` | 60: 3 a place | the kit's sum of each of the 68 modifiers (`profile_kit.modifiers`, `modifiers.rs`): what every other rule asks, hot |
 //! | `kit_slots` | 1,380: 23 a kit | which item of the profile a slot holds, how many of it the kit may take, its class and what one weighs (`kit_slots` +98h, `item.weight` +218h; `supplies.rs`) |
@@ -212,6 +213,14 @@ row! {
         /// The places the roster has.
         pub places: u8 = 0,
         pub spare: [u8; 3] = [0; 3],
+    }
+
+    /// The game's console settings that a match's rules compute with. A setting's word in the exe has the exe's own
+    /// default until the game reads `startup.cfg`, and whatever the console sets then: it is read where the match is made,
+    /// for the whole of it, and no rule has a number of its own in its place.
+    pub struct Settings[size 4, align 4] {
+        /// `bullet_tracer_exposition`: how many seconds of its way a bullet's trail shows.
+        pub trail: f32 = 0.0,
     }
 
     /// A place of the roster.
@@ -598,6 +607,7 @@ group! {
     /// What a match is made of that no world holds (the module's doc).
     pub struct Setup {
         pub game: Cell<Match> = Cell::EMPTY,
+        pub settings: Cell<Settings> = Cell::EMPTY,
         pub rules: Cell<Rules> = Cell::EMPTY,
         pub roster: Roster = Roster::EMPTY,
         pub kits: Kits = Kits::EMPTY,

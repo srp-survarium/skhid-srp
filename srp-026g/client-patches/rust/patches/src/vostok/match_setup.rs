@@ -4,6 +4,8 @@
 //! A setup is what a match's rules read that no world holds: fixed for the match, the same in every game, never kept
 //! with a state. It is empty when a match is made (`match_host::begin`) and filled from where the game has each thing:
 //!
+//! - **When the match is made** ([`made`], `match_core.made`): what is the game's own and no match's, its console
+//!   settings. The original read a setting's word at each use of it; a match has the one it was made with.
 //! - **When the match is ready** ([`at_start`], `match_core.insert`: the roster's players are made): what is fixed with
 //!   the match. Today the world's gravity. A part's lane adds its tables here, each from the adapter that reads the thing
 //!   today: the players' the roster, the kits with their slots and parts, the medicines, the grenade and trap sets, whose
@@ -27,7 +29,7 @@
 
 use match_state::bullets::{Config, Origin};
 use match_state::id::{Place, WeaponSlot};
-use match_state::setup::{Fires, GunIx, RoundMake, Setup, Strike};
+use match_state::setup::{Fires, GunIx, RoundMake, Settings, Setup, Strike};
 use weapon_pickup::{KitGun, Recipe};
 
 use super::bullet_flight;
@@ -44,6 +46,13 @@ use crate::raw;
 pub(super) struct Flies {
     pub(super) config: Config,
     pub(super) fired: RoundMake,
+}
+
+/// The match is made: the settings it has are the game's now.
+pub(super) fn made(thread: &Thread) {
+    // SAFETY: numbers of the exe's data, which the game's console writes on this thread.
+    let settings = unsafe { Settings { trail: read(raw::image::tracer_settings().exposition()) } };
+    match_host::with(thread, |host| host.setup().settings.set(settings));
 }
 
 /// The match is ready: what is fixed with it is read.

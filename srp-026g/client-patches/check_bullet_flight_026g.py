@@ -97,6 +97,8 @@ HOST, HOST_ROOM, VIRTUAL_ALLOC = world.CORE + (world.ROOM + 0xFFFF & ~0xFFFF), 0
 RESPAWN_RULE = 0xA16084
 #: where a state has the physics world's part: 4000h of room, then what says how much of it is taken
 PHYSICS_PART = 0xBBF08
+#: the game's setting of how many seconds of its way a bullet's trail shows (bullet_tracer_exposition)
+EXPOSITION = 0xA70838
 #: whether the log has filters, the game's own chance, and where marks are known of
 FILTERED, CHANCE, MARKS, MARKS_SIZE = 0x1F1D60C, 0xAA32F8, 0xA2AE3B8, 0x14F8
 #: the game's functions that a bullet has something shown by, or the log, and what answers in their place
@@ -293,6 +295,8 @@ class Match:
             physics = world.STATES + n * world.STATE + PHYSICS_PART
             pour(physics, words(0, physics - 0x3FFC, 0x3FFC, 0))
             program.write(physics + 0x24, physics)
+        # the setting is what the exe has until a game reads startup.cfg, and other numbers; a match has the one it is made with
+        program.write(EXPOSITION, real(rng.choice((0.5, 0.5, 0.04, 0.2, 1.5, rng.uniform(0, 2)))))
         program.call(OPENS, self.manager)
         self.kept = {}
 

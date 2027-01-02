@@ -290,6 +290,10 @@ impl Match for Scene<'_> {
         self.asked.push(length.to_bits());
     }
 
+    fn trail(&self) -> f32 {
+        0.5
+    }
+
     fn damage(&mut self) -> f32 {
         self.make.damage
     }

@@ -325,6 +325,8 @@ pub struct Flying<'t> {
     /// The time it flies on to.
     now: Cell<u32>,
     bound: Bound,
+    /// How many seconds of a bullet's way its trail shows: the match's setting.
+    trail: f32,
     bullets: Bullets<'t>,
     manager: raw::BulletManager,
     physics: raw::BulletPhysicsWorld,
@@ -372,8 +374,12 @@ impl<'t> Flying<'t> {
         unsafe {
             let physics = manager.physics().expect("bullet: a match's physics world");
             let bullets = Bullets::of(manager, thread);
-            let now = bullets.head(|head| head.time.0);
-            Flying { shell, whole: Cell::new(whole), surface: Cell::new(surface), now: Cell::new(now), bound, bullets, manager, physics, thread }
+            let (now, trail) = match_host::with(thread, |host| {
+                let match_host::Bullets { state, setup, .. } = host.bullets();
+                (state.head.get().time.0, setup.settings.get().trail)
+            });
+            let (whole, surface, now) = (Cell::new(whole), Cell::new(surface), Cell::new(now));
+            Flying { shell, whole, surface, now, bound, trail, bullets, manager, physics, thread }
         }
     }
 
@@ -529,6 +535,10 @@ impl<'t> Flying<'t> {
             let mut hit = RayHit::stored(Some(thing.hit));
             raw::engine_push_body(item.body(), push.as_ptr(), Some(hit.handle()));
         }
+    }
+
+    pub fn trail(&self) -> f32 {
+        self.trail
     }
 
     /// The end of its trail: `length` metres back along `direction`.

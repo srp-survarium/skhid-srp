@@ -784,15 +784,17 @@ and every tick played again (#5145).
     - what a player may use: `usable_objects_detection_distance` (2 in the exe, 1.80 in the game);
     - the character controller's 28 (`cc_step_height` 0.6 and 0.80, `cc_wall_full_slide_dot` 0.9 and 0.50,
       `cc_wall_slide_bouncing_factor` 0.001 and 0.080, the other slides, slopes, margins and speeds);
-    - not a match's (a view's, read where they are used): the tracer's exposition, the hands' and fingers' transition
+    - the length of a bullet's trail, `bullet_tracer_exposition` (shown alone, and read by the flight's rule);
+    - not a match's (a view's, read where they are used): the hands' and fingers' transition
       times, the hit mark's factor; the legs' two (`ik_foot_capsule_radius`, `ik_adjust_hip_position`) are a match's
       only if the feet a world saves hang on them, which is to be read with the turn's record.
     The original read each word where it used it, every time. A setting changed on a console in the middle of a match
     so changed what that one game computed from its next use on, and its world parted from the others'. With the row
-    the setting is fixed for the match: a change takes effect at the next match's start. None of the setup's parts
-    that are built reads a setting yet (the bullets take their rounds and guns); the row is added with the first rule
-    that takes one of these, and a check of such a rule sets the word to another value before the match starts, so a
-    constant fails it.
+    the setting is fixed for the match: a change takes effect at the next match's start. The row
+    (`match_state::setup::Settings`) is written where the match is made (`match_setup::made`, `match_core.made`): a
+    setting is the game's own and hangs on nothing of the match. It has the trail's today, the one setting a rule of
+    the built parts reads; each of the others comes with the rule that takes it, and the check of that rule sets the
+    word to another value before the match is made, so a constant fails it (the flight's check does).
   - *The inputs* are a table of the host beside the world, as the setup is (no world saves them): by place, sorted by
     time, the step's index a derived cell. Not built: it comes with the rest's part. Before anything reads it, a
     generated test holds it to the game's list over every writer (the sorted insert, the local path, the eviction of
@@ -1795,6 +1797,7 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2p | A kill's record of the killer's own last hit (+73Ch), and the unused numbers beside a death in the statistics | Not written, not computed | Nobody reads them | patch 521 |
 | 2p | The word before the memory of a loaded world's clips (FFBDDDDDh) | Not written | It marks an array for a debugger | patch 520 |
 | 2p | A player who has an effect of its own or a hit effect where it is saved, or carries a battery whose record the world's format has no view of (a user who is not its carrier, a container past the rule's two, a clip to wait for that is none of its two) | The game stops with a report at the save. Revision 118 wrote the state, and the match server refused the world it was in | The head of a state is rows, which hold what the format's check lets through; none of 269,438 recorded states has such an effect | patch 520, the state in Rust |
+| 2h | A console setting of a bullet's trail changed in the middle of a match | It counts from the next match on. The original read it at each tick of a bullet | The setting is a row of the match's setup, the same for the whole of it; the trail is only shown | the state in Rust |
 | 2p | A world of another game with a player at a place this game has no player for, in a kit this game has no player for, or whose state's head is not as long as the place's profile says | Refused before the load, and a new one asked for. Revision 118's check took any of a profile's three kits and any count of items that fits the state, and the load read the state with the place's own count | The heads are read into rows with the place's profile, and the check reads with what the reader reads with | patch 87, the state in Rust |
 | 2q | A game started with `-dump_game_states_start_time` or `-dump_all_game_states_occurances` | No file of a step's state is written (tick_events 0x2D2357..0x2D242A called dump_game_state 0x3285D0) | Two debug keys nobody starts a game with: a tick's world is written by `SKHID_WORLD_DUMP`, and `-dump_hashes` says each stop's hash as before | patch 522 |
 | A1 | A bone's turn, and its scale | A sine, a cosine, an arc tangent, an arc cosine or a power in a million may differ by its last bit; in 40,000 trees of clips none did | Our own functions, the same on every player's machine | patch 560 |

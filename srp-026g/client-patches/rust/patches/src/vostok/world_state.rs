@@ -19,9 +19,10 @@ use crate::raw::{self, site};
 /// What a world was at a time.
 pub struct State(pub(super) raw::HistoryItem);
 
-/// A match is made (`match_core.made`): the state of it that is Rust's begins, empty.
+/// A match is made (`match_core.made`): the state of it that is Rust's begins, empty, with the game's settings as they are.
 pub fn match_made(ctx: &Context<'_>) {
     match_host::begin(ctx.thread());
+    match_setup::made(ctx.thread());
 }
 
 /// The match is ready (`match_core.insert`): what is fixed at its start is read into its setup.
