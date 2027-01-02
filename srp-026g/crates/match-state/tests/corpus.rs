@@ -10,8 +10,17 @@
 //! `MATCH_STATE_PARTS=1` also compares part by part (each player's head, items, rest and tree,
 //! each section) and prints where the parts differ: for work on one part while others are not
 //! written yet.
+//!
+//! `MATCH_STATE_COST=1` counts what each of a world's nine parts costs here, in instructions
+//! (the processor's own count of this thread's, which no load of the machine changes), for
+//! every recorded world of a full server ([`FULL`] places and more): a keep and a restore (the
+//! copies of a save and of a load), the part written as a world's bytes and their CRC (its
+//! share of a hash and of an upload), and the part read of another game's bytes. Build with
+//! `--release`: an unoptimized build's counts say nothing. They are this crate's on the host;
+//! the game's own build of it is counted in the game.
 
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::mem::MaybeUninit;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -20,10 +29,87 @@ use engine_math::GameTime;
 use match_server::v026g::{world_check, world_validation};
 use match_state::error::EncodeError;
 use match_state::id::Place;
-use match_state::ring::{Kept, Ring};
+use match_state::ring::{Kept, Ring, Room};
+use match_state::world::Part;
 use match_state::{World, wire};
 use srp_validate::world::{self, Context, PlayerState};
 use world_frame::Section;
+
+/// The places of a full server: the worlds whose parts' costs are counted.
+const FULL: usize = 16;
+
+/// This thread's user-mode instructions so far, as the processor counts them (Linux's
+/// `perf_event_open`): the same on a busy machine as on a quiet one.
+struct Instructions {
+    counter: std::fs::File,
+    /// What two readings with nothing between them differ by.
+    idle: u64,
+}
+
+impl Instructions {
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+    fn open() -> Option<Instructions> {
+        None
+    }
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    fn open() -> Option<Instructions> {
+        use std::os::fd::FromRawFd;
+        // perf_event_attr: a hardware counter (type 0) of instructions (config 1), of user mode
+        // alone (the flags' exclude_kernel and exclude_hv), 128 bytes of it.
+        let mut attr = [0u64; 16];
+        attr[0] = 128 << 32;
+        attr[1] = 1;
+        attr[5] = 1 << 5 | 1 << 6;
+        let opened: i64;
+        // SAFETY: perf_event_open(attr, this thread, any cpu, no group, no flags) reads `attr`,
+        // which outlives the call, and answers a descriptor or an error.
+        unsafe {
+            core::arch::asm!(
+                "syscall",
+                inlateout("rax") 298i64 => opened,
+                in("rdi") attr.as_ptr(),
+                in("rsi") 0i64,
+                in("rdx") -1i64,
+                in("r10") -1i64,
+                in("r8") 0i64,
+                lateout("rcx") _,
+                lateout("r11") _,
+                options(nostack),
+            );
+        }
+        let descriptor = i32::try_from(opened).ok().filter(|descriptor| *descriptor >= 0)?;
+        // SAFETY: a descriptor opened just now, which nothing else holds.
+        let mut counter = Instructions { counter: unsafe { std::fs::File::from_raw_fd(descriptor) }, idle: 0 };
+        counter.idle = (0..16).map(|_| counter.count(|| ())).min()?;
+        Some(counter)
+    }
+
+    fn now(&mut self) -> u64 {
+        let mut word = [0u8; 8];
+        self.counter.read_exact(&mut word).expect("the counter reads");
+        u64::from_le_bytes(word)
+    }
+
+    /// The instructions `work` took.
+    fn count(&mut self, work: impl FnOnce()) -> u64 {
+        let before = self.now();
+        work();
+        (self.now() - before).saturating_sub(self.idle)
+    }
+}
+
+/// What a part of a full server's worlds costs, all such worlds together and the dearest.
+#[derive(Default, Clone, Copy)]
+struct Cost {
+    live_bytes: usize,
+    wire_bytes: usize,
+    /// By [`COSTS`].
+    sum: [u64; 5],
+    most: [u64; 5],
+}
+
+const COSTS: [&str; 5] = ["keep", "restore", "bytes", "crc", "read"];
 
 /// What happened to the corpus's worlds.
 #[derive(Default)]
@@ -68,6 +154,12 @@ struct Tally {
     /// By part: (the same, differing, not written), and where the first ones differ.
     parts: BTreeMap<&'static str, (usize, usize, usize)>,
     examples: Vec<String>,
+    /// The worlds of a full server whose parts were counted, and each part's cost, by its
+    /// place in `Part::ALL`.
+    full: usize,
+    cost: [Cost; 9],
+    /// Of those worlds: what a whole hash takes (the world written and its CRC), all together.
+    hash_cost: u64,
 }
 
 impl Tally {
@@ -110,6 +202,16 @@ impl Tally {
         }
         self.examples.extend(other.examples);
         self.examples.truncate(40);
+        self.full += other.full;
+        self.hash_cost += other.hash_cost;
+        for (into, from) in self.cost.iter_mut().zip(other.cost) {
+            into.live_bytes += from.live_bytes;
+            into.wire_bytes += from.wire_bytes;
+            for op in 0..COSTS.len() {
+                into.sum[op] += from.sum[op];
+                into.most[op] = into.most[op].max(from.most[op]);
+            }
+        }
     }
 
     fn part(&mut self, part: &'static str, expected: &[u8], written: Result<&[u8], EncodeError>, at: &str) {
@@ -158,6 +260,78 @@ fn boxed_world() -> Box<World> {
     unsafe { room.assume_init() }
 }
 
+/// Writes a part of a world as a world's bytes has it, every place's of a player's part: how
+/// many bytes.
+fn part_bytes(world: &World, part: Part, room: &mut [u8]) -> usize {
+    let state = |of: wire::StatePart, room: &mut [u8]| {
+        let mut at = 0;
+        for place in Place::all().filter(|place| world.places.get().has(*place)) {
+            at += wire::encode_state_part(world, place, of, &mut room[at..]).expect("a read world's state is written");
+        }
+        at
+    };
+    let section = |of: Section, room: &mut [u8]| wire::encode_section(world, of, room).expect("a read world's section is written");
+    match part {
+        Part::Heads => state(wire::StatePart::Head, room),
+        Part::Items => state(wire::StatePart::Items, room),
+        Part::Rest => state(wire::StatePart::Rest, room),
+        Part::Trees => {
+            let mut at = 0;
+            for place in Place::all().filter(|place| world.places.get().has(*place)) {
+                at += wire::encode_tree(world, place, &mut room[at..]).expect("a read world's tree is written").unwrap_or(0);
+            }
+            at
+        }
+        Part::Bullets => section(Section::Bullets, room),
+        Part::Statistics => section(Section::Statistics, room),
+        Part::Objects => section(Section::Objects, room),
+        Part::Rules => section(Section::Rules, room),
+        Part::Effects => section(Section::Effects, room),
+    }
+}
+
+/// Counts what each part of a full server's world costs (`MATCH_STATE_COST`).
+#[allow(clippy::too_many_arguments)]
+fn count_parts(
+    frame: &world::Frame<'_>,
+    context: &Context<'_>,
+    world: &mut World,
+    other: &mut World,
+    ring: &mut Ring<'_>,
+    room: &mut [u8],
+    counter: &mut Instructions,
+    tally: &mut Tally,
+) {
+    let time = GameTime(context.time);
+    let kept_in = Room::new(0).expect("a ring has rooms");
+    tally.full += 1;
+    tally.hash_cost += counter.count(|| {
+        std::hint::black_box(match_state::hash(world, room).map(|hashed| hashed.crc).ok());
+    });
+    for (part, cost) in Part::ALL.into_iter().zip(tally.cost.iter_mut()) {
+        let mut wire_bytes = 0;
+        let counted = [
+            counter.count(|| ring.keep_part(kept_in, part, time, world)),
+            counter.count(|| {
+                std::hint::black_box(ring.restore_part(kept_in, part, other).ok());
+            }),
+            counter.count(|| wire_bytes = part_bytes(world, part, room)),
+            counter.count(|| {
+                std::hint::black_box(match_state::crc32(&room[..wire_bytes]));
+            }),
+            counter.count(|| {
+                std::hint::black_box(match_state::decode_part(frame, context, part, other).ok());
+            }),
+        ];
+        cost.live_bytes += world.part_bytes(part);
+        cost.wire_bytes += wire_bytes;
+        for (op, count) in counted.into_iter().enumerate() {
+            cost.sum[op] += count;
+            cost.most[op] = cost.most[op].max(count);
+        }
+    }
+}
+
 /// One world of a recording: decoded, encoded, compared; kept and restored.
 #[allow(clippy::too_many_arguments)]
 fn one_world(
@@ -169,6 +343,7 @@ fn one_world(
     ring: &mut Ring<'_>,
     room: &mut [u8],
     parts: bool,
+    counter: Option<&mut Instructions>,
     tally: &mut Tally,
 ) {
     let Ok(frame) = world::frame(body, context.places) else {
@@ -280,6 +455,9 @@ fn one_world(
     if restored.is_err() || *other != *world {
         tally.not_restored += 1;
     }
+    if let Some(counter) = counter.filter(|_| world.places.get().count() >= FULL) {
+        count_parts(&frame, context, world, other, ring, room, counter, tally);
+    }
 }
 
 /// A part without its place, to count by.
@@ -300,7 +478,7 @@ fn part_kind(part: match_state::error::Part) -> &'static str {
     }
 }
 
-fn one_recording(path: &Path, parts: bool) -> Tally {
+fn one_recording(path: &Path, parts: bool, cost: bool) -> Tally {
     let mut tally = Tally { recordings: 1, ..Tally::default() };
     let Ok(recording) = world_check::read_recording(path) else {
         tally.without_roster += 1;
@@ -315,6 +493,8 @@ fn one_recording(path: &Path, parts: bool) -> Tally {
     let mut rooms: Box<[MaybeUninit<Kept>]> = Box::new_uninit_slice(match_state::bounds::KEPT);
     let mut ring = Ring::place(&mut rooms).expect("a room for each kept world");
     let mut room = vec![0u8; 2 * world_frame::MAX_BODY];
+    let mut counter = cost.then(Instructions::open).flatten();
+    assert!(!cost || counter.is_some(), "MATCH_STATE_COST: this machine gives no count of instructions");
     let file = path.file_name().unwrap_or_default().to_string_lossy();
     for upload in &recording.uploads {
         tally.worlds += 1;
@@ -339,7 +519,7 @@ fn one_recording(path: &Path, parts: bool) -> Tally {
                     Ok(()) => {
                         one_world(
                             &name, &upload.body, context, &mut world, &mut other, &mut ring, &mut room, parts,
-                            &mut tally,
+                            counter.as_mut(), &mut tally,
                         );
                         return;
                     }
@@ -364,6 +544,7 @@ fn every_recorded_world_reads_and_writes_back_the_same() {
         return;
     };
     let parts = std::env::var("MATCH_STATE_PARTS").is_ok_and(|value| value == "1");
+    let cost = std::env::var("MATCH_STATE_COST").is_ok_and(|value| value == "1");
     survarium::v026g::game_data::init_from(Path::new(&data)).expect("the server game data reads");
     let mut files = Vec::new();
     for folder in ["live", "local"] {
@@ -381,7 +562,7 @@ fn every_recorded_world_reads_and_writes_back_the_same() {
                 scope.spawn(|| {
                     let mut tally = Tally::default();
                     while let Some(path) = files.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
-                        tally.add(one_recording(path, parts));
+                        tally.add(one_recording(path, parts, cost));
                     }
                     tally
                 })
@@ -432,6 +613,38 @@ fn every_recorded_world_reads_and_writes_back_the_same() {
     );
     for (part, (same, differ, unwritten)) in &tally.parts {
         eprintln!("  {part}: {same} the same, {differ} differing, {unwritten} not written");
+    }
+    if cost && tally.full > 0 {
+        let full = tally.full as u64;
+        eprintln!(
+            "  instructions a world of {FULL} places and more ({} of them; the mean, and the dearest world's): a whole hash {}",
+            tally.full,
+            tally.hash_cost / full
+        );
+        eprintln!("  {:<11} {:>7} {:>6} {}", "part", "kept B", "wire B", COSTS.map(|op| format!("{op:>16}")).join(""));
+        let mut all = Cost::default();
+        for (part, cost) in Part::ALL.into_iter().zip(&tally.cost) {
+            let counts = (0..COSTS.len()).map(|op| format!("{:>8} {:>7}", cost.sum[op] / full, cost.most[op]));
+            eprintln!(
+                "  {:<11} {:>7} {:>6} {}",
+                part.name(),
+                cost.live_bytes / tally.full,
+                cost.wire_bytes / tally.full,
+                counts.collect::<String>()
+            );
+            all.live_bytes += cost.live_bytes;
+            all.wire_bytes += cost.wire_bytes;
+            for op in 0..COSTS.len() {
+                all.sum[op] += cost.sum[op];
+            }
+        }
+        eprintln!(
+            "  {:<11} {:>7} {:>6} {}",
+            "all nine",
+            all.live_bytes / tally.full,
+            all.wire_bytes / tally.full,
+            all.sum.map(|sum| format!("{:>8} {:>7}", sum / full, "")).join("")
+        );
     }
     for example in &tally.examples {
         eprintln!("  {example}");

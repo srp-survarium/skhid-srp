@@ -283,6 +283,14 @@ pub fn encode_state_part(world: &World, place: Place, part: StatePart, out: &mut
     Ok(out.at())
 }
 
+/// Writes the head of the state of the player at `place` from the heads' rows alone, and says how many bytes it took:
+/// for who holds that part by itself.
+pub fn encode_head(heads: &players::head::State, place: Place, out: &mut [u8]) -> Result<usize, EncodeError> {
+    let mut out = Writer::new(out);
+    players::head::encode(heads, place, &mut out).map_err(|fault| part_error((Part::Head(place), fault)))?;
+    Ok(out.at())
+}
+
 /// Writes the tree of the player at `place`; `None` when it has none.
 pub fn encode_tree(world: &World, place: Place, out: &mut [u8]) -> Result<Option<usize>, EncodeError> {
     anim::encode(&world.trees, place, out).map_err(|fault| part_error((Part::Tree(place), fault)))
