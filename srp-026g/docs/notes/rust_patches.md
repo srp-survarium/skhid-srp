@@ -340,7 +340,21 @@ kept, the right bytes cleaned):
   accessors stop the game). A direct caller may keep a value in an xmm register
   across a call, or take an answer back in one: the game was compiled whole,
   and of its about 143,000 direct calls some 270 are followed by a read of one
-  of xmm1..7 before any write of it (counted 2027-01-02);
+  of xmm1..7 before any write of it (counted 2027-01-02), while of its 34,742
+  calls through a register, a table or an import's slot none is followed by a
+  read of any xmm register before a write of it.
+  What else a bare entry leaves otherwise: the stack below the site. Its
+  handler runs 512 bytes higher than under a full entry, so the words our code
+  leaves behind lie elsewhere. They are nobody's; but code of the game that
+  reads a word of its stack which it never wrote (a local that a constructor
+  leaves out: three objects of 0x2FAB70 have two such words each) reads what
+  the last call left, and that differs between the two entries, as it differs
+  between any function of ours and the game's own that it stands for. The
+  rule: in a check such a word is left out of the comparison only with the
+  proof of who reads it (the reader's address, or that there is none), never
+  by a mask over what differs; and a leftover that a world's save writes, or
+  that anything computes with, gets a value of its own in the port, the same
+  in every game;
 - `code`: a hand-written cave the site jumps to, linked into `patches.code`
   with a byte limit (the escape hatch for what no typed kind fits);
 - `lohook`: a detour jumped to from a span (>= 5 bytes, branch-free so
