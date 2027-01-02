@@ -157,8 +157,42 @@ tick's frame in the original itself (it stores a byte at 0x316994 and pushes the
 
 The bots' gate, step 1 (`tools/check <name>`, one by one): `bot-routes` passes (a pass kept for the same inputs,
 `eeab1353a2ec`), `toolchain-enum-tags` passes; `cargo:client-body` failed on clippy's three lines above and was not
-finished again when this was written, nor were `cargo:mapdata`, `match-server-features` and `cargo:match-server`: the
-machine's queue held them for hours. Step 2 was not started.
+run again; `cargo:mapdata` was stopped after 97 minutes in its build script, when the machine's queue was shut;
+`match-server-features` and `cargo:match-server` were not started. Step 2 was not started. Step 3 is not due by this
+branch: of what names a bot map (`crates/mapdata-srchash`: the tokens of `mapdata`, `physics` and `engine-math`, the
+toolchain, the lock's registry lines) it changes a comment in `mapdata/src/pierce.rs` and adds a workspace crate to the
+lock, neither of which is in a digest; said from the digest's rules, its tool was not run.
+
+After those runs, written and not yet in an exe, nor compiled again (the machine's queue was shut, and the arena's
+check waited its turn): so `match_statistics` and `player_hit` as they are now have not passed on any exe.
+
+- **Who is in a match is nobody when its statistics are made and when it starts** (`vostok/match_statistics.rs`): the
+  original writes that word in neither, so it is what the memory was. A Difference, with its row in the plan.
+  `check_match_statistics_026g.py` states it word for word (the original must have what was there, the built exe 0),
+  and so what its constructor does with the function that counted a battery's events, which seven words left out of
+  the comparison stood for before.
+- **What the checks of these parts leave out, looked at one by one**:
+  - a body's eight words behind its two own protectors' functions (`check_body_026g.py`, `check_player_hit_026g.py`):
+    kept. The game's binder writes a table and two words, the function and its object (0x332E30, 0x332E90), into a
+    local whose other four words it never writes, and the whole is copied (0x2E4440). The invokers read those two
+    words (0x332F20, 0x52440) and the managers copy those two (0x332F70). Nobody reads the four: the original has
+    its own stack in them.
+  - when a player killed somebody last (`check_player_hit_026g.py`, +73Ch): gone. It is the stamina's last boost,
+    which a kill starts for who killed (0x2DA1B1). With it compared 325 of 6,000 rows differed on the exe above; the
+    port's fix is the player's events' own commit, taken in here.
+  - a tank's two words (`check_carried_026g.py`): narrowed. The game's byte in the first (how many things it keeps
+    off) is compared, and patch 180's four bytes of until when its boost lasts; 6,000 rows, none differs. Patch 180's
+    two bytes that count the air used stay out: the original has no such count, only patch 180 reads them, and
+    `check_technical_skills_026g.py` has them.
+  - the harness leaves out a word the original left as the check laid it with its mark of what nobody wrote. Counted
+    over 1,000 rows of each of thirteen checks: the built exe wrote no such word.
+  - turned branches the hit's check does not tell, for the most a part lost: the statistics drop that argument
+    (`on_player_damaged` 0x26DA50 passes on its 2nd, 3rd, 5th, 8th and 10th; it is the 6th), in both of the handler's
+    tables. And of a death's seventeen arguments the statistics read nine (0x26DA00) and patch 165 four more; the
+    3rd, 7th, 11th and 13th nobody.
+  - a Spring's four nodes of patch 54 are given kinds whose lists `check_artefact_kinds_026g.py` does not keep: what
+    they change is read (a reload's speed among them), and is `check_artefacts_026g.py`'s and
+    `check_artefact_skills_026g.py`'s to prove, which were not run here.
 
 Not run: a game (that lane's), the 96-pair bench, replays. One reader who had not seen the port compared the entries
 of these parts that can run while a thing is made, loaded or taken down with the original's code, and found no second
