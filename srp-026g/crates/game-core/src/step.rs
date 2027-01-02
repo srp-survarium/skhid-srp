@@ -63,9 +63,16 @@ impl Places {
         Places(self.0 & !others.0)
     }
 
-    /// From the lowest on.
+    /// From the lowest on: a step for each place that is there, none for the others.
     pub fn iter(self) -> impl Iterator<Item = usize> {
-        (0..u32::BITS as usize).filter(move |&place| self.has(place))
+        let mut left = self.0;
+        core::iter::from_fn(move || {
+            (left != 0).then(|| {
+                let place = left.trailing_zeros() as usize;
+                left &= left - 1;
+                place
+            })
+        })
     }
 }
 

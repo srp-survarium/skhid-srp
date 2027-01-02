@@ -12,6 +12,8 @@
 //! - What the pool's artefacts are is native: the anomaly ticks them, its save writes them in
 //!   every world (their activation time too, the gift's mark), the inventory's save names the one
 //!   a container holds.
+use core::mem::MaybeUninit;
+
 use super::world::{Player, read};
 use super::{Context, GameCell, Reg, Thread, artefact_skills, match_statistics};
 use crate::artefact_keeper::{Containers, History, Mend, Mended, Registered, Standing};
@@ -85,6 +87,16 @@ pub fn registry_release(ctx: &mut Context<'_>) {
         let mut pointer = begin as usize as *mut core::ffi::c_void;
         raw::engine_free(allocator, pointer, &mut pointer);
     }
+}
+
+/// The first `count` of a room.
+///
+/// # Safety
+/// They were written.
+unsafe fn written<T>(room: &mut [MaybeUninit<T>], count: usize) -> &mut [T] {
+    let slice: *mut [MaybeUninit<T>] = &mut room[..count];
+    // SAFETY: the caller's: each of them is a T.
+    unsafe { &mut *(slice as *mut [T]) }
 }
 
 /// The core world's registered artefacts (+18940h), each with its id.
@@ -241,22 +253,26 @@ pub fn reconcile(world: &MatchWorld<'_>, mut mended: impl FnMut(Mended)) {
     // Take one snapshot of the registered items. The world owns them for this
     // load. KitSlots changes slot pointers and references only, so neither the
     // assigned inventories nor their slot numbers change while we mend them.
-    let mut assigned = super::collection::BoundedVec::<_, 255>::new();
-    let mut known = [(0u32, 0u8); 255];
-    let mut count = 0;
+    // Room for the 255 ids there can be, of which only what is registered is written: every load of a world comes here,
+    // and laid out as nothing the two were 12 KB written at each (3,065 words of a load's 6,300 instructions).
+    let mut assigned = [const { MaybeUninit::uninit() }; 255];
+    let mut known = [const { MaybeUninit::<(u32, u8)>::uninit() }; 255];
+    let (mut count, mut held) = (0, 0);
     for (id, item) in registered(world) {
-        known[count] = (item.address(), id.get());
+        known[count].write((item.address(), id.get()));
         count += 1;
         // SAFETY: this live registered artefact's inventory_item fields.
         let (owner, index) = unsafe { (item.item().inventory(), read(item.item().inventory_slot())) };
         if let (Some(owner), Ok(slot)) = (owner, u8::try_from(index)) && slot < SLOTS {
-            assigned.push((owner, slot, id, item)).expect("registered is bounded by the 255 artefact ids");
+            assigned[held].write((owner, slot, id, item));
+            held += 1;
         }
     }
     if count == 0 {
         return;
     }
-    let known = &mut known[..count];
+    // SAFETY: the first `count` of the one and `held` of the other were written just above.
+    let (known, assigned) = unsafe { (written(&mut known, count), written(&mut assigned, held)) };
     known.sort_unstable();
     let registered_id = |address: u32| known.binary_search_by_key(&address, |k| k.0).ok().map(|at| known[at].1);
     // SAFETY: the live core world's places vector; each place's three kit players, kept when its
