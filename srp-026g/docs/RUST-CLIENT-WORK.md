@@ -223,7 +223,8 @@ by 1,396 with the fixes alone and by 839 with the search that goes on where the 
 
 What players have today: the same rows through revision 118's exe (50 of 80 rows, those it gets through under Unicorn),
 every instruction of a tick counted for the hook of the game's code that led to it (`cost_026g.py --sites` with revision
-118's own table of sites). A tick is 8,791 instructions there, 1,799 in the stock exe and 6,322 in the exe of the fixes:
+118's own table of sites). A tick is 8,791 instructions there, 1,799 in the stock exe and 6,322 in this branch's first exe (13363dcc65, before the
+changes for speed):
 
 | Where in the game's tick our code hangs | Instructions |
 |---|---|
