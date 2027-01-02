@@ -112,7 +112,11 @@ impl Mover<'_> {
                     felt += 1;
                 }
                 hits.set_end(Some(first.at(felt)));
-                slows = staggering.stagger((0..felt).map(blow), &self.kit(), |sum| medical::stopping(player, self.thread, sum));
+                slows = if felt == 0 {
+                    staggering.rest()
+                } else {
+                    staggering.stagger((0..felt).map(blow), &self.kit(), |sum| medical::stopping(player, self.thread, sum))
+                };
             }
             let node = player.stagger();
             if SAME > (read(node.value()) - slows).abs() {

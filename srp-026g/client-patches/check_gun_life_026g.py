@@ -18,7 +18,7 @@ import check_player_events_026g as events
 import check_player_hit_026g as hit
 from calls_026g import BYTE, COPY, Check, Program
 from check_gun_026g import AMMO_SLOTS, AT_HAND, CLIP, CLIP_OVER, COUNT, HEARD, HEARD_SIZE, KEYS, KINDS, OF_A_GUN, OWN, RESTS, ROUNDS, \
-    SETUP, SHOOT, SPEED, STANDS_STILL, STRIKE_OVER, STUNNED, UPDATE, WEIGHT, WORLD_OF_A_GUN, Whole, stands_in
+    SETUP, SHOOT, SIGMAS, SWITCH_DELAY, SPEED, STANDS_STILL, STRIKE_OVER, STUNNED, UPDATE, WEIGHT, WORLD_OF_A_GUN, Whole, stands_in
 from check_gun_numbers_026g import ACTIONS, ALIVE, BREATH, BROKEN, CLIPS, DISPERSION, FIRST_KIT, HOLDS, KEPT, KIT_BYTE, MOTION, NEVER, PLAYER, POSTURE, PROGRESS, \
     RANDOM, RECOIL, SPREAD, STAMINA, TIRED, WEAPON, floats, patched, word
 from check_player_numbers_026g import APPLY
@@ -43,8 +43,9 @@ ITEM, ENTRY, WEAR, CONDITION, LOADS, BULLETS, BURDEN = 0x10, 0x26C, 0x240, 0x270
 KICK, KICKS = 0x430, (0.065, 0.084, 0.056, 0.093, 0.028, 0.035, 0.8, 1.0, 1.0, 0.8, 5.0, 10.0, 0.0, 0.01)
 #: a jump's flag and its fall, of a body that is not all in its case: the rest of it is in the memory an exe hands out
 JUMPS, FALLS = 0x2C70C, 0x2C770
-# what is written down: how much of it there is room for, and where
-LOG, LOGGED = HEARD + HEARD_SIZE, 0x700
+# what is written down: how much of it there is room for, and where. Four times three shots of three pellets are 540 words,
+# and a world's and the clips' are some dozens more: a row that is told more stops (`full`)
+LOG, LOGGED = HEARD + HEARD_SIZE, 0x1000
 #: the methods of what stands in for the clips, the gun, and who shoots
 OF_CLIPS = calls.EXTRA + 0x600
 #: what makes a saved run nothing
@@ -103,6 +104,10 @@ class Life(Whole):
         self.now = rng.choice((0, 50, rng.randrange(1 << 23)))
         self.saved_at = None
         self.is_at(self.wounds, (PROTECTED, word(rng.choice((NEVER, 0, rng.randrange(1 << 23))))))
+        # the game's settings of a shot and of a switch of ammunition, which are not always what the exe has
+        for at, value in ((SIGMAS, rng.choice((0.5, 0.5, 0.25, 0.8))), (SIGMAS + 4, rng.choice((0.5, 0.5, 0.3, 0.9)))):
+            program.write(at, struct.unpack("<I", floats(value))[0])
+        program.write(SWITCH_DELAY, rng.choice((1000, 1000, 300, 2500)))
         breaths = weapon + BREATH + 8 - calls.FRAME - calls.THINGS
         self.breaths = struct.unpack_from("<2I", program.things, breaths)
 

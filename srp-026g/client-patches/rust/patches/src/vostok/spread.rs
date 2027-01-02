@@ -248,7 +248,9 @@ pub(super) unsafe fn shot(weapon: raw::Weapon, thread: &Thread, eyes: &Eyes) -> 
         }
         let steady = technical::steady(weapon.user().expect("spread: a shooter"));
         let spread = state(weapon.spread()).of_shot(own(weapon), aim == 1.0) * steady;
-        draw(weapon, |draws| draws.shot(eyes, spread))
+        // the game reads its setting at each shot: its startup.cfg may have another than the exe
+        let sigma = read(raw::image::shot_settings().bullet_sigma());
+        draw(weapon, |draws| draws.shot(eyes, spread, sigma))
     }
 }
 
@@ -261,7 +263,8 @@ pub(super) unsafe fn pellet(weapon: raw::Weapon, shot: Vec3) -> Vec3 {
     unsafe {
         let apart = read(weapon.retained_ammo().expect("spread: ammunition").ammo_data().pellet_spread());
         let spread = (apart != 0.0).then(|| gun(weapon).base_dispersion * apart);
-        draw(weapon, |draws| draws.pellet(shot, spread))
+        let sigma = read(raw::image::shot_settings().buckshot_sigma());
+        draw(weapon, |draws| draws.pellet(shot, spread, sigma))
     }
 }
 

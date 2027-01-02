@@ -41,6 +41,10 @@ KEPT_STATES, MACHINE, DOES, AMMO_SLOTS, KINDS, FIRES, ROUNDS, AT_HAND, CHAMBER, 
 QUEUED = 0x13C
 #: when another kind of ammunition was asked for
 CHOSEN_AT = 0x5A8
+#: The game's console settings that a gun reads: its startup.cfg may set each, so no port has the exe's value as a constant.
+#: A row sets them to something else, in both exes: how far out a shot and a pellet go (two floats), and how long one can
+#: choose another kind of ammunition, ms
+SIGMAS, SWITCH_DELAY = 0xA7108C, 0xA71094
 CALLBACK = 0x338
 #: the methods of how one stands
 OF_A_POSTURE, OF_A_GRENADE = calls.EXTRA + 0x60, calls.EXTRA + 0x80
@@ -329,6 +333,7 @@ def of_a_gun(rng):
     hands.now = rng.choice((0, 50, rng.randrange(1 << 23)))
     hands.spreads()
     program.write(hands.player + STAMINA + 0x6C, struct.unpack("<I", floats(rng.uniform(0, 30)))[0])
+    program.write(SWITCH_DELAY, rng.choice((1000, 1000, 300, 2500, 0)))
     shoots = hands.has_ammunition and hands.capacity > 1 and rng.random() < 0.25
     for step in range(9):
         if shoots and step < 2:

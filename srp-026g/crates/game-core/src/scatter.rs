@@ -33,30 +33,32 @@ impl Draws {
         }
     }
 
-    /// How far out, as a share of half a spread, -1 to 1: a normal number of deviation a half, its whole part off.
-    fn out(&mut self) -> f32 {
+    /// How far out, as a share of half a spread, -1 to 1: a normal number of deviation `sigma`, its whole part off.
+    fn out(&mut self, sigma: f32) -> f32 {
         let (turn, share) = (self.below(1.0), self.below(1.0));
         let length = core::f32::math::sqrt(ln(f64::from(1.0 - share)) as f32 * -2.0);
-        let normal = length * 0.5 * cosine(turn * TAU) as f32;
+        let normal = length * sigma * cosine(turn * TAU) as f32;
         // it is within 7 of 0
         normal - normal as i32 as f32
     }
 
-    /// Where a shot at `eyes` goes, its spread in degrees.
-    pub fn shot(&mut self, eyes: &Eyes, spread: f32) -> Vec3 {
-        self.around(eyes.forward, spread, |_| eyes.right)
+    /// Where a shot at `eyes` goes, its spread in degrees. `sigma` is the game's setting `dispersion_bullet_sigma`, which
+    /// it reads at every shot: a half, as its exe and its startup.cfg have it.
+    pub fn shot(&mut self, eyes: &Eyes, spread: f32, sigma: f32) -> Vec3 {
+        self.around(eyes.forward, spread, sigma, |_| eyes.right)
     }
 
-    /// Where a pellet of a shot goes. `spread` is `None` for ammunition whose pellets keep together.
-    pub fn pellet(&mut self, shot: Vec3, spread: Option<f32>) -> Vec3 {
+    /// Where a pellet of a shot goes. `spread` is `None` for ammunition whose pellets keep together; `sigma` the setting
+    /// `dispersion_buckshot_sigma`.
+    pub fn pellet(&mut self, shot: Vec3, spread: Option<f32>, sigma: f32) -> Vec3 {
         match spread {
-            Some(spread) => self.around(shot, spread, across),
+            Some(spread) => self.around(shot, spread, sigma, across),
             None => shot,
         }
     }
 
-    fn around(&mut self, forward: Vec3, spread: f32, side: impl Fn(Vec3) -> Vec3) -> Vec3 {
-        let out = self.out() * spread * 0.5;
+    fn around(&mut self, forward: Vec3, spread: f32, sigma: f32, side: impl Fn(Vec3) -> Vec3) -> Vec3 {
+        let out = self.out(sigma) * spread * 0.5;
         let to = turned(side(forward), forward, self.below(TAU));
         turned(forward, to, out * (1.0 / 180.0) * PI)
     }
@@ -108,16 +110,16 @@ mod tests {
         let mut draws = Draws(1);
         let (mut sum, mut furthest) = (Vec3::ZERO, 0.0f32);
         for _ in 0..10_000 {
-            let shot = draws.shot(&eyes, 10.0);
+            let shot = draws.shot(&eyes, 10.0, 0.5);
             assert!((shot.length() - 1.0).abs() < 1.0e-5);
             furthest = furthest.max(shot.z.acos().to_degrees());
             sum = sum + shot;
-            let pellet = draws.pellet(shot, Some(2.0));
+            let pellet = draws.pellet(shot, Some(2.0), 0.5);
             assert!(pellet.dot(shot).min(1.0).acos().to_degrees() < 1.1);
         }
         assert!((4.9..5.01).contains(&furthest), "{furthest}");
         assert!(sum.x.abs() < 40.0 && sum.y.abs() < 40.0, "{sum:?}");
-        assert_eq!(draws.pellet(eyes.forward, None), eyes.forward);
+        assert_eq!(draws.pellet(eyes.forward, None, 0.5), eyes.forward);
     }
 
     #[test]

@@ -175,6 +175,13 @@ impl Staggering {
         self.lasts > now.elapsed(blow.at) as f32 * 0.001
     }
 
+    /// What no blow comes to, which is most ticks of most players: [`stagger`](Self::stagger) of none, without asking the
+    /// kit or the skill. Both take a share of the sum, and a share of nothing is nothing, for every kit whose numbers are
+    /// numbers.
+    pub fn rest(&self) -> f32 {
+        0.0 - if self.most > 0.0 { 0.0 } else { self.most }
+    }
+
     /// What the blows still felt come to, added up in their order: 0 or less. A Spring and a skill take from the sum of them.
     pub fn stagger(&self, blows: impl Iterator<Item = Blow>, kit: &impl Modifiers, skill: impl Fn(f32) -> f32) -> f32 {
         let sum = blows.fold(0.0, |sum, blow| blow.slows + sum);
@@ -254,6 +261,22 @@ mod tests {
         assert_eq!(staggering.stagger([blow(0.25), blow(0.125)].into_iter(), &PLAIN, all), -0.375);
         assert_eq!(staggering.stagger([blow(0.25), blow(0.5)].into_iter(), &PLAIN, all), -0.5);
         assert_eq!(staggering.stagger([].into_iter(), &PLAIN, all).to_bits(), 0.0f32.to_bits());
+        // no blow: the short way has the long one's bits, whatever the kit, the skill and the most
+        static SYNERGIES: [[(Modifier, f32); 1]; 6] = {
+            const fn of(synergy: f32) -> [(Modifier, f32); 1] {
+                [(Modifier::ArtefactSynergy, synergy)]
+            }
+            [of(-3.0), of(-1.0), of(-0.5), of(0.0), of(0.25), of(7.0)]
+        };
+        for most in [0.5, 0.0, -0.0, -0.25, f32::MIN_POSITIVE] {
+            for synergy in &SYNERGIES {
+                for share in [0.0, 0.6, 1.0] {
+                    let one = Staggering { most, lasts: 1.0 };
+                    let long = one.stagger([].into_iter(), &Kit(synergy), |sum| sum * share);
+                    assert_eq!(long.to_bits(), one.rest().to_bits(), "{most} {synergy:?} {share}");
+                }
+            }
+        }
         // the most is of what is left of them
         assert_eq!(staggering.stagger([blow(0.25), blow(0.5)].into_iter(), &PLAIN, |sum| sum * 0.5), -0.375);
         let spring = Kit(&[(Modifier::ArtefactSynergy, -1.0)]);

@@ -184,15 +184,14 @@ pub enum Swap {
 }
 
 impl Choice {
-    /// How long one can go on choosing, ms.
-    const TIME: u32 = 1000;
-
     pub const fn settled(&self) -> bool {
         self.now == self.next
     }
 
-    /// Its user asks for the next kind they have. `has`: whether there is a stack of a kind, be it an empty one.
-    pub fn ask(&mut self, now: GameTime, has: impl Fn(u8) -> bool) {
+    /// Its user asks for the next kind they have. `has`: whether there is a stack of a kind, be it an empty one; `delay`:
+    /// how long one can go on choosing, ms (the game's setting `ammo_switch_delay`, which it reads at each press: 1000, as
+    /// its exe and its startup.cfg have it).
+    pub fn ask(&mut self, now: GameTime, delay: u32, has: impl Fn(u8) -> bool) {
         if self.kinds < 2 {
             return;
         }
@@ -202,7 +201,7 @@ impl Choice {
                 break;
             }
         }
-        self.at = now.after(Choice::TIME);
+        self.at = now.after(delay);
     }
 
     /// Whether the time to choose is over with another kind chosen.
@@ -685,7 +684,7 @@ mod tests {
     #[test]
     fn the_next_kind_of_ammunition_is_one_there_is() {
         let mut choice = Choice { kinds: 3, now: 0, next: 0, at: GameTime::NEVER };
-        choice.ask(GameTime(50), |kind| kind != 1);
+        choice.ask(GameTime(50), 1000, |kind| kind != 1);
         assert_eq!((choice.next, choice.at), (2, GameTime(1050)));
         assert!(!choice.due(GameTime(1000)) && choice.due(GameTime(1050)) && !choice.due(GameTime(1100)));
         // none of it left, and the gun has some of its own yet

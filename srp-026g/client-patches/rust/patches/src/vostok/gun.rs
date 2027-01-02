@@ -265,7 +265,9 @@ impl<'t> InHand<'t> {
                 weapon.fire_queue().write(((u32::from(read(weapon.fire_queue())) + 1) % ways) as u8);
             } else if pressed(ActionMask::NEXT_AMMUNITION) && read(weapon.auto_reload()) == 0 {
                 let mut choice = self.choice();
-                choice.ask(GameTime(read(weapon.last_tick())), |kind| self.ammunition(kind).is_some());
+                // the game's setting, read at each press
+                let delay = read(raw::image::shot_settings().ammo_switch_delay());
+                choice.ask(GameTime(read(weapon.last_tick())), delay, |kind| self.ammunition(kind).is_some());
                 self.choose(choice);
             }
         }
