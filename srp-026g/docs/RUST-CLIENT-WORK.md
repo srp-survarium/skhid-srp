@@ -63,6 +63,103 @@ Where the old code falls short of what new hot code has to meet, and what was do
 | `net-protocol::ack::encode` | builds its bytes bit by bit (`group`, `bit`) | yes: measured with the transport's benchmark, see T4 |
 | `client-runtime::{peer, rendezvous}` | fixed arrays, no allocation; states are enums | not on the match transport's path |
 
+### T4: the match transport (patch 612)
+
+Written: `client_runtime::link` (the link, `link/outbox.rs`, `link/inbox.rs`, `link/mail.rs`), the exe's side
+`rust/patches/src/vostok/match_link.rs` with patch 612's ten hooks (`match_link.toml`), the note
+[match-link.md](notes/match-link.md), fifteen names and their ABI rows in the re-kit, the check
+`check_match_link_026g.py`. Not played: no game was started with it (see "Not run").
+
+Where it is cut in: the engine has an abstract class for the match's link, `survarium::base_match_client` (vtable
+0xA0839C); the live one, `survarium::match_client` (0xA08864), wraps the engine's `vostok::network::match_client`, which
+the lobby's link is too. The link takes the wrappers' calls and the engine client's three entries that only the match
+calls (`connect` 0x379090, `disconnect` 0x379230, `set_connection_ports` 0x379320). Messages are still built by the
+game in its own packets and handed to its own handlers through the boost functions it set.
+
+Threads: the logic thread owns the link, the socket and what came; the network thread only reads a stamp and, when the
+logic thread has been away 300 ms, sends a copy of the link's last datagram. No lock is waited on. The longest the
+logic thread can be held up by the link is its own work (below) and the socket's calls.
+
+What the link's tests found, each fixed in the link:
+
+- A message that came before the server's greeting: the game's own client drops it (0x385D50), and the test's model of
+  the reader does not have that layer. The link has a state for it (`Greeting`).
+- On a bad line (20 % lost, half late by up to 70 ms) the first way of sending, all that the window of 127 allows at
+  once as the original does, closed the link as lost at seed 102: a late copy of a datagram came 129 or more numbers
+  behind the newest and the server's reader took it for a new one. The link now paces as the server does (48 at once,
+  one a millisecond). It is a Difference.
+- A datagram of the server's that names one of ours more than 127 back is dropped whole by the original and by the
+  link alike; the test first took the model's note of it for a fault.
+- The game's leave: the original queues its 0xFA in `disconnect` itself (0x3FE17F), so it goes with the next send; the
+  link first waited for the idle time. Found reading the hooks' check against the exe; the link sends it at once now.
+
+The link's tests (host, `cargo test -p client-runtime`), all passing:
+
+- 17 of its own (`--lib link`): the sizes of the hot types; every state's answer to every event; a time reached across
+  the clock's wrap; the first datagram, byte for byte the game's (`00 FF 00 D8 78 56 34 12 00`); which messages share a
+  datagram; a message sent once and one sent for a time; the pace, the window of 127 and the close at 256 messages;
+  silence; the server's leave and its kick; the game's leave; a split message whole once in any order of its parts; a
+  fifth split message under way; how far back the ACKs reach; the greeting.
+- 5 against the server's own transport (`--test link`: `udp_transport::Transport`, the code the match server runs),
+  with the model of the game's own reader (`udp_transport::client_model`, which the server's tests already had) reading
+  every datagram of the server's beside the link. A generated match of 12 s: the connect and the greeting, inputs a
+  tick, answers, kept and short-lived messages up, a world up in 128 chunks; relays, pings, orders, unique messages of
+  up to 300 bytes and two worlds of 20 to 50 KB in parts down; then the leave. Some 6,000 datagrams, so the numbers
+  wrap more than four times each way. The line loses, doubles and delays by a plan made from a seed: a clean line,
+  12 seeds of a poor one (5 % lost, 5 % doubled, 30 % late by up to 40 ms) and 12 of a bad one (20 %, 10 %, 50 % late
+  by up to 70 ms). Held for every one: the link hands on the same messages in the same order as the model, and names
+  the same datagrams; the server refuses no datagram; every kept message arrives, a unique one once; every slot is
+  given back once; the leave is heard and confirmed. Also: the server's leave, its kick, a server that falls silent
+  (closed after 5 s), a server that takes nothing (closed as lost at 256 messages).
+- Whether that proof can fail: a difference planted in the run (the reader is said to have handed on one message more
+  for each datagram the line lost) is found and the failing plan of 600 fates is made one loss small
+  (`a_planted_difference_is_found_and_made_small`). And five faults were put into the link itself, one at a
+  time, the tests run and the source put back: a datagram taken twice (2 of the 5 tests against the server fail; the
+  link's own 17 do not see it), a unique message taken twice (1 of the 17, 1 of the 5), no window of 127 (1 and 1),
+  nothing sent again (2 and 2), 127 datagrams at once as the original sends them (1 of the 17, and the bad lines
+  of the 5).
+
+What the link costs the thread that runs it, in instructions (`cargo run --release -p client-runtime --example
+link_bench`; a count does not move with the machine's load). It is a full match's traffic against the server's
+transport, 60 frames a second for 20 s: 400 relays a second down (20 players, 20 ticks), a ping a second, a world of
+40 KB in parts; an input a tick, two answers a second and once a world of 128 chunks up. A frame is what the exe's
+host does in one: take what came, hand the messages on, send the queue.
+
+| Load | Datagrams a second in | A frame, mean | 99 % | Worst | A datagram taken | A message queued |
+|---|---|---|---|---|---|---|
+| The server as it is (a relay waits 15 ms for others to share its datagram) | 70 | 3,861 | 7,338 | 43,418 | 2,656 | 132 (worst 189) |
+| Every message at once, the server asked 220 times a second | 222 | 5,865 | 10,560 | 42,126 | 1,364 | 132 (worst 189) |
+
+Of a mean frame at 70: taking what came 3,116, handing it on 262, sending the queue 482; a message taken costs some 310
+with its share of its datagram. The worst frame is the one a world's parts arrive in (8 datagrams, 92 messages); the
+worst send of the queue, 24,556 to 28,254, is the frame that sends 48 chunks of a world. A frame nothing came in: 445.
+What the counts are not: the build counted is the host's (x86-64, `opt-level=3`), the exe's is i686 at `opt-level=s`;
+a count sees no cache miss and no system call, and the socket's calls (one `recvfrom` a datagram and one more a frame,
+one `sendto` a datagram) are not in it; the original's own transport was not counted beside it. Time is measured in a
+game, when one is run.
+
+The exe's side: the branch's exe links (the arena's own rustc build of the patches crate with the link inside it).
+Its first link failed on `__udivdi3`: the clock's milliseconds were a 64-bit division, which the arena does not have;
+they come from the processor's own division of 64 bits by 32 now. `check_match_link_026g.py` runs the ten hooks of
+that exe under Unicorn on a made-up match client with ws2_32 a stub, and passes: before a connect, and for a connection
+with `SKHID_MATCH_LINK=native`, every hook runs the game's own code with its registers as they came; a connect opens
+the socket as the game's own does and keeps the caller's function; the first datagram is the game's byte for byte; the
+greeting is handed on as the engine does it and its ACK gives the first message's packet back to the pool; a datagram
+from another address or port is not the server's; the ports' probe; the network thread sends the last datagram again
+after 300 ms without the logic thread and not before, once in 300 ms; the server's kick reaches the disconnect function
+with the engine's reason 4 and the socket is closed only after a later look of the network thread; the game's leave
+says 0xFA and closes at 0xFB. The check failed once before it passed: its own made-up ACK took back a datagram it had
+acked before, which the link refuses as the game does. Clippy of `net-protocol`, `client-runtime` and `udp-transport`
+(all targets) and the patches crate's `cargo check` give no warning.
+
+Not run, and why: a game with the link (live matches wait for a quiet machine: the owner, 2027-01-02). What is to be
+run then, with the rig kept ready, is listed for the owner's machine beside this work; it covers a bot match to its
+end against the released server with the server's log compared with the control's (messages sent again, time-outs,
+resyncs, inputs' lateness), the switch, the frame thread's cost in time with the socket's calls, a logic thread that
+is held up, a world's upload at the new pace, and both ways round a release. Also not run: the original's reader
+beside the link under Unicorn (the model of it, written from the disassembly, stands in), `cargo:match-server` and the
+other dependants of `udp-transport`, the i686 tests of the two crates, and the exe's other checks (`selftest`).
+
 ## Physics and collision in #5104
 
 2026-12-29. Integrated the eight parts of the Rust physics world with
