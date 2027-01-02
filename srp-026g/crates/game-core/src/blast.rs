@@ -66,7 +66,7 @@ impl Blast {
         let share = (self.radius - distance) / self.radius;
         // without a radius that is no number, and the blast is everywhere
         let is_past = share < 0.0;
-        (!is_past).then(|| (self.most - self.least) * share + self.least)
+        (!is_past).then_some((self.most - self.least) * share + self.least)
     }
 
     /// What of its pierce is left at a place, or before `body` if that is met on the way.
