@@ -181,8 +181,9 @@ UNTOLD = (
     0x32DFD4, 0x32DFE8, 0x32DFFD, 0x32E002, 0x32E053, 0x32E0C0, 0x32E0F7, 0x32E128,
     # a chance is below a million: never one of the numbers an x87 takes for less than nothing
     0x32DBB7, 0x32DC96, 0x32DF2E, 0x32E079,
-    # what a log's line is asked by, copied or not
-    0x32E5DC, 0x32E5EF, 0x32E836, 0x32E849, 0x32EA5C, 0x32EA6F, 0x32ECDB, 0x32ECEE,
+    # what a log's line is asked by, copied or not; and, where two materials have no pair (process_collision 0x32EC98: the
+    # bullet's way ends there whichever way this goes), whether what the line was asked by is let go before the return
+    0x32E5DC, 0x32E5EF, 0x32E836, 0x32E849, 0x32EA5C, 0x32EA6F, 0x32ECDB, 0x32ECEE, 0x32ED58,
     # what its pierce would fall to on its way, which patch 173 does not let it
     0x32F0FE, 0x32F11A, 0x32F131, 0x32F145, 0x32F152, 0x32F157, 0x32F160, 0x32F164, 0x32F168, 0x32F16F)
 
