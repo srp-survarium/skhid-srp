@@ -22,7 +22,12 @@ body as it is then), and whether the body is on ground (on_ground 0x7EF90). At t
 registers, stack and floating-point modes. Unused fourth floats are skipped.
 
 The built exe is compared with the original with the five changes its players already had, which patch 473 took in
-(CHANGES), and with a clean simplex solver (check_object_queries_026g.py says why).
+(CHANGES), and with a clean simplex solver (check_object_queries_026g.py says why). And with the margin of its complex
+move test's cylinder already the console's when a body is made (MOVE_MARGIN): the original sets cc_move_step_margin on
+a shape that still has the margin it was made with, Bullet's 0.04, and takes the difference off the shape's size, so a
+body's first such move is by a cylinder of another size than its later ones when the console's is not 0.04. That margin
+is in no saved world; Rust's cylinder is the console's from the first (the plan's Differences). With startup.cfg's 0.040
+the two are the same.
 
 --turns checks the check: every conditional jump of the step's own code in the original (TURNED) is turned the other way,
 one at a time, and the check must tell that exe from the original.
@@ -61,6 +66,9 @@ HEAP, HEAP_SIZE = CONTROLLER + CONTROLLER_SIZE, 0x400000
 #: and what the built exe allocates for its worlds, from here
 ROOM, ROOM_SIZE = HEAP + HEAP_SIZE, 0x100000
 
+#: the margin of the complex move test's cylinder (the tester at +5290h, its btCylinderShape at +6070h, m_collisionMargin
+#: at +30h): 0.04 from its constructor (0x859CF), then what the last such sweep set (0x85C23)
+MOVE_MARGIN = 0x5290 + 0x6070 + 0x30
 #: where a controller and its sweeps keep the world they are in (0x7F4A0)
 WORLDS = (0x14, 0x5288, 0xB3A8, 0x11438, 0x14498, 0x174F8, 0x1C560, 0x215E8, 0x26668, 0x2C6F8)
 
@@ -162,6 +170,8 @@ lives:
     mov eax, body
     push somewhere
     call {START}
+    mov eax, [frame + {CONSOLE + 4 * list(SETTINGS).index(0xA7AAFC)}]
+    mov [body + {MOVE_MARGIN}], eax     ; the move cylinder's margin is the console's from the first
     push dword [frame + {WORLD}]
     call world_asked
     mov [asked], eax
