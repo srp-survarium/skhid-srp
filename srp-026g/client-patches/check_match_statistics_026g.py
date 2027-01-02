@@ -39,14 +39,20 @@ PLAYERS, PLAYER = SAVED + SAVED_SIZE, 0xC00
 BATTERIES, BATTERY, MOST_BATTERIES = PLAYERS + PLACES * PLAYER, 0x10, 10
 CONTAINERS, CONTAINER = BATTERIES + MOST_BATTERIES * BATTERY, 0x170
 ITEMS = CONTAINERS + 3 * CONTAINER
-STANDING, ENDS, LAID_SIZE = ITEMS + 0x28, ITEMS + 0x38, 0xA0 + 3 * CONTAINER + 0x40
+STANDING, ENDS = ITEMS + 0x28, ITEMS + 0x38
+# where a container stands: it is something to use, whose first shape says so (usable_object::get_transform 0x2F8440: its
+# geometries at +38h, a geometry's ghost and the ghost's Bullet object at +18h each, the object's transform at +10h)
+SHAPES, SHAPE = ENDS + 8, 0xA0
+GEOMETRY, GHOST, OBJECT, GEOMETRY_TABLES, USABLE_PLACE = 0x10, 0x34, 0x50, (0xA13428, 0xA13454), 0x2F8440
+LAID_SIZE = 0xA0 + 3 * CONTAINER + 0x40 + 3 * SHAPE
 MINE = BATTERIES + LAID_SIZE - CORE
 # in the statistics: a battery's record, and what follows the ten
 BATTERY_RECORD, FIRST_BATTERY, CONTAINERS_AT = 0x100, MANAGER + 0x20, MANAGER + 0xA20
 
 #: what stands at EXTRA, each a jump long
 SAVED_LIFE, LOADED_LIFE, METHODS, MOVES, LAY, SUM, SPOIL, PUSH, HEARS, WHO = (calls.EXTRA + 8 * n for n in range(10))
-#: a battery's and a container's method that says where it is: +24h and +44h of their tables
+#: a battery's and a container's method that says where it is: +24h and +44h of their tables. The container's is the game's
+#: own, of all that is used
 BATTERY_METHODS, CONTAINER_METHODS = METHODS - 0x24, METHODS + 4 - 0x44
 
 #: the exe's import of GetCurrentThreadId, which the weapons' tables ask
@@ -58,7 +64,7 @@ EXTRA = f"""
 %endmacro
     entry saved_life
     entry loaded_life
-    dd battery_at, container_at
+    dd battery_at, {USABLE_PLACE:#x}
     entry moves
     entry lay
     entry sum
@@ -86,13 +92,6 @@ battery_at:                              ; (a transform): where it is
     movq xmm0, [ecx + 4]
     movq [eax + 0x30], xmm0
     mov edx, [ecx + 12]
-    mov [eax + 0x38], edx
-    ret 4
-container_at:
-    mov eax, [esp + 4]
-    movq xmm0, [ecx + 0x160]
-    movq [eax + 0x30], xmm0
-    mov edx, [ecx + 0x168]
     mov [eax + 0x38], edx
     ret 4
 moves:                                   ; (a battery, x, y, z)
@@ -361,12 +360,25 @@ class Match:
         batteries = b"".join(struct.pack("<I3f", BATTERY_METHODS, *self.on_the_way()) for _ in range(MOST_BATTERIES))
         teams = rng.choice(((0, 1), (1, 0), (2, 1, 0), (0, 2, 1)))
         containers = b"".join(
-            struct.pack("<I", CONTAINER_METHODS) + bytes(0x154) + struct.pack("<I4x3f4x", team, *(self.sides[team] if team < 2 else (7.0, 8.0, 9.0)))
-            for team in teams).ljust(3 * CONTAINER, b"\0")
+            struct.pack("<I52x2I", CONTAINER_METHODS, SHAPES + SHAPE * n, 1).ljust(0x158, b"\0") + struct.pack("<I20x", team)
+            for n, team in enumerate(teams)).ljust(3 * CONTAINER, b"\0")
+        shapes = b"".join(self.shape(SHAPES + SHAPE * n, self.sides[team] if team < 2 else (7.0, 8.0, 9.0))
+                          for n, team in enumerate(teams)).ljust(3 * SHAPE, b"\0")
         self.items = [BATTERIES + BATTERY * battery for battery in rng.sample(range(MOST_BATTERIES), MOST_BATTERIES)]
         lists = struct.pack("<10I", *self.items) + struct.pack("<4I", *(CONTAINERS + CONTAINER * n for n in range(4)))
         ends = struct.pack("<2I", ITEMS + 4 * self.many, STANDING + 4 * len(teams))
-        return batteries + containers + lists + ends
+        return batteries + containers + lists + ends + shapes
+
+    @staticmethod
+    def shape(at, place):
+        """A shape that stands somewhere, with no turn: the list of it, its geometry, its ghost and the ghost's Bullet object,
+        whose space has the game's z the other way round."""
+        x, y, z = place
+        stands = struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, -z, 0)
+        return (struct.pack("<I", at + GEOMETRY).ljust(GEOMETRY, b"\0")
+                + (struct.pack("<2I", *GEOMETRY_TABLES).ljust(0x18, b"\0") + struct.pack("<I", at + GHOST)).ljust(GHOST - GEOMETRY, b"\0")
+                + struct.pack("<24xI", at + OBJECT).ljust(OBJECT - GHOST, b"\0")
+                + (bytes(0x10) + stands).ljust(SHAPE - OBJECT, b"\0"))
 
     def time(self):
         """About when the last things were."""
@@ -465,7 +477,11 @@ class Match:
         by, by_kit = self.by()
         of, of_kit = self.cell()
         category = self.category if rng.random() < 0.3 else rng.randrange(30)
-        told = [self.now, by, 0, rng.randrange(500), 0xCC00 | category, 0, 0, by_kit, 0xCC00 | of, 0, 0, of_kit, 0,
+        # where the two stand, as generate_killed_event tells it: each a float3 of its own (0x2DA278..0x2DA2B4, 0x2DA438),
+        # the killer's all zeros when nobody did it (0x2DA28E)
+        where = lambda: self.program.put(struct.pack("<3f", *(rng.uniform(-200, 200) for _ in range(3))))
+        by_at = self.program.put(bytes(12)) if by & 0xFF == NOBODY else where()
+        told = [self.now, by, 0, rng.randrange(500), 0xCC00 | category, by_at, 0, by_kit, 0xCC00 | of, where(), 0, of_kit, 0,
                 self.yes(), self.yes(), self.yes(), 0]
         self.program.call(PUSH, self.program.put(struct.pack("<17I", *told)), len(told), KILLED, ecx=HANDLER)
 
