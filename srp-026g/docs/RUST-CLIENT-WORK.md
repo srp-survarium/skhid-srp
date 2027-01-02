@@ -149,10 +149,11 @@ patches crate (i686) with the fix: no error, no warning.
 
 ### Parts 2k and 2l (2027-01-02, `fix/theseus-match-tick`)
 
-A player's tick (2k) and grenades and traps (2l): the original exe against the exe of 291893ee10 (SHA-256
-`33cf7fa38c35370a98d8899388874e36a943e992e5a4a17fed4bf1f3a82db804`: the fixes below, the first changes for speed, and
+A player's tick (2k) and grenades and traps (2l): the original exe against the exe of 6102e68e81 (SHA-256
+`f14bb0724726afdbdcb661d2a65e5f65a3f2803f428dc4999e0b06c4d5ae2cd0`: the fixes below, the changes for speed, and
 `fix/theseus-match-zones` with its direct calls and bare entries), each check in full, on one CPU. The exe of the fixes
-alone (4647542415, `1e6b0f61…e40a`) gave the same three lines:
+alone (4647542415, `1e6b0f61…e40a`) and the one before the input's changes (291893ee10, `33cf7fa3…b804`) gave the
+same three lines:
 
 | Part | Check | Rows | Differ | Told |
 |---|---|---|---|---|
@@ -203,16 +204,18 @@ original's code too (0x30A153 to 0x30A167), the first step its world's word (+18
 What a tick costs, in instructions (`cost_026g.py` and `count_calls_026g.py`: a check's rows under Unicorn, every
 instruction between a call and its return counted, what the check answers itself left out). The middle call of 40 rows:
 
-| | stock exe | the fixes alone | with the speed changes and the direct calls |
-|---|---|---|---|
-| a step of the world, before its bodies go (0x2DA9A0) | 5,013 | 12,670 | 12,095 |
-| a tick (0x2DAA60) | 2,415 | 6,549 | 5,876 |
-| an input (0x2D86E0) | 2,173 | 5,479 | 5,730 |
-| a stand after the step (0x2D93A0) | 1,273 | 1,779 | 1,548 |
-| a landing (0x2D8220) | 4,245 | 5,094 | 5,094 |
-| the hands (0x2D7650) | 124 | 389 | 483 |
+| | stock exe | the fixes alone | the first speed changes and the direct calls (291893ee10) | with the input's and the step's (6102e68e81) |
+|---|---|---|---|---|
+| a step of the world, before its bodies go (0x2DA9A0) | 5,013 | 12,670 | 12,095 | 10,121 |
+| a tick (0x2DAA60) | 2,415 | 6,549 | 5,876 | 5,876 |
+| an input (0x2D86E0) | 2,173 | 5,479 | 5,730 | 3,858 |
+| a stand after the step (0x2D93A0) | 1,273 | 1,779 | 1,548 | 1,548 |
+| a landing (0x2D8220) | 4,245 | 5,094 | 5,094 | 5,094 |
+| the hands (0x2D7650) | 124 | 389 | 483 | 483 |
 
-An input and the hands take more in the last column than before; which of the merged changes does that is not found yet.
+An input and the hands took more with the merged branch than before it (251 and 94); which of its changes does that is
+not found. The last column: an input looks up what is at hand only when one of its keys changed, the catch rule's state
+is copied for its own match only, and a step's speed does not look up the health it drops.
 Of a tick in the last exe (mean 5,872): the modifiers' sums 1,448 and `apply_modifier` 323, the body 1,145 and its parts'
 kits 109, the tick's own code 659, the drugs' walk 207, the clips 203, the gun in hand 139, the weapon statistics 178,
 the weight 126. No `memcpy` is left in it (346 before). Of an input (mean 4,840): what is at hand, sought again for each

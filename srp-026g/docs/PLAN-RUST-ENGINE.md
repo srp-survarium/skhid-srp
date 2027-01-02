@@ -69,7 +69,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2h | The match: bullets and blasts | **built**, not played (patches 495, 496 and 524). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
 | 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 501 to 504 and 526). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
 | 2j | The match: its rules: statistics and scores, respawns, time, tickets, batteries | **built**, not played (patches 505 to 509). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
-| 2k | The match: a player's tick, what an input makes them do, what a fall does | **built**, native-tested, not played (patches 487 to 489). On the exe of `fix/theseus-match-tick` (291893ee10, SHA-256 `33cf7fa3…b804`): `check_player_tick_026g.py`: 20,000 rows, none differs, 197 of 197 turned sums, products and branches told |
+| 2k | The match: a player's tick, what an input makes them do, what a fall does | **built**, native-tested, not played (patches 487 to 489). On the exe of `fix/theseus-match-tick` (6102e68e81, SHA-256 `f14bb072…2cd0`): `check_player_tick_026g.py`: 20,000 rows, none differs, 197 of 197 turned sums, products and branches told |
 | 2l | The match: what a player throws and lays: grenades and booby traps | **built**, native-tested, not played (patches 498 and 525). On the same exe: `check_grenades_026g.py`: 20,000 rows, none differs, 56 of 56 told; `check_traps_026g.py`: 20,000 rows, none differs, 227 of 227 told |
 | 2m | The match: who is in what: sensors, zones and anomalies; what players use; ammo crates | **built**, native-tested, not played (patches 510 to 514). On the exe of `fix/theseus-match-zones` (99603f6fd1, SHA-256 `e6997e07…7994`): `check_zones_026g.py`: 20,000 rows, none differs, 405 of 405 told; `check_usables_026g.py`: 20,000 rows, none differs, 37 of 37 told. One fault found by reading and fixed: who uses a thing in a loaded world (patch 513) |
 | 2n | The match: batteries: who takes one, carries it, strikes with it, throws it and puts it in, and the teams' containers | **built**, native-tested, not played (patches 515, 516). On the same exe: `check_battery_026g.py`: 20,000 rows, none differs, 107 of 107 told; `check_battery_hit_026g.py` (Unicorn): 68 of its 68 statements hold |
@@ -602,12 +602,15 @@ In this order, because each uses the ones before:
   0xA746B8), which nothing writes and whose address nothing takes (all 1,620 places that name them load them or compute
   with them). A turn has no rate: the yaw is the input's angle more (0x2D8AE2), as `docs/notes/turning_and_jumps.md` counted.
 - Speed (2027-01-02, instructions of a call in the check's rows, the middle one; stock exe / before / after): a step 5,013 /
-  12,670 / 12,095, a tick 2,415 / 6,549 / 5,876, a stand after a step 1,273 / 1,779 / 1,548. The search for the next input
+  12,670 / 10,121, a tick 2,415 / 6,549 / 5,876, an input 2,173 / 5,479 / 3,858, a stand after a step 1,273 / 1,779 /
+  1,548. An input looks up what is at hand only when a key of it changed. The search for the next input
   goes on from where the last one ended (with a full list of 128 a step takes 839 more instead of 1,396; the stock code 997);
   where a controller stands is read off its capsule; a tick copies neither the range desk nor the overdoses' places.
   `cost_026g.py` counts it. Open: the first search of a step still walks the list from its oldest (a place kept from step
   to step is right only if what adds and drops inputs keeps it right, or if the list is known to be in the order of time,
-  which is not read yet); what is at hand is sought again for each of its six keys at an input.
+  which is not read yet). Of a tick's 5,876 the modifiers' sums and the body are 3,200, which other parts have; the rest is
+  the patches that hang in it (660 of its own code), the drugs' walk over every slot, the weapon statistics, the weight
+  and the artefact carry's state under its lock, each of which a column by place would make a read.
 - An input of a step is applied through the player's class and the hook's entry, not by a call of ours: the handler reads
   who called it off its return address for the sync log (`InputCaller`). To call it directly that has to be said another
   way, by the caller.
