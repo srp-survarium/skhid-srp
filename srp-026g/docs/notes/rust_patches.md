@@ -318,7 +318,11 @@ kept, the right bytes cleaned):
   row's arguments are to the game, as the entry would have saved them, and
   calls the handler. A row of an address goes there always; a virtual row asks
   the method in the object's table first, and a `pointer` row the function it
-  is given, and both call the game's own for any that is not ours. Nothing of
+  is given, and both call the game's own for any that is not ours. Each call
+  first looks whether the address still holds the jump to the hook's entry
+  that the build wrote (five bytes read): anything written over a hooked
+  function at run time, such as a check's stand-in for a neighbour of the
+  part it checks, is still what runs. Nothing of
   a patch changes for it, and no patch need know which of its neighbours is
   Rust. A hook that replaces shares its site with nobody (the generator refuses
   an `order` on one), so the handler is all that hangs on the address. Left to

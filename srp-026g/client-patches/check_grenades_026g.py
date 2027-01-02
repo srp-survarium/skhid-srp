@@ -55,29 +55,8 @@ align 16
 align 16
     jmp touched
 align 16
-    jmp evens
-align 16
 bone_at: times 16 dd 0
 {logs(LOG_SIZE)}
-evens:                                  ; ecx: a saved grenade that flies: of the fourth column of where it is, a zero has no sign
-    mov al, [ecx]
-    test al, 1
-    jz .done
-    lea edx, [ecx + 1 + 12]
-    test al, 2
-    jz .rows
-    add edx, 8
-.rows:
-    mov ecx, 3
-.row:
-    cmp dword [edx], 80000000h
-    jne .next
-    mov dword [edx], 0
-.next:
-    add edx, 16
-    loop .row
-.done:
-    ret
 rows:                                   ; ecx words at eax
     log [eax]
     add eax, 4
@@ -189,7 +168,7 @@ listens: log edx, ecx, [esp + 4]
     ret 8
 """
 AT = calls.EXTRA + 0x100
-TABLE, WORLD_TABLE, ARMED, THROWN, TOUCHED_IT, EVENS, BONE_AT = AT, AT + 0x40, *(AT + 0xC0 + 0x10 * n for n in range(5))
+TABLE, WORLD_TABLE, ARMED, THROWN, TOUCHED_IT, BONE_AT = AT, AT + 0x40, *(AT + 0xC0 + 0x10 * n for n in range(4))
 STANDS_IN = {BONE: "bone", SPLASH: "splashes", UPDATES: "updates", ADDS: "adds", REMOVES: "removes", SUBSCRIBES: "subscribes",
              UNSUBSCRIBES: "unsubscribes"}
 
@@ -368,7 +347,6 @@ def of_a_saved_one(rng):
     program.call(SAVE, program.put(struct.pack("<6I", 0, 0, 0, 0, 0, packet)), 0, ecx=one.grenades[0].at + 0x10)
     reader = program.put(struct.pack("<3I", saved, saved, 0x80))
     program.call(LOAD, reader, 0, 0, ecx=other.grenades[0].at + 0x10)
-    program.call(EVENS, ecx=saved)
     program.dump("saved", "a saved grenade", 0x80, esi=saved)
     program.dump("saved", "how long a saved grenade is", 4, esi=packet + 12)
     program.dump("saved", "how much a grenade reads", 4, esi=reader + 4)
@@ -381,14 +359,14 @@ def of_a_saved_one(rng):
 
 CHECK = Check(
     kinds=((of_grenades, 0.6), (of_a_saved_one, 0.4)),
-    own={"grenade": (0x13C,)},                                               # room of who is told of its touches
+    # the last word of whom its touches are told to: the original copies one of its stack's there that nobody wrote (0x303CD3),
+    # and who calls it reads the three before it (0x202300)
+    own={"grenade": (0x13C,)},
     ported=((0x303820, 0x303890), (TOUCH_OVER, 0x303A57), (TICK, 0x303B17), (ARM, 0x303C0A), (FLY, 0x303D08), (LAND, 0x303D94),
             (SAVE, 0x303F77), (LOAD, 0x3041A6), (TOUCH, 0x30421E), (PRESS, 0x309E0A), (DIED, 0x309E65), (CLEAR, 0x309EBB),
             (COME, 0x309EF6), (HAND, 0x30A087), (0x30A350, 0x30A492), (BLAST, 0x30A4FA)),
     entry=TICK,
     told=1.0,
-    # a matrix's fourth column: a zero of either sign
-    faint=tuple((of, at + 16 * row + 12) for of, at in (("hand", 0), ("grenade", PLACE), ("grenade", 0x1D0)) for row in range(3)),
     setup=empty_log(LOG_SIZE) + "".join(stands_in(at, by) for at, by in STANDS_IN.items()),
     extra=EXTRA,
 )

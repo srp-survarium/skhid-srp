@@ -20,7 +20,7 @@ from check_player_numbers_026g import KINDS, LINK, LIST
 
 GIVE, SET, REMOVE, WEIGH, JOIN, PUT_DOWN, TAKE_ARTEFACT = 0x2FC5D0, 0x2FC620, 0x2FC680, 0x2FC6E0, 0x2FC7D0, 0x2FC810, 0x2FC850
 DIES, PRESS, FILL_KIT, EMPTY_KIT, RESET, SAVE, LOAD = 0x2FCA50, 0x2FCAA0, 0x2FCB70, 0x2FD2D0, 0x2FE300, 0x2FE360, 0x2FE550
-AT_HAND, TO_THROW, CAN_USE, FILLS = 0x2FE7F0, 0x2FE8B0, 0x2F8080, 0x2F81A0
+AT_HAND, TO_THROW, CAN_USE, USE_INFO, FILLS = 0x2FE7F0, 0x2FE8B0, 0x2F8080, 0x2F80C0, 0x2F81A0
 #: an item of no class of its own, by its methods
 ITEM_TABLE, GUN_TABLE = 0xA1395C, 0xA1114C
 WEAR_OF_DEATH, WEAR_OF_USE, DESCRIBE, FILL, LACKS, SAVE_ITEM, LOAD_ITEM, JOIN_ITEM = (
@@ -237,7 +237,10 @@ class Carrier:
     def at_a_crate(self, rng):
         put = self.program.put
         crate = put(thing(0x58, {0x54: 2}))
-        self.program.gives(self.call(CAN_USE, put(struct.pack("<11I", self.at, *[0] * 10)), ecx=crate), "whether a crate has any")
+        asks = put(struct.pack("<11I", self.at, *[0] * 10))
+        self.program.gives(self.call(CAN_USE, asks, ecx=crate), "whether a crate has any")
+        # and which of its three texts: that they lack nothing is not that they own no more
+        self.program.gives(self.call(USE_INFO, asks, ecx=crate), "what a crate says")
         if rng.random() < 0.7:
             self.call(FILLS, self.at + 0x108, ecx=crate)
 

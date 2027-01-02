@@ -102,6 +102,25 @@ pub enum Action {
     Recover(Strike),
 }
 
+/// What a carrier does with it, as the game's own three things: to strike with it is a way to carry it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Take,
+    Carry,
+    Put,
+}
+
+impl Kind {
+    /// Whether something else can be in the hands now. `over` is whether its clip is.
+    pub fn lets_go(self, over: bool, alive: bool) -> bool {
+        match self {
+            Kind::Take => false,
+            Kind::Put => over,
+            Kind::Carry => !alive,
+        }
+    }
+}
+
 /// The carrier, as the machine asks for them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Carrier {
@@ -130,9 +149,22 @@ impl Action {
         !matches!(self, Action::Carry(_))
     }
 
+    pub fn kind(self) -> Kind {
+        match self {
+            Action::Take => Kind::Take,
+            Action::Put => Kind::Put,
+            Action::Carry(_) | Action::Swing(_) | Action::Recover(_) => Kind::Carry,
+        }
+    }
+
+    /// Whether it goes on whatever its carrier is about: its clip is not over yet.
+    pub fn waits(self, over: bool) -> bool {
+        self.has_clip() && !over
+    }
+
     /// What comes now, if this does not go on. `over` is whether its clip is.
     pub fn next(self, over: bool, carrier: Carrier) -> Option<Action> {
-        if self.has_clip() && !over {
+        if self.waits(over) {
             return None;
         }
         match self {
@@ -152,11 +184,7 @@ impl Action {
 
     /// Whether something else can be in the hands now.
     pub fn lets_go(self, over: bool, alive: bool) -> bool {
-        match self {
-            Action::Take => false,
-            Action::Put => over,
-            Action::Carry(_) | Action::Swing(_) | Action::Recover(_) => !alive,
-        }
+        self.kind().lets_go(over, alive)
     }
 }
 
