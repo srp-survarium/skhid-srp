@@ -740,6 +740,10 @@ def link(blocks, va, limit, tools=None):
         run([tools["ld"], "-m", "elf_i386", "-T", "arena.ld", "-e", "0", "--orphan-handling=discard",
              "-z", "noexecstack", "--no-warn-rwx-segments", "-o", "arena.elf", *objects.values()], "ld", cwd=folder)
         out = elf((Path(folder) / "arena.elf").read_bytes(), "the linked arena")
+        # SRP_ARENA_ELF names a file: the linked arena with its symbols is kept there, for whoever asks which of our
+        # functions an address is in (count_calls_026g.py --arena)
+        if os.environ.get("SRP_ARENA_ELF"):
+            shutil.copyfile(Path(folder) / "arena.elf", os.environ["SRP_ARENA_ELF"])
     rust = any(not isinstance(s, RustEntry) and Path(s).name == "Cargo.toml" for s in sources)
     linked = layout(blocks, out, va, limit, versions(tools, rust))
     _links[key] = linked
