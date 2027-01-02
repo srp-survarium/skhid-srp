@@ -29,6 +29,7 @@
 //! and the kind of ammunition at that rank of its list.
 
 use engine_math::{GameTime, Vec3};
+use game_core::bullet::{Falloff, Stretch};
 use srp_validate::world as wire;
 use srp_validate::world::{Context, Frame};
 use srp_validate::writer::Writer;
@@ -233,6 +234,66 @@ impl Bullets {
     /// Leaves only the first `count`.
     pub fn keep_first(&mut self, count: usize) {
         self.take_out(count, self.len().saturating_sub(count));
+    }
+}
+
+impl Bullet {
+    /// The bullet as its rule counts with it (`game_core::bullet`): its rows taken out for a
+    /// flight.
+    pub fn state(&self) -> game_core::bullet::Bullet {
+        let Bullet { flight, here, power, origin, .. } = self;
+        game_core::bullet::Bullet {
+            stretch: flight.stretch(),
+            born: flight.born,
+            life: flight.life_time,
+            position: here.position,
+            velocity: here.velocity,
+            flown: flight.flown,
+            damage: power.damage,
+            pierce: power.pierce,
+            falloff: Falloff { most: power.max_damage_speed, least: power.min_damage_speed },
+            turns: u32::from(origin.trajectory_changes),
+            ricochets: origin.ricochets,
+        }
+    }
+
+    /// Makes the rows what the rule left of the bullet. A bullet has at most 30 stretches
+    /// (`game_core::bullet`), which a world's byte holds.
+    pub fn put(&mut self, state: &game_core::bullet::Bullet) {
+        self.flight.start = state.stretch.start;
+        self.flight.velocity = state.stretch.velocity;
+        self.flight.drag = state.stretch.drag;
+        self.flight.born = state.born;
+        self.flight.life_time = state.life;
+        self.flight.flown = state.flown;
+        self.here.position = state.position;
+        self.here.velocity = state.velocity;
+        self.power.damage = state.damage;
+        self.power.pierce = state.pierce;
+        self.power.max_damage_speed = state.falloff.most;
+        self.power.min_damage_speed = state.falloff.least;
+        self.origin.trajectory_changes = state.turns as u8;
+        self.origin.ricochets = state.ricochets;
+    }
+}
+
+impl Flight {
+    /// The stretch as the rule has it.
+    pub fn stretch(&self) -> Stretch {
+        Stretch { start: self.start, velocity: self.velocity, drag: self.drag }
+    }
+}
+
+/// Puts every bullet where its stretch has it: where it is and how fast are no bytes of a
+/// world, and a load makes them of what is. One pass over the bullets' two hot columns, which
+/// reads nothing else and writes each bullet's own row: its iterations are independent.
+pub fn place(flights: &[Flight], heres: &mut [Here], gravity: Vec3) {
+    for (flight, here) in flights.iter().zip(heres) {
+        let stretch = flight.stretch();
+        *here = Here {
+            position: stretch.position(gravity, flight.life_time),
+            velocity: stretch.velocity(gravity, flight.life_time),
+        };
     }
 }
 
