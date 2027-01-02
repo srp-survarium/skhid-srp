@@ -183,7 +183,9 @@ def of_usables(rng):
         users.append((n, at + USER))
     first = put(bytes(places))
     world = put(thing(PLAYS + 4 - PLAYERS, {
-        PLAYERS: struct.pack("<2I", first, first + len(places)), PLAYS: sum(1 << n for n, _ in users)}, PLAYERS)) - PLAYERS
+        # one of them may have left the match since: nothing ends their use, and a world still has them as who uses a thing
+        PLAYERS: struct.pack("<2I", first, first + len(places)),
+        PLAYS: sum(1 << n for n, _ in users if rng.random() < 0.75)}, PLAYERS)) - PLAYERS
     inside, room = [False, False], put(b"", 0x40)
     saved, packet, reader = put(b"", 0x20), put(bytes(16)), put(bytes(12))
     program.fill(packet, struct.pack("<4I", 0, saved, 0x20, 0))

@@ -6,11 +6,12 @@ use alloc::vec::Vec;
 use core::iter::successors;
 
 use engine_math::GameTime;
+use game_core::statistics::Place;
 
 use super::artefact_hunt::RuleReader;
 use super::context::{Context, Reg};
 use super::hook::Thread;
-use super::medical;
+use super::respawn::player_of;
 use super::saving::Saving;
 use super::sensors::Area;
 use super::world::{read, write_floats};
@@ -147,15 +148,17 @@ impl Usable {
         }
     }
 
-    /// The players of the world that was loaded are there now.
-    pub fn resolve(self, world: raw::CoreWorld, thread: &Thread) {
-        // SAFETY: `of`'s contract; the world is live, and a player in it who uses something is active.
+    /// The players of the world that was loaded are there now. Who uses it is the player of their place's kit, whether that
+    /// place still plays or not (0x2F8520: the world's places, not who is active): nothing ends the use of somebody who
+    /// leaves the match, so a world has them in the list until their place plays again. `_thread`: the match's own.
+    pub fn resolve(self, world: raw::CoreWorld, _thread: &Thread) {
+        // SAFETY: `of`'s contract; the world is live, and has a player of the kit of each of its places.
         unsafe {
             let first = self.0.loaded();
             let count = self.0.loaded_end().offset_from(first) as usize;
             for at in 0..count {
-                let user = medical::Player::in_core(thread, Some(world), read(first.add(at)));
-                self.add(user.expect("usables: a player of the world").get().get().use_user());
+                let place = Place::new(read(first.add(at))).expect("usables: a place of the match");
+                self.add(player_of(world, place).use_user());
             }
             self.0.set_loaded_end(first);
         }
