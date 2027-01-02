@@ -485,8 +485,7 @@ def hits(rng, parts=some_parts, given=None):
 
 CHECK = Check(
     kinds=((of_a_hit, 1),),
-    # and when they killed themselves last, which nobody reads
-    own={"body": [events.KILLED_AT, *(at + events.SIMULATED - PLAYER for at in body.ROOMS)]},
+    own={"body": [at + events.SIMULATED - PLAYER for at in body.ROOMS]},
     ported=((0x2D9A60, 0x2D9AD4), (0x2D9AE0, 0x2D9B8B), (0x2D9B90, 0x2D9F26), (0x2D9F26, 0x2D9F32), (0x2E5080, 0x2E514B),
             (0x2E5150, 0x2E5290), (0x2E5550, 0x2E55A7), (0x3296C0, 0x329707), (0x329A20, 0x329A67), (0x329FF0, 0x32A41A), (0x32A740, 0x32A797),
             (0x32AB90, 0x32AC8F), (0x32B650, 0x32B6C5), (0x32B830, 0x32B88C), (0x32B890, 0x32B912), (0x32B9A0, 0x32B9E9),

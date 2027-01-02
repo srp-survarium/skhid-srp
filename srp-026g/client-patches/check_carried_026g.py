@@ -9,7 +9,9 @@ pressed, ticked while they are in use, asked about hits, saved and loaded, by a 
 filled and shown too. Compared are every answer, the items, the kit with its lists, the parts of the body, the world's list
 of ticks, and who heard of a drug's start and end.
 
-A tank has six bytes of our own, for a skill nobody has here: they are left out."""
+A tank has six bytes of our own behind the last of the game's (patch 180, Oxygen Rush): the four that say until when its boost
+lasts are compared, and are nought in both, as nobody here has the skill; the two that count the air it used, which ours
+counts for everybody, are left out: check_technical_skills_026g.py has them, and only patch 180 reads them."""
 import struct
 
 import calls_026g as calls
@@ -372,7 +374,9 @@ def of_a_saved_tank(rng, skills=None):
 
 CHECK = Check(
     kinds=((of_medicines, 0.35), (of_a_saved_one, 0.2), (of_a_tank, 0.3), (of_a_saved_tank, 0.15)),
-    own={"tank": (0x290, 0x294)},
+    own={},
+    # of the word with how many things a tank keeps off, the count is the game's byte; the two after it are ours (patch 180)
+    bytes=(("tank", 0x290),),
     ported=((0x2E5950, 0x2E598D), (0x33D360, 0x33D383), (0x33D390, 0x33D6FA), (0x33D700, 0x33D781), (0x33D790, 0x33DA4D),
             (0x33DA50, 0x33DAB4), (0x33DAC0, 0x33DB2D), (0x33DB30, 0x33DBCE), (0x33DBD0, 0x33DC99), (0x33DCA0, 0x33DF7E),
             (0x33E3A0, 0x33E3C6), (0x33E3D0, 0x33E3F3), (0x33E400, 0x33E587), (0x33E590, 0x33E59D), (0x33E5A0, 0x33E5AF),
