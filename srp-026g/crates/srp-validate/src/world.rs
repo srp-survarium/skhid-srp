@@ -42,9 +42,7 @@ pub mod turn;
 mod player_tail;
 pub use player_tail::{
     ArtefactSlots, BatteryAnimation, BatteryMotion, BatteryState, BatteryStrike, CarriedBattery,
-    Head, HitEffect,
-    HitEmitter, MAX_HIT_EFFECTS, MAX_PLAYER_EFFECTS,
-    InventoryHeader, PlayerState, Stamina, own_gun_id, player_head, player_tail, player_tail_kept,
+    Head, InventoryHeader, PlayerState, Stamina, own_gun_id, player_head, player_tail, player_tail_kept,
 };
 pub use effects::EffectFields;
 pub use player_tail::{

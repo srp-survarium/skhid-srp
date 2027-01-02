@@ -40,6 +40,7 @@ use match_state::bullets::MAX_BULLETS;
 use match_state::ring::{Kept, Ring, Room};
 use match_state::setup::{ALL_GUNS, GunIx};
 use match_state::world::{Part, Parts};
+use match_state::error::DecodeError;
 use match_state::{Setup, World, anim, bullets, effects, objects, players, rules, statistics};
 use srp_validate::world::{Context, Frame};
 
@@ -373,18 +374,14 @@ impl Host {
         Some(&mut self.derived[room.index()])
     }
 
-    /// Reads a world of another game, where the game reads it: each part that is ours, from its bytes into the room that
-    /// waits for the state the game reads this world into. `frame` is the world as the format's check passed it, `context`
-    /// what it was checked with (`world_check::read_with`: the one place it is made).
-    pub(super) fn receive(&mut self, frame: &Frame<'_>, context: &Context<'_>) {
+    /// Reads each part that is ours of another game's world, from its bytes into the room such a world is read into.
+    fn read(&mut self, frame: &Frame<'_>, context: &Context<'_>) -> Result<(), DecodeError> {
         // Each part's reader is named by itself, and only where the part is ours: the game has no reader of a part that
         // is its own still (the nine together are some 90 KB of the arena).
         macro_rules! read {
             ($($part:ident: $reader:ident,)+) => {$(
-                if const { OURS.has(Part::$part) }
-                    && let Err(error) = match_state::wire::part::$reader(frame, context, self.received)
-                {
-                    panic!("match host: the {} of a world of {} ms are not read: {error:?}", Part::$part.name(), context.time);
+                if const { OURS.has(Part::$part) } {
+                    match_state::wire::part::$reader(frame, context, self.received)?;
                 }
             )+};
         }
@@ -398,6 +395,24 @@ impl Host {
             Objects: objects,
             Rules: rules,
             Effects: effects,
+        }
+        Ok(())
+    }
+
+    /// Whether the parts that are ours read of a world the game was sent: the world's check asks it (patch 87,
+    /// `world_check`), with the reader [`Host::receive`] has, so every world that passes the check is one it reads.
+    pub(super) fn reads(&mut self, frame: &Frame<'_>, context: &Context<'_>) -> Result<(), DecodeError> {
+        // what this reads lies where a world that was read waits for its load: none waits while one is checked
+        self.waits = None;
+        self.read(frame, context)
+    }
+
+    /// Reads a world of another game, where the game reads it: each part that is ours, from its bytes into the room that
+    /// waits for the state the game reads this world into. `frame` is the world as the check passed it, `context` what it
+    /// was checked with (`world_check::read_with`: the one place it is made).
+    pub(super) fn receive(&mut self, frame: &Frame<'_>, context: &Context<'_>) {
+        if let Err(error) = self.read(frame, context) {
+            panic!("match host: a world of {} ms that passed its check is not read: {error:?}", context.time);
         }
         self.heads_read = [None; PLACES];
         if const { OURS.has(Part::Heads) } {

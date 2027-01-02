@@ -61,6 +61,12 @@ own fixed limits, which no world a game made can fail. Written 2026-10-31.
   load, run the same frame parse (`world::sent_frame`: the time, then the body and the
   replay a resync's world may carry). Patch 278 (order 2 at both sites) then feeds the replay.
 - A world that parses loads as before.
+- A replay's key frame (`game::replay_seek_to` 0x1EE2E0, which loads it by the same function at
+  0x1EE377) passes the same check first, at `replay.key_frame` (0x1EE347): the whole of it, with the
+  places' profiles of the replay's match. One that does not pass is not loaded, a line says why, and the
+  seek ends as it does when the replay has no key frame for the time (0x1EE3B5): the replay stays where
+  it was. Its clips are held to the registry except in Arms Race and at a shooting range, whose guns the
+  load itself registers with their clips.
 - A refused one is never loaded. The packet's reader is read to its end (as the stale-world path,
   0x27C02E), `close_current_match(2)` (the leave button's: 0xE0 to the match server, `31 .. 01`
   to the lobby, the world ended) is called, one line goes to `srp_patches.log`, and the hook's

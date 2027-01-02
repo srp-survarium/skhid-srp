@@ -30,10 +30,9 @@
 //!   f32  m_look_pitch, f32 m_rotation_y
 //!   4    the player input's math::half2(rotation), u32 actions_mask
 //!   u32  the game effect player's m_current_time_in_ms
-//!   u32  serializable_effects_count E
-//! E effects ([`Effect`], 67 bytes each)
-//! u32 m_effects.size() <= 3, the hit effects ([`HitEffect`],
-//!   hit_player_game_effect_presenter::serialize 0x3402C0)
+//!   u32  serializable_effects_count, 0: no player effect follows
+//! u32 m_effects.size(), 0: no hit effect follows
+//!   (hit_player_game_effect_presenter::serialize 0x3402C0)
 //! u8 m_current_active_object, u8 m_target_active_object: 0xFF none, else
 //!   an entry of the 255-entry table at [[player+0x120]+0x18B4C]
 //!   (0x2CFFF4; used after a null check 0x2DB671, so any byte is an
@@ -65,6 +64,13 @@
 //!
 //! Without the kits (a tool, the game's own check) the walk stops at the
 //! inventory header.
+//!
+//! NO EFFECT OF A PLAYER
+//!
+//! A state has no player effect and no hit effect, whatever the context:
+//! `serializable_effects_count` and the hit presenter's `m_effects.size()`
+//! are 0 in every state recorded (269,438 of 27,034 worlds), and nothing
+//! that holds a match's state has a place for one.
 //!
 //! WHAT A STATE'S FIELDS SAY OF ONE ANOTHER
 //!
@@ -102,23 +108,15 @@
 //!   state saved with none would never end. A game saves the handle it
 //!   plays: the first-person or third-person one of the state's one or two
 //!   animations (0, 2, 4, 6), the fire state's 8, a second barrel's 9.
-//! - no player effect and no hit effect: a state's
-//!   `serializable_effects_count` and its hit presenter's `m_effects.size()`
-//!   are 0 in every state recorded. A hit effect that exists resolves its
-//!   link among the player's effects with `m_single_effect_index` as an
-//!   index of an effect's own table, with no bound (`resolve_link`
-//!   0x2DDAB3..0x2DDAB6), and its `last_hit_time` is stepped by 0.1 up to
-//!   the effect's time (0x3405C0..0x340692).
 
 use super::AMMO_SLOTS;
-use super::effects::{Effect, EffectFault};
 use super::inventory::{
     self, Ammo, Body, Fault, Gun, Item, ItemsAndRest, Measure, Owner, SLOTS, Slot, SlotId, flag,
     float, floats, short, state_id, u8, u32,
 };
 use super::inventory::ItemBody;
-use super::weapon::{Portable, StateData, optional_u8, optional_u32};
-use super::{Block, Context, PLAYER_FIELDS_AT, PLAYER_STATE_CAP};
+use super::weapon::{Portable, StateData, optional_u8};
+use super::{Block, Context, PLAYER_FIELDS_AT};
 use crate::reader::Reader;
 use crate::{Finite, Part, Reason, Refusal};
 use weapon_pickup::{Kit, Place, Recipe, WeaponSlot};
@@ -129,13 +127,6 @@ const INVENTORY_SLOTS: usize = 23;
 /// The quick slots artefacts take (setup_from_profile 0x2FD1C3..0x2FD2A5):
 /// `slots_begin` is one of them, `slots_begin + A` at most their end.
 pub(super) const QUICK_SLOTS: core::ops::Range<u8> = 13..19;
-/// The most player effects a view holds: as many as a state has room for
-/// (the writer has no cap; each is 67 bytes).
-pub const MAX_PLAYER_EFFECTS: usize = PLAYER_STATE_CAP / Effect::LEN;
-/// The hit presenter's effects: a `buffer_vector` over 3 entries (its
-/// constructor 0x2D6D1F), which the reader gathers into a 3-entry buffer
-/// whose push asserts past it (0x3406B0).
-pub const MAX_HIT_EFFECTS: usize = 3;
 /// The most items a profile's table holds (`MAX_ITEMS`, static_info.md):
 /// the item count a guessed walk tries up to.
 const MAX_ITEMS: usize = 69;
@@ -146,6 +137,15 @@ const HEAD_AFTER_ITEMS: usize = 27;
 /// A field outside its domain.
 fn outside(at: usize, field: &'static str, value: u32) -> Fault {
     (at, Reason::TailField { at, field, value })
+}
+
+/// A count of what no state has (the module's "No effect of a player").
+fn none_of(reader: &mut Reader, field: &'static str) -> Result<(), Fault> {
+    let at = reader.at();
+    match u32(reader)? {
+        0 => Ok(()),
+        count => Err(outside(at, field, count)),
+    }
 }
 
 /// What every head starts with, whatever its item count: the current and
@@ -169,7 +169,6 @@ pub struct Head<'a> {
     input_rotation: [u16; 2],
     actions_mask: u32,
     effects_time_ms: u32,
-    effect_count: u32,
 }
 
 impl<'a> Head<'a> {
@@ -235,11 +234,6 @@ impl<'a> Head<'a> {
     /// The game effect player's `m_current_time_in_ms` (0x2DDAD0).
     pub fn effects_time_ms(&self) -> u32 {
         self.effects_time_ms
-    }
-
-    /// `serializable_effects_count` E, the player effects after the head.
-    pub fn effect_count(&self) -> u32 {
-        self.effect_count
     }
 
     /// The head's length for a profile of `items` items.
@@ -314,7 +308,7 @@ impl<'a> Head<'a> {
         ];
         let actions_mask = u32(reader).map_err(|_| no_head)?;
         let effects_time_ms = u32(reader).map_err(|_| no_head)?;
-        let effect_count = u32(reader).map_err(|_| no_head)?;
+        none_of(reader, "serializable_effects_count")?;
         Ok(Self {
             current_kit,
             target_kit,
@@ -328,100 +322,6 @@ impl<'a> Head<'a> {
             input_rotation,
             actions_mask,
             effects_time_ms,
-            effect_count,
-        })
-    }
-}
-
-/// An existing hit effect's root emitter (`game_effect_ptr_wrapper`): its
-/// registry index (the pointer flag `is_client_effect` 0, as the effects
-/// template's), held to 0 as the effects template's is, and
-/// `m_single_effect_index` (stored, not an index the loader follows).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HitEmitter {
-    registry_index: u32,
-    single_effect_index: Option<u32>,
-}
-
-impl HitEmitter {
-    /// `m_emitter->m_registry_index`.
-    pub fn registry_index(&self) -> u32 {
-        self.registry_index
-    }
-
-    /// `m_single_effect_index`, `None` for 0xFFFFFFFF.
-    pub fn single_effect_index(&self) -> Option<u32> {
-        self.single_effect_index
-    }
-}
-
-/// A hit effect (`m_effects[i]` of `hit_player_game_effect_presenter`,
-/// element 0x14 bytes, 0x340347..0x3403CE).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HitEffect {
-    emitter: Option<HitEmitter>,
-    last_hit_time: Finite,
-    time: Finite,
-}
-
-impl HitEffect {
-    /// Its emitter, when `is_exists`.
-    pub fn emitter(&self) -> Option<HitEmitter> {
-        self.emitter
-    }
-
-    /// `last_hit_time` (elem+0x10). LIKELY in [0, `time`]: the reader's
-    /// loop 0x3405C0 steps it by 0.1 to `time`, one hit each; not held.
-    pub fn last_hit_time(&self) -> Finite {
-        self.last_hit_time
-    }
-
-    /// `time` (elem+0xC).
-    pub fn time(&self) -> Finite {
-        self.time
-    }
-
-    fn read(reader: &mut Reader) -> Result<Self, Fault> {
-        let start = reader.at();
-        let emitter = match reader.bool().map_err(short)? {
-            None => return Err((start, Reason::TailHitEffect { at: start })),
-            Some(true) => {
-                // `is_client_effect`: 0 (an index, as the effects template);
-                // 0xFF would be a raw address.
-                if u8(reader)? != 0 {
-                    let flag_at = start.saturating_add(1);
-                    return Err((flag_at, Reason::TailHitEffect { at: flag_at }));
-                }
-                // The root emitter's registry index names an entry of an
-                // unbounded global table (0xAA2E48) that the native hit-effect
-                // loader reads and ref-counts through with NO bound:
-                // `hit_player_game_effect_presenter::deserialize` 0x340410,
-                // when `is_exists`, calls `game_effect_ptr_wrapper` 0x2E5C30,
-                // which with the flag clear does `[0xAA2E48 + index*4]` (an
-                // out-of-bounds read for any index past the table) and then a
-                // refcount `lock xadd [ptr+0xD0]` through the loaded pointer (a
-                // write through a bogus pointer). This is the same unbounded
-                // read the effects section and the player E-effect records
-                // force to 0 (`world::Effect::read` RootIndex,
-                // `effects::record_is_safe`); the hit-effect emitter was the
-                // one copy of it left open. Hold it to 0 too, as the effects
-                // template is: a non-zero index is refused, not loaded.
-                let index_at = reader.at();
-                let registry_index = u32(reader)?;
-                if registry_index != 0 {
-                    return Err((index_at, Reason::TailHitEffect { at: index_at }));
-                }
-                Some(HitEmitter {
-                    registry_index,
-                    single_effect_index: optional_u32(reader)?,
-                })
-            }
-            Some(false) => None,
-        };
-        Ok(Self {
-            emitter,
-            last_hit_time: float(reader)?,
-            time: float(reader)?,
         })
     }
 }
@@ -950,11 +850,6 @@ impl<'a> InventoryHeader<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct PlayerState<'a> {
     head: Head<'a>,
-    effects: &'a [u8],
-    effects_at: usize,
-    hit_effects: &'a [u8],
-    hit_effects_at: usize,
-    hit_effect_count: usize,
     active_objects_at: usize,
     current_active_object: Option<u8>,
     target_active_object: Option<u8>,
@@ -966,22 +861,6 @@ pub struct PlayerState<'a> {
 impl<'a> PlayerState<'a> {
     pub fn head(&self) -> &Head<'a> {
         &self.head
-    }
-
-    /// The player effects, read again from their bytes.
-    pub fn effects(&self) -> impl Iterator<Item = Effect> + 'a {
-        let mut reader = Reader::new(self.effects, self.effects_at);
-        core::iter::from_fn(move || Effect::read(&mut reader).ok())
-    }
-
-    /// The hit presenter's `m_effects`, read again from their bytes.
-    pub fn hit_effects(&self) -> impl Iterator<Item = HitEffect> + 'a {
-        let mut reader = Reader::new(self.hit_effects, self.hit_effects_at);
-        let mut left = self.hit_effect_count;
-        core::iter::from_fn(move || {
-            left = left.checked_sub(1)?;
-            HitEffect::read(&mut reader).ok()
-        })
     }
 
     /// `m_current_active_object`'s id, `None` for 0xFF.
@@ -1022,43 +901,7 @@ impl<'a> PlayerState<'a> {
     ) -> Result<Self, Fault> {
         let mut reader = Reader::new(state, 0);
         let head = Head::read(&mut reader, state, front, items)?;
-        let head_len = reader.at();
-        // The E player effects, each an effect in the one form a game writes
-        // (`effects::Effect`, as the effects section's). E is 0 in every world
-        // seen.
-        let count = head.effect_count;
-        if usize::try_from(count).map_or(true, |n| n > MAX_PLAYER_EFFECTS) {
-            return Err((
-                head_len,
-                Reason::TailCount {
-                    what: "player effects",
-                    count,
-                },
-            ));
-        }
-        let effects = reader;
-        for _ in 0..count {
-            effect(&mut reader)?;
-        }
-        let effects = reader.since(&effects);
-        let count_at = reader.at();
-        let count = u32(&mut reader)?;
-        let hit_effect_count = usize::try_from(count)
-            .ok()
-            .filter(|&n| n <= MAX_HIT_EFFECTS)
-            .ok_or((
-                count_at,
-                Reason::TailCount {
-                    what: "hit effects",
-                    count,
-                },
-            ))?;
-        let hit_effects = reader;
-        for _ in 0..hit_effect_count {
-            HitEffect::read(&mut reader)?;
-        }
-        let hit_effects_at = hit_effects.at();
-        let hit_effects = reader.since(&hit_effects);
+        none_of(&mut reader, "the hit presenter's m_effects.size()")?;
         let active_objects_at = reader.at();
         let current_active_object = optional_u8(&mut reader)?;
         let target_active_object = optional_u8(&mut reader)?;
@@ -1066,11 +909,6 @@ impl<'a> PlayerState<'a> {
         let inventory = InventoryHeader::read(&mut reader, artefacts)?;
         Ok(Self {
             head,
-            effects,
-            effects_at: head_len,
-            hit_effects,
-            hit_effects_at,
-            hit_effect_count,
             active_objects_at,
             current_active_object,
             target_active_object,
@@ -1167,7 +1005,6 @@ impl<'a> PlayerState<'a> {
                 *slot = Some(Slot::Held(item));
             }
         }
-        self.no_effects()?;
         let kit = self.head.current_kit.get();
         let registry = Registry::of(place, kit, inventory, &slots, &record, super::registry_batteries(context));
         let in_hands = self.in_hands(&registry, &slots)?;
@@ -1337,20 +1174,6 @@ const FIRE_WAIT: u8 = 8;
 const SECOND_FIRE_WAIT: u8 = 9;
 
 impl PlayerState<'_> {
-    /// No player effect and no hit effect (the module doc).
-    fn no_effects(&self) -> Result<(), Fault> {
-        if self.head.effect_count != 0 {
-            let at = self.effects_at.saturating_sub(4);
-            return Err(outside(at, "serializable_effects_count", self.head.effect_count));
-        }
-        if self.hit_effect_count != 0 {
-            let at = self.hit_effects_at.saturating_sub(4);
-            let count = u32::try_from(self.hit_effect_count).unwrap_or(u32::MAX);
-            return Err(outside(at, "the hit presenter's m_effects.size()", count));
-        }
-        Ok(())
-    }
-
     /// What the state has in its hands and means to have next, each one of
     /// its own objects, and its active slot a gun's (the module doc).
     fn in_hands(&self, registry: &Registry, slots: &[Option<Slot>]) -> Result<InHands, Fault> {
@@ -1458,16 +1281,6 @@ impl PlayerState<'_> {
         }
         Ok(())
     }
-}
-
-/// A player effect read and dropped out of line (an [`Effect`] is a large
-/// value): the reader past it, or why it is no effect.
-#[inline(never)]
-fn effect(reader: &mut Reader) -> Result<(), Fault> {
-    Effect::read(reader).map(drop).map_err(|fault| match fault {
-        EffectFault::Short(cut) => short(cut),
-        fault => (fault.at(), Reason::TailEffect(fault)),
-    })
 }
 
 /// The head of a player's state (snapshot_rules.md section 7.3), as world
@@ -1705,7 +1518,7 @@ pub struct HeadFields<'a> {
 
 impl HeadFields<'_> {
     /// The head, then what stands between it and the active objects: a state has no player
-    /// effect and no hit effect ([`PlayerState::no_effects`]), so `serializable_effects_count`
+    /// effect and no hit effect (the module's "No effect of a player"), so `serializable_effects_count`
     /// and the hit presenter's `m_effects.size()` are written 0 and nothing follows either.
     pub fn write(&self, out: &mut Writer<'_>) -> Result<(), NoRoom> {
         out.u8(self.current_kit.get())?;
@@ -2037,14 +1850,9 @@ mod tests {
             (Finite::ZERO, Finite::ZERO)
         );
         assert_eq!(
-            (
-                head.actions_mask(),
-                head.effects_time_ms(),
-                head.effect_count()
-            ),
-            (0, 0, 0)
+            (head.actions_mask(), head.effects_time_ms()),
+            (0, 0)
         );
-        assert!(read.effects().next().is_none() && read.hit_effects().next().is_none());
         assert_eq!(
             (read.current_active_object(), read.target_active_object()),
             (None, None)
@@ -2209,60 +2017,6 @@ mod tests {
     }
 
     #[test]
-    fn a_hit_effect_with_a_raw_root_emitter_goes_to_nobody() {
-        // H = 1, one record present with a raw (non-index) root emitter.
-        let mut state = valid_state();
-        state.truncate(HIT_AT);
-        state.extend(1u32.to_le_bytes()); // H = 1
-        state.push(0xFF); // is_exists
-        state.push(0x01); // the root emitter's flag: raw, not an index
-        state.extend([0u8; 32]); // room, so the fault is the flag not a short read
-        let refusal = with_profile(&state).expect_err("refused");
-        assert!(
-            matches!(refusal.reason, Reason::TailHitEffect { .. }),
-            "{refusal}"
-        );
-    }
-
-    #[test]
-    fn a_hit_effect_with_a_nonzero_emitter_index_goes_to_nobody() {
-        // H = 1, one record present whose root emitter is the index form
-        // (flag 0) but names a non-zero registry entry: the native loader
-        // (0x340410 -> 0x2E5C30) would read `[0xAA2E48 + index*4]` and
-        // ref-count through it with no bound. Must be refused like the
-        // effects template's root emitter, not loaded.
-        let mut state = valid_state();
-        state.truncate(HIT_AT);
-        state.extend(1u32.to_le_bytes()); // H = 1
-        state.push(0xFF); // is_exists
-        state.push(0x00); // is_client_effect: the index form
-        state.extend(0x0000_0001u32.to_le_bytes()); // registry_index: not 0
-        state.extend([0u8; 32]); // room, so the fault is the index not a short read
-        let refusal = with_profile(&state).expect_err("refused");
-        assert!(
-            matches!(refusal.reason, Reason::TailHitEffect { .. }),
-            "{refusal}"
-        );
-    }
-
-    #[test]
-    fn a_hit_effect_with_a_zero_emitter_index_is_read() {
-        // The same record with registry_index 0 (the effects template's
-        // value) is the valid index form and must still be accepted.
-        let mut state = valid_state();
-        let tail: Vec<u8> = state.split_off(HIT_AT);
-        state.extend(1u32.to_le_bytes()); // H = 1
-        state.push(0xFF); // is_exists
-        state.push(0x00); // is_client_effect: the index form
-        state.extend(0u32.to_le_bytes()); // registry_index = 0 (valid)
-        state.extend(0xFFFF_FFFFu32.to_le_bytes()); // single_effect_index: none
-        state.extend(0.0f32.to_le_bytes()); // last_hit_time
-        state.extend(0.0f32.to_le_bytes()); // time
-        state.extend(&tail[4..]); // the active bytes onward
-        assert_eq!(with_profile(&state), Ok(()));
-    }
-
-    #[test]
     fn a_tail_that_runs_short_goes_to_nobody() {
         let mut state = valid_state();
         state.truncate(STAMINA_AT + 3); // stops inside the stamina
@@ -2273,17 +2027,23 @@ mod tests {
         );
     }
 
+    /// A state has no effect of its player (the module's "No effect of a player"). Two tests here
+    /// took a hit effect in the one form its record could have, without the match's kits; with them
+    /// it was refused. The rows a match's state is read into have no place for one
+    /// (`match_state::players::head`), so now the state's reader refuses it with every context.
     #[test]
-    fn a_hit_effect_round_reads_its_records() {
-        // H = 1, one record, not present (a bool and two f32).
-        let mut state = valid_state();
-        let tail: Vec<u8> = state.split_off(HIT_AT);
-        state.extend(1u32.to_le_bytes()); // H = 1
-        state.push(0x00); // is_exists = false
-        state.extend(0.0f32.to_le_bytes());
-        state.extend(0.0f32.to_le_bytes());
-        state.extend(&tail[4..]); // the active bytes onward
-        assert_eq!(with_profile(&state), Ok(()));
+    fn an_effect_of_a_player_goes_to_nobody() {
+        let absent = [&[0x00][..], &[0; 8]].concat(); // not there, its two times
+        let present = [&[0xFF, 0x00][..], &[0; 4], &[0xFF; 4], &[0; 8]].concat(); // the template's emitter
+        for (at, effect, count) in [(HIT_AT, &absent, 1), (HIT_AT, &present, 1), (HIT_AT, &absent, 4), (HIT_AT - 4, &absent, 1)] {
+            let mut state = valid_state();
+            let tail = state.split_off(at);
+            state.extend(u32::to_le_bytes(count));
+            state.extend(effect.repeat(count as usize));
+            state.extend(&tail[4..]);
+            let field = if at == HIT_AT { "the hit presenter's m_effects.size()" } else { "serializable_effects_count" };
+            assert_eq!(with_profile(&state).expect_err("refused").reason, Reason::TailField { at, field, value: count });
+        }
     }
 
     // The item walk, past the inventory header, and the rest of the state.
@@ -2633,19 +2393,6 @@ mod tests {
                 "{index}"
             );
         }
-        // No hit effect (and no player effect) in a state.
-        let mut state = holding(0);
-        let tail: Vec<u8> = state.split_off(HIT_AT);
-        state.extend(1u32.to_le_bytes());
-        state.push(0x00);
-        state.extend([0; 8]);
-        state.extend(&tail[4..]);
-        state.extend(weapon_in_hand(7, 0, 1, &[0x00]));
-        state.extend(rest());
-        assert_eq!(
-            field(with_inventory(&state, &[item(7, gun(2))])),
-            Some("the hit presenter's m_effects.size()")
-        );
     }
 
     #[test]
@@ -3003,16 +2750,6 @@ mod tests {
         assert_eq!(field(&state), Some("m_active_slot"));
         state[len - 2] = 23;
         assert_eq!(with_profile(&state), Ok(()));
-        // At most the presenter's three hit effects.
-        let mut state = valid_state();
-        state[HIT_AT] = 4;
-        assert!(matches!(
-            with_profile(&state).map_err(|r| r.reason),
-            Err(Reason::TailCount {
-                what: "hit effects",
-                count: 4
-            })
-        ));
         // Artefact slots begin at a quick slot and end by slot 18.
         let artefacts = |begin: u8, count: u8| {
             let mut state = valid_state();

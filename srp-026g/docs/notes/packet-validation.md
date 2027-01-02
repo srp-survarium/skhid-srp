@@ -115,8 +115,10 @@ context has the places' profiles: for each place the kits it has a player for an
 profile's item count (`vostok/world_context.rs`). Its check then walks a state's head
 with the place's own count and holds the two kit bytes to kits with a player, as the
 server's does; the kits' items, the inventory and the map's objects it still has not.
-`drift_dump`'s contexts have no profiles: they stand for the game's check as it was,
-and `world-drift` has not run against the new one.
+After the format's rules it asks the reader that the match's state is read of a world
+with (`match_host::Host::read`), for the parts that are Rust's: a world that passes is
+one the match reads. A replay's key frame passes the same check before it is loaded
+(`replay.key_frame`, `world_frame_check.md`).
 
 On revision-50 main all **3,920** worlds of the 2026-11-05 local tests (rev49/50
 builds: the 8v8 bot rooms, Blackout, Research, Team Deathmatch, battery soak
@@ -148,7 +150,7 @@ bullets, statistics and rules, then a typed `World` that only the parse
 makes, for the server to cache and relay.
 
 The player states (`world/player_tail.rs`, `inventory.rs`, `weapon.rs`): a
-state is read into `PlayerState` (the head, the player and hit effects, the
+state is read into `PlayerState` (the head, the
 active objects, the stamina, the inventory header with a carried battery),
 then, with the match's kits, `ItemsAndRest` (each item and its body: medkit,
 oxygen tank, `WeaponState` with its state machine's state and its
@@ -157,7 +159,7 @@ controller, the recent hits, patch 78's carry snapshot). Every field is
 named as the 0.26g writer's assert labels it, and a field the writer only
 ever saves certain values of is read into that type: the active and grenade
 slots (a slot or 23 for none), the artefact slots (from a quick slot 13..18
-to its end), at most 3 hit effects, the jump types (0..12, a selector's
+to its end), the jump types (0..12, a selector's
 jump 1..12 with its sub-state of the same kind and, on the spot or in a
 sprint, its on-site weight 1.0), a sprint animation 0, 2, 4 or 6, a
 battery state's animation 0, 2 or 0xFF, a weapon seed in 1..2^31-2, an
@@ -408,7 +410,9 @@ and `world::relations` have each one's reader in the exe.
   state that waits for an animation names the handle it plays (0, 2, 4, 6; a
   fire state 8, a second barrel 9).
 - **No player effect and no hit effect** in a state (both counts are 0 in
-  every state recorded).
+  every state recorded). Since 2027-01-02 the state's own reader holds this
+  (`PlayerState::read`), with or without the kits: one rule for the server, the
+  game and the rows a state is read into, which have no place for either.
 - **A usable object's users** (a trap's, a resupply zone's, an artefact
   container's, a battery container's, a lying battery's) are each a place
   named once. The place may have no state or no usable data: a player who

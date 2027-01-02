@@ -422,8 +422,8 @@ fn items_of(place: u8, a: &[u8], b: &[u8], context: &Context<'_>) -> Option<usiz
     })
 }
 
-/// A place's state as pieces: the head, its effects, the active objects,
-/// the stamina, the inventory header; with the kits, each item and the
+/// A place's state as pieces: the head, the active objects, the stamina,
+/// the inventory header; with the kits, each item and the
 /// rest of the state (the body, its damage model, the controller).
 fn state_pieces(
     place: u8,
@@ -446,16 +446,6 @@ fn state_pieces(
     }
     let read = PlayerState::read(state, items, context.artefacts).ok()?;
     let mut pieces = vec![piece("head", read.head())];
-    pieces.extend(
-        read.effects()
-            .enumerate()
-            .map(|(index, effect)| piece(format!("effect {index}"), &effect)),
-    );
-    pieces.extend(
-        read.hit_effects()
-            .enumerate()
-            .map(|(index, effect)| piece(format!("hit effect {index}"), &effect)),
-    );
     pieces.push(piece(
         "active objects",
         &ActiveObjects {

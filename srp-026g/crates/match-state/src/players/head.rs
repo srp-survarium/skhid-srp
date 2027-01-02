@@ -30,7 +30,8 @@
 //! | a place is given its profile (`comes`) | [`State::store`] | an amount for each item of the profile, in its order |
 //! | a place leaves | [`State::leave`] | nothing of it is left |
 //!
-//! A state's player effects and hit effects have no column ([`crate::effects`] says why).
+//! A state has no player effect and no hit effect (`srp_validate::world::PlayerState` takes none), so
+//! none has a column.
 
 use engine_math::{GameTime, Vec3};
 use srp_validate::world as wire;
@@ -450,10 +451,6 @@ pub(crate) fn decode_carried(record: &[u8], id: u8, place: Place, into: &mut Sta
 /// kits.
 pub(crate) fn decode(place: Place, state: &PlayerState<'_>, into: &mut State) -> Result<(), DecodeFault> {
     let head = state.head();
-    // No column holds a player effect or a hit effect: a state with one is not read.
-    if head.effect_count() != 0 || state.hit_effects().next().is_some() {
-        return Err(DecodeFault::Unchecked);
-    }
     let active = |id: Option<u8>| match id {
         Some(id) => ActiveIx::new(usize::from(id)).map(Some).ok_or(DecodeFault::Unchecked),
         None => Ok(None),

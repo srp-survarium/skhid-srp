@@ -408,19 +408,10 @@ pub enum Reason {
     TailUnread {
         at: usize,
     },
-    /// A player-effect or hit-effect count too large to fit.
+    /// A count too large to fit.
     TailCount {
         what: &'static str,
         count: u32,
-    },
-    /// A player effect is not in the one form a game writes
-    /// (`world::Effect::read`).
-    TailEffect(EffectFault),
-    /// A hit-effect record is not the template's (a bad bool, a raw root
-    /// emitter, or a non-zero root-emitter registry index -- the native
-    /// loader would read an unbounded table and ref-count through it).
-    TailHitEffect {
-        at: usize,
     },
     /// An f32 in the tail that is no number.
     TailNotNumber {
@@ -949,10 +940,6 @@ impl fmt::Display for Reason {
                 )
             }
             Reason::TailCount { what, count } => write!(f, "{count} {what}, too many to fit"),
-            Reason::TailEffect(fault) => write!(f, "a player effect: {fault}"),
-            Reason::TailHitEffect { at } => {
-                write!(f, "a hit effect at {at} is not the template's")
-            }
             Reason::TailNotNumber { at } => write!(f, "an f32 at {at} that is no number"),
             Reason::TailArtefact { index, bound } => {
                 write!(f, "an artefact-slot id {index}, past the {bound} artefacts")

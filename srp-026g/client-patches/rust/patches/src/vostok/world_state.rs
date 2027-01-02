@@ -3,6 +3,8 @@
 
 use engine_math::GameTime;
 use game_core::step::Places;
+use match_state::error::DecodeError;
+use srp_validate::world;
 
 use super::artefact_hunt::RuleReader;
 use super::context::Context;
@@ -37,6 +39,12 @@ pub fn match_ready(ctx: &Context<'_>) {
 /// The game's world has unloaded its match (`match_core.unloaded`): nothing of its state is kept.
 pub fn match_unloaded(ctx: &Context<'_>) {
     match_host::end(ctx.thread());
+}
+
+/// Whether the match's state that is Rust's can be read of a world of another game, which the format's check passed with
+/// `context`: what the world's check asks before the world is loaded (`world_check`, patch 87).
+pub fn reads(thread: &Thread, frame: &world::Frame<'_>, context: &world::Context<'_>) -> Result<(), DecodeError> {
+    match_host::with(thread, |host| host.reads(frame, context))
 }
 
 /// The game reads a world of another game (`world_load.read`): the parts of it that are Rust's are read from its bytes

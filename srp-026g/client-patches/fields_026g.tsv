@@ -5095,3 +5095,4 @@ survarium::bullets_item	size	0x2428	size	to the statistics' record at the state'
 survarium::world_read_arguments	core	0x4	ptr<survarium::core_world>	by ESP at game_world_core::deserialize 0x2D0B70: the world (mov edi,[ebp+8] at 0x2D0B7F)
 survarium::world_read_arguments	reader	0x8	ptr<vostok::buffer_reader>	the reader at the world: its time, a u32, then its body (mov eax,[ebp+0Ch] at 0x2D0B93, handed to game_state_history_item::deserialize 0x324D80)
 survarium::ammo_data	damage	0x8	f32	k_damage: its share of its gun's damage (weapon::damage 0x2E1D3B), and all of a blow's before its user's kit (0x2E1CFA)
+survarium::replay_seek_frame	reader	0x14	obj<vostok::buffer_reader>	by ESP in replay_seek_to at 0x1EE347: the key frame's bytes, begin and cursor the same (0x1EE336, 0x1EE33A), their count its u16 (0x1EE33E)

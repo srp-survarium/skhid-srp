@@ -94,15 +94,8 @@ impl<'t> WorldLoad<'t> {
     /// world's clip ids index. `None` before its load's `actualize` (0x2EF280)
     /// numbered them.
     pub fn registered_clips(&self) -> Option<srp_validate::world::Clips> {
-        // SAFETY: the handler's client on the game's thread: its match wrapper
-        // and the registry it retains live while the match does; the flag and
-        // the vector's two words are read as they are, no entry followed.
-        let (actualized, begin, end) = unsafe {
-            let registry = self.client.pvp_match()?.animations()?;
-            (read(registry.actualized()), read(registry.ids_begin()), read(registry.ids_end()))
-        };
-        let bytes = end.checked_sub(begin).filter(|_| actualized != 0)?;
-        Some(srp_validate::world::Clips::registered(bytes as usize / 4))
+        // SAFETY: the handler's client on the game's thread, and its match.
+        unsafe { clips_of(self.client.pvp_match()?) }
     }
 
     /// The hook's thread.
@@ -218,6 +211,64 @@ impl<'t> WorldLoad<'t> {
                 reader.set_cursor(end as *mut u8);
             }
         }
+    }
+}
+
+/// The clip pairs the registry of `of` has numbered ([`WorldLoad::registered_clips`]).
+///
+/// # Safety
+/// `of` is a live match, on the game's thread.
+unsafe fn clips_of(of: raw::PvpMatch) -> Option<srp_validate::world::Clips> {
+    // SAFETY: the caller's: a match keeps its registry; the flag and the vector's two words are read as they are, no
+    // entry followed.
+    let (actualized, begin, end) = unsafe {
+        let registry = of.animations()?;
+        (read(registry.actualized()), read(registry.ids_begin()), read(registry.ids_end()))
+    };
+    let bytes = end.checked_sub(begin).filter(|_| actualized != 0)?;
+    Some(srp_validate::world::Clips::registered(bytes as usize / 4))
+}
+
+/// The world a replay seeks to (`replay.key_frame`, in `game::replay_seek_to` 0x1EE2E0): the key frame it found, in the
+/// reader it made of it on its stack, before its own reading moves there and the world is loaded (0x1EE377).
+pub struct KeyFrame<'t> {
+    of: raw::PvpMatch,
+    state: &'t [u8],
+    thread: &'t Thread,
+}
+
+impl<'t> KeyFrame<'t> {
+    pub fn at(ctx: &'t Context<'_>) -> KeyFrame<'t> {
+        use raw::site::replay_key_frame as site;
+        // SAFETY: the site's ESI is the game, whose world has the replay's match; its stack has the reader, made just
+        // before (0x1EE336..0x1EE343) with its cursor at its first byte, over bytes the replay keeps.
+        unsafe {
+            let game = site::game(ctx).expect("a replay's key frame: the game");
+            let reader = site::frame(ctx).expect("a replay's key frame: its reader").reader();
+            KeyFrame {
+                of: game.world().pvp_match().expect("a replay's key frame: the replay's match"),
+                state: bytes(reader.begin().cast_const(), read(reader.size()) as usize),
+                thread: ctx.thread(),
+            }
+        }
+    }
+
+    /// The world: its time (u32), then its body.
+    pub fn state(&self) -> &'t [u8] {
+        self.state
+    }
+
+    /// As [`WorldLoad::match_context`], of the replay's match.
+    pub fn match_context(&self) -> Option<crate::world_check::Match> {
+        let arms_race = crate::free_for_all::ladder(self.thread).is_some();
+        // SAFETY: the replay's match, on the game's thread.
+        unsafe { super::world_context::from_core(self.of.core(), crate::freeze_tag::active(self.thread), arms_race) }
+    }
+
+    /// As [`WorldLoad::registered_clips`], of the replay's match.
+    pub fn registered_clips(&self) -> Option<srp_validate::world::Clips> {
+        // SAFETY: the replay's match, on the game's thread.
+        unsafe { clips_of(self.of) }
     }
 }
 
