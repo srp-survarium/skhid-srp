@@ -9016,6 +9016,12 @@ for 2,000 more to other values, each body its own, and asks `on_ground` after ev
 original is run with one variable held at the file's value whatever a body asks for, as a step with that number written
 into it would be, and must be told from the original, for each of the 29.
 
+One difference shows only with another `cc_move_step_margin` than 0.04: the original sets the console's margin on the move
+test's cylinder, which still has the 0.04 it was made with, and takes the difference off its size, so a body's first move
+by the complex test is by a cylinder of another size than its later ones. That margin is in no saved world. Rust's
+cylinder is the console's from the first, and the check gives the original's the same when a body is made
+(`MOVE_MARGIN`); with `startup.cfg`'s 0.040 both are the same bits.
+
 One difference, only with broken numbers: for a sweep that starts or ends 10^19 m away, the original can report a point
 that its call before left in the simplex solver. The check compares with the original made to clear that memory before
 each call, and fails if that changes the answer of any other query. Not yet run in the game; its speed is not measured.
