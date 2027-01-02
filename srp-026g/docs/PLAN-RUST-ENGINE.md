@@ -235,6 +235,14 @@ differences says, and Bullet's native code is unreachable.
   world (`walk_step.rs`), whose order then decides the ties as it does today.
 - The controller stays where it is in the game's memory: read once at the start of a step into a typed
   value, written back once at the end. The match still saves and loads it with the game's code, until part 2.
+- The walk's console settings (`cc_...`) are the game's: where a physics world is made, the adapter reads the 29 words the
+  original's code read them from (`vostok::controller::settings`) into the world, and a step is handed the world's by
+  reference. `startup.cfg` sets them as the game starts, and nothing after: only that file's commands may set a variable of
+  their kind (`console_commands::execute` 0xEBAA7; the console and `user.cfg` pass another). Both worlds the game makes, the
+  lobby's and a match's, are made after those commands (the lobby's menu by `on_configs_loaded`'s own chain of callbacks),
+  so the world's values are what the original read at each use. Read at every call they cost a step 154 instructions more
+  and `on_ground` 108, half as much again as it took; read once 18 and 6 (means, counted under Unicorn, the work
+  log). A walker in no world is asked nothing but whether it stands, and reads the words then. The file's thirtieth line, `cc_slope_slide_full_dot`, sets a float no code of the exe reads.
 - The nine caches (257 answers each, about 180 KB a body) are not ported. A cache is emptied only when its body goes, so its
   answer can be older than a door or a box that moved since; Rust always asks the world. A row of the differences table.
 - What stays native: `initialize`, `insert`, `remove`, the transforms, saving and loading, `on_ground`, `end_jump`. Rust
@@ -242,6 +250,11 @@ differences says, and Bullet's native code is unreachable.
 - Proof: `check_walk_step_026g.py`, whole lives of bodies of the game's own constructor in made-up yards, in both exes on the
   real processor, the whole controller compared after every step. It checks itself by turning every conditional jump of the
   original's step. Then `world-diff`, part 0.
+- The check sets the console settings in both exes' words: as `startup.cfg` has them for 8,000 bodies, and to other values,
+  each body its own, for 2,000 more. With `--settings` it checks itself on those: the original with one setting held at the
+  file's value, as a port with that constant would have it, must be told from the original, for each of the 29. The
+  original's move cylinder has the console's margin from a body's making on (the Differences' row of
+  `cc_move_step_margin`).
 - The core of the move test's cylinder rounds again when its margin is set. The complex move test sums a length in
   another order than the simple one. The facing goes through a quaternion at each new stance. The step reports
   a landing before rounding the body.
@@ -855,6 +868,7 @@ until its simulation passes the same replays.
 | 2026-12-23 | One walk step for the game and the bots, each with its own world behind a trait | mine |
 | 2026-12-23 | The walk's settings are numbers in the code, as the game's `startup.cfg` sets them. The console variables that held them (`cc_...`) do nothing now | mine |
 | 2026-12-23 | A walk step keeps no answers from one step to the next | mine |
+| 2027-01-02 | The walk's settings are read, not copied. This takes back the row of 2026-12-23 above: `startup.cfg` is a file of `resources.db` that a content patch can change, and a line of it for a setting held as a number in the code would have changed nothing, without a word. The adapter reads the game's own words where a physics world is made, after `startup.cfg` has set them and before any walker steps, and the physics crate holds no number of theirs. The server runs no game and its game data has of `startup.cfg` the size and the sum alone, so the bots keep a copy of the file's numbers, the server's own (`mapdata`'s `controller::tick::LIVE`): a release that changes a `cc_` line changes that copy and builds the bots' maps again | the owner's rule |
 | 2026-12-23 | Thrown things get a small step of our own, not Rapier: three kinds of body, nearly always alone. Rapier would need a second copy of the map, an allocator, and patches for the same bits | mine, against the first plan |
 | 2026-12-23 | Contacts of thrown things are found anew in every step, so a rollback cannot make two games part | mine |
 | 2026-12-23 | Lists from the physics world are ordered by distance, not by the box tree, so two games never deal a blast's damage in two orders | mine |
@@ -966,6 +980,7 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1b | A shape that turns on its way (`object_query`, `adjust_foot_transform`): its turn | The last bit of a sine, a cosine or an arccosine, for about one input in a million | Our own functions, the same on every player's machine. The original's come from the processor and the C library | patch 471 |
 | 1a, 1b | Answers while the x87 runs at 53 or 64 bits | Last bits of a float | The original rounds later there. The engine sets 24 bits on every thread, where both agree | patches 470 to 472 |
 | 1c | A walk past a door, a box or another thing that moved: the body may stop or stand differently | The original could answer from one of a body's last 257 sweeps of a kind, if one had started and ended at the very same place; Rust asks the world | The original's caches are not emptied when things move. The cause is read in the code, not measured | patch 473 |
+| 1c | With `cc_move_step_margin` other than 0.04 (the game's `startup.cfg` has 0.040): the first move a body makes by the complex test after it is made | On that one sweep the original's cylinder is the body's size and 0.04, on every later one the body's size and the console's margin; Rust's is the second from the first. With 0.040 the two are the same bits. Of 2,000 made-up bodies with settings of their own, 10 parted there | The original sets the console's margin (0x85C23) on a shape that still has the one it was made with, Bullet's 0.04 (0x859CF), and takes the difference off the shape's size. That margin is kept in the controller and in no saved world: a game that went back to before a body's first move would walk it otherwise than one that did not | patch 473 |
 | 1d | Where a grenade, the Sponge or a battery goes after contact | In a 4,800-case run on whole ticks, 976 ordinary throws hit something and stayed in both test areas. After 4 s the median separation was 0.12 m, p90 1.25 m, worst 37.21 m. Twelve disagreed about stopping immediately. On nine recorded grenades, the largest difference just before detonation was 0.58 m. | The solver rebuilds contacts each step. A swept stop also slows the spin. The separate thin-floor difference below remains. | patch 474, #5104 |
 | 1d | A step that is no whole number of sixtieths of a second (a part of a tick) | The original drops the rest of the time, up to 16 ms; Rust flies all of it, in steps no longer than a sixtieth. A whole tick is the same three steps | A thing's flight must not hang on how a tick was cut | patch 474 |
 | 1d | What a moving thing is stopped by | The original finds it by a box that is brought up to date once a tick; Rust asks where the thing is, every step. Of 4,300 things the original lost one through a thin floor, Rust none | A fast thing left its box within the tick | patch 474 |

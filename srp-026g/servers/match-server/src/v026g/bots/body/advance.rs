@@ -411,7 +411,7 @@ fn finish(mut at: Estimate, tick: Tick, event: bool) -> Estimate {
 }
 
 /// [body physics S3] A body not in a jump counts as falling ([`Fall::Falling`], for the decisions that read it) while its controller
-/// goes down faster than this, m/s: `on_ground_max_vertical_speed` (2.0, `controller::tick::Settings::LIVE`), past which `step_down`
+/// goes down faster than this, m/s: `on_ground_max_vertical_speed` (2.0, `controller::tick::LIVE`), past which `step_down`
 /// no longer snaps a body down, so a walk down a slope or a stair is no fall. The bench stand-in's rule (S2).
 pub(super) const CLIENT_FALLING_MS: f32 = 2.0;
 
@@ -558,7 +558,7 @@ pub(super) fn fall_step(fall: Fall, top: f32, feet: &mut Vec3, step: f32) -> Fal
 }
 
 /// [A318] The live client's controller settings (`startup.cfg`): the client fall's slow start.
-pub(crate) const CLIENT: mapdata::controller::tick::Settings = mapdata::controller::tick::Settings::LIVE;
+pub(crate) const CLIENT: mapdata::controller::tick::Settings = mapdata::controller::tick::LIVE;
 
 /// [A318] One tick of the client's airborne capsule falling at `speed` (m/s down at the tick's start): its speed after the tick and
 /// how far it goes down in it. `step_down` 0x7E1B0 (PROVEN, port `mapdata::controller::tick`): slow while the speed at the tick's

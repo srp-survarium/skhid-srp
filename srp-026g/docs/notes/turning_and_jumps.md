@@ -12,6 +12,10 @@ match (16 bodies, 220,994 steps, 116 whole jumps; `docs/notes/exactness_rig.md`)
   189,137 step pairs; the largest turn in one 50 ms step is 52.3 degrees.
 - **`max_angular_velocity` (720) and `smooth_linear_speed` (3.0) limit nothing.** They are console variables that no
   game code reads (the only references to their values are their own initializers; a scan of the whole file).
+  `max_angular_velocity` is a console variable of its own class (its one object 0x2247B98, made at 0x1E8F60, the value
+  inside it at +54h): its `execute` 0x1E8FC0 stores the value as any float's does, then writes it in radians a second to
+  0xAA7280, and that times a ratio its game answers to 0xAA727C. No code of the file has either address but that
+  function, so `startup.cfg`'s `max_angular_velocity 720.0` sets two numbers nobody reads.
 - **The walk direction lags the view by exactly one step, then takes the new heading whole** (the walk vector of the
   step ending at t is the root motion in the heading after the input stamped t - 50 ms): 8,490 of 8,490 turning
   steps within 0.5 degree. Within a step the path is straight.

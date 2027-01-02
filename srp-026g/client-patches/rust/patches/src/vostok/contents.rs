@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use core::ffi::c_void;
 
 use physics::bounds::Bounds;
+use physics::controller::Settings;
 use physics::space::{Seat, Space};
 
 use super::context::Context;
@@ -49,6 +50,8 @@ struct World {
     moving: Vec<raw::BtRigidBody>,
     /// The controllers, in the order they joined.
     walkers: Vec<raw::BulletCharacterController>,
+    /// The game's settings of a walk, as they were when the world was made: its walkers' steps are handed these.
+    walk: Settings,
 }
 
 /// A thing's place in its world.
@@ -89,6 +92,7 @@ impl TickedWorld<'_> {
             space: Space::default(),
             moving: Vec::new(),
             walkers: Vec::new(),
+            walk: super::controller::settings(),
         });
         let native = world.native.handle();
         // SAFETY: the world the game makes, alive while the call runs. Its contents are ours alone until `unmake`. The
@@ -197,6 +201,11 @@ impl<'t> QueriedWorld<'t> {
         // that runs its match, and asks from others only while that one waits; and no function of this module keeps hold
         // of the contents while it calls anything that could ask for them again.
         unsafe { &*self.contents() }
+    }
+
+    /// The game's settings of a walk for this world's walkers (`controller::settings`, read when it was made).
+    pub fn walk_settings(&self) -> &Settings {
+        &self.held().walk
     }
 
     fn held_mut(&mut self) -> &mut World {

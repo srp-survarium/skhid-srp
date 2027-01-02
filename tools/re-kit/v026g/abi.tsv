@@ -207,6 +207,7 @@ va	name	source	ret_cleanup	result
 0x0007a6e0	vostok::physics::create_btBvhTriangleMeshShape	manual	0	EAX the btBvhTriangleMeshShapeResource (70h bytes, vtable 0x9E3284): a btTriangleIndexVertexArray (60h, vtable 0x9E3248) of one mesh (index stride 12 PHY_INTEGER, vertex stride 12 PHY_FLOAT) with scaling (sx, sy, -sz): the mesh stays in the map's frame and the scaling turns it into Bullet's; buildOptimizedBvh 0xA8A40 when +40h is 0
 0x0007ab30	vostok::network_core::mutable_buffer::resize	manual	4	
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	manual	0	
+0x00089b80	vostok::physics::character_move_sweep_callback::get_head_on_wall_normal	manual	12	EAX: the normal it wrote (16 bytes). No symbol: named by what it does. The move sweep's callback calls it (0x8986E) for a hit more head-on than cc_wall_full_slide_dot while cc_wall_normal_via_ray (0xA71FA7) is on. A hit object whose shape is a sphere, a capsule or a multisphere keeps the normal given (0x89BA0..0x89BB2). Else one ray (the hit not straight against the move) or two (straight against it, one to each side along the wall) through get_wall_normal_via_ray 0x898C0, each started cc_wall_normal_via_ray_offset (0xA7AAF8, read at 0x89DCC, 0x89F24 and 0x8A013) to a side of the hit point and half the move's direction before it
 0x0008a900	btCompoundShape::getAabb	manual	12	none; the box, two float4s, the margin in it
 0x0009bc00	btDiscreteDynamicsWorld::addAction	manual	4	none
 0x0009bcf0	btDiscreteDynamicsWorld::removeAction	manual	4	none
@@ -999,6 +1000,8 @@ va	name	source	ret_cleanup	result
 0x001e8270	vostok::render::sphere_occluder_geometry::fill_bounds	manual	12	fills the dynamic vertex buffer with 24-byte records (Map 0x1E82A2, then Unmap), one centre/radius and cell coordinate per bound
 0x001e8340	vostok::render::sphere_occluder_geometry::draw_bounds	manual	4	binds the declaration and 24-byte vertex stream, selects point list, Draw(count, 0) at 0x1E83FC
 0x001e8410	vostok::render::effect_hiz_occlusion::compile	manual	12	
+0x001e8f60	survarium::max_angular_velocity_command, the maker of its one object [descriptive]	manual	0	EAX: the object, 0x2247B98, a cc_float made by cc_value<float>::cc_value 0x1DD40 with the name max_angular_velocity, the least 360 and the most 3600, then given its own vtable 0x9FAD10 (execute 0x1E8FC0 in the slot of cc_float's 0xECB70), 0 at +50h and 720 as its value, which lies in the object itself (+54h, 0x2247BEC). A static initializer calls it (0x8513A0)
+0x001e8fc0	survarium::max_angular_velocity_command::execute	manual	4	none; cc_float::execute 0xECB70 with the text, then the value (+54h) in radians a second into 0xAA7280, and that times the first over the second of the two floats the object at +50h answers (its vtable +1Ch; game::game puts its second argument there, 0x1E9464) into 0xAA727C. No code of the exe has either address but this function: what startup.cfg's max_angular_velocity 720.0 sets limits nothing
 0x001ec250	survarium::game::on_config_loaded	manual	12	
 0x001ec510	survarium::game::load_config_query	manual	12	
 0x001edbf0	survarium::game::play_ui_sound	manual	4	

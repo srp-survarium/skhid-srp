@@ -29,7 +29,10 @@ const UP: Vec3 = Vec3::Y;
 /// `length² too small` (0x9CBA48).
 const TINY: f32 = 1e-5;
 
-/// The live console variables (startup.cfg of 0.26g; the exe's defaults differ for several).
+/// The walk's console variables (`cc_...`), as the game has them when a step is asked. The game sets them once, from its
+/// `startup.cfg` as it starts (the values in the executable are only what stands there before; several differ, and the two
+/// slope cosines are 0 until set), and the original's step read each from its own word where it used it. So nothing here
+/// says what they are: whoever runs a step reads them where its game keeps them and hands them in.
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
     pub step_height: f32,
@@ -55,58 +58,45 @@ pub struct Settings {
     pub max_vertical_speed_to_can_jump: f32,
     pub low_ceiling_slide: bool,
     pub low_ceiling_slide_bouncing_factor: f32,
-    /// How the move sweep's callback finds a wall's normal when the move meets it nearly head-on (`cc_wall_normal_via_ray`).
+    /// How the move sweep's callback finds a wall's normal when the move meets it nearly head-on (`cc_wall_normal_via_ray`
+    /// and, with it on, `cc_wall_normal_via_ray_offset`).
     pub wall_normal: WallNormal,
+    /// `cc_round_shapes_max_radius` (0xA7AB04): a sphere, a capsule or a cylinder under this radius is a small round one
+    /// to the down sweep's second look at steep ground ([`SmallRound::of`], 0x8487F).
+    pub round_shapes_max_radius: f32,
+    /// `cc_blocking_ceiling_normal_max_dot` (0xA7AB28): a crouched body that may not stand is pushed from under a
+    /// ceiling whose normal is less than this along straight down (0x7BB5E, 0x7BD80, 0x7E8FA).
+    pub blocking_ceiling_normal_max_dot: f32,
+    /// `cc_blocking_ceiling_slide_acceleration` (0xA7AB2C): the push a tick adds, times the horizontal part of the
+    /// ceiling's normal (0x7BBAC).
+    pub blocking_ceiling_slide_acceleration: f32,
+    /// `cc_blocking_ceiling_slide_slowdown` (0xA7AB30): what a tick without a push takes off the slide's speed (0x7E9E5).
+    pub blocking_ceiling_slide_slowdown: f32,
 }
 
 /// The move sweep's wall normal for a nearly head-on hit (over `wall_full_slide_dot`), callback 0x895F0.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WallNormal {
-    /// The face's own normal, made horizontal, toward the body: the port's first stand-in (A313), not the exe's rule (that
-    /// is [`WallNormal::Rays`]); kept for [`Settings::LIVE`] until the nav gate.
-    #[default]
+    /// `cc_wall_normal_via_ray` off (0x897F3 with the byte 0): the contact's own normal, made horizontal, as for a hit
+    /// that is not head-on.
+    Contact,
+    /// `cc_wall_normal_via_ray` on: the exe's 0x89B80 with `ray_pick` 0x898C0 (dis/notes-raynormal.md, read instruction
+    /// by instruction; A325 P1: walk wall-slide divergences from the exe over 5 mm 11 -> 5 of 235 sampled ticks): rays along
+    /// the move beside the hit point, `offset` to a side (`cc_wall_normal_via_ray_offset`, 0xA7AAF8), the less head-on
+    /// horizontal normal of the faces they meet.
+    Rays { offset: f32 },
+    /// No setting of the game's: the face's own normal, made horizontal, toward the body. The port's first stand-in
+    /// (A313), which the bots' maps were built with; theirs until the nav gate.
     FaceMadeHorizontal,
-    /// The exe's 0x89B80 with `ray_pick` 0x898C0 (dis/notes-raynormal.md, read instruction by instruction; A325 P1: walk
-    /// wall-slide divergences from the exe over 5 mm 11 -> 5 of 235 sampled ticks): rays along the move beside the hit point
-    /// (`cc_wall_normal_via_ray_offset` 0.03 m), the less head-on horizontal normal of the faces they meet.
-    Rays,
 }
 
-impl Settings {
-    /// The live game's (`startup.cfg` in `resources.db`, extracted 2026-11-05): the file's numbers as written.
-    #[allow(clippy::approx_constant)]
-    pub const LIVE: Self = Self {
-        step_height: 0.80,
-        max_slope_cos: 0.57358,
-        idle_max_slope_cos: 0.70711,
-        on_ground_max_vertical_speed: 2.0,
-        additional_down_speed: 0.05,
-        min_walk_speed: 3.0,
-        wall_slide: true,
-        wall_slide_bouncing_factor: 0.080,
-        wall_full_slide_dot: 0.50,
-        move_step_margin: 0.040,
-        stand_move_complex_test: true,
-        crouch_move_complex_test: false,
-        prevent_slope_acceleration: true,
-        impassable_slope_side_slide: true,
-        impassable_slope_down_slide: true,
-        impassable_slope_down_slide_offset: 0.0,
-        slope_slide_bouncing_factor: 0.50,
-        slide_coefficient: 1.0,
-        already_sliding_on_slope_dp: 0.20,
-        ground_normal_via_ray_offset: 0.050,
-        max_vertical_speed_to_can_jump: 4.0,
-        low_ceiling_slide: true,
-        low_ceiling_slide_bouncing_factor: 0.40,
-        wall_normal: WallNormal::FaceMadeHorizontal,
-    };
-}
+/// Every field of a [`Settings`] by its bits ([`Settings::bits`]).
+pub type SettingsBits = [u32; 29];
 
 impl Settings {
     /// [builder cuts] Every field's bits, for a cache of answers played under these settings (`motion::flights`' run-ups): two
     /// settings with the same bits play the same. Each field is named (no `..`), so a new field does not build until it is here.
-    pub fn bits(&self) -> [u32; 24] {
+    pub fn bits(&self) -> SettingsBits {
         let Settings {
             step_height,
             max_slope_cos,
@@ -132,8 +122,17 @@ impl Settings {
             low_ceiling_slide,
             low_ceiling_slide_bouncing_factor,
             wall_normal,
+            round_shapes_max_radius,
+            blocking_ceiling_normal_max_dot,
+            blocking_ceiling_slide_acceleration,
+            blocking_ceiling_slide_slowdown,
         } = *self;
         let b = u32::from;
+        let (wall_normal, wall_ray_offset) = match wall_normal {
+            WallNormal::FaceMadeHorizontal => (0, 0),
+            WallNormal::Rays { offset } => (1, offset.to_bits()),
+            WallNormal::Contact => (2, 0),
+        };
         [
             step_height.to_bits(),
             max_slope_cos.to_bits(),
@@ -158,10 +157,12 @@ impl Settings {
             max_vertical_speed_to_can_jump.to_bits(),
             b(low_ceiling_slide),
             low_ceiling_slide_bouncing_factor.to_bits(),
-            match wall_normal {
-                WallNormal::FaceMadeHorizontal => 0,
-                WallNormal::Rays => 1,
-            },
+            wall_normal,
+            wall_ray_offset,
+            round_shapes_max_radius.to_bits(),
+            blocking_ceiling_normal_max_dot.to_bits(),
+            blocking_ceiling_slide_acceleration.to_bits(),
+            blocking_ceiling_slide_slowdown.to_bits(),
         ]
     }
 }

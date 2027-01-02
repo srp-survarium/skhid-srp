@@ -626,7 +626,7 @@ const CLIENT_LOCATE_M: f32 = 1.5;
 
 /// [body physics S2] A shared-model body not in a jump counts as falling (in the air, for the tallies) while its controller goes down
 /// faster than this, m/s: `on_ground_max_vertical_speed` (2.0, the step's own limit past which `step_down` stops snapping a body down,
-/// `controller::tick::Settings::LIVE`), so a walk down a slope or a stair is not a fall. A tally rule, not the client's.
+/// `controller::tick::LIVE`), so a walk down a slope or a stair is not a fall. A tally rule, not the client's.
 const CLIENT_FALLING_MS: f32 = 2.0;
 
 /// The stand-in game.

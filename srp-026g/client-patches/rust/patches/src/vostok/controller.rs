@@ -19,8 +19,60 @@ use super::shapes::{Candidate, QueriedObject, QueriedWorld};
 use super::world::{floats, read, write_floats};
 use crate::raw;
 
-/// The game's settings of a walk (its `cc_` console variables as `startup.cfg` sets them), fixed.
-pub const SETTINGS: Settings = Settings { wall_normal: WallNormal::Rays, ..Settings::LIVE };
+/// The game's settings of a walk as they stand: its `cc_` console variables, each from the word the original's controller
+/// read where it used it (`fields_026g.tsv`, `walk_settings` and the rows after it). Only the game's start writes them:
+/// the static initializers, then `startup.cfg`'s commands (game::on_configs_loaded 0x1EA210). The console and `user.cfg`
+/// cannot: console_commands::execute takes a variable of kind 1 from `startup.cfg` alone (0xEBAA7).
+///
+/// So they are read once where a physics world is made (`contents.rs`, `make`), which is after those commands for both
+/// worlds the game makes (the lobby's, whose menu on_configs_loaded's own chain of callbacks makes, and a match's), and a
+/// step is handed the world's ([`QueriedWorld::walk_settings`]): the same values as the original's read at each use,
+/// without the reads. A walker that is in no world is asked nothing but whether it stands, and reads them then.
+pub(in crate::vostok) fn settings() -> Settings {
+    let numbers = raw::image::walk_settings();
+    let switches = raw::image::walk_switches();
+    let zeroed = raw::image::walk_zeroed();
+    let slopes = raw::image::walk_slopes();
+    let wall_bounce = raw::image::walk_wall_bounce();
+    // SAFETY: floats and bytes of the exe's own data, which nothing writes after the game's start.
+    unsafe {
+        let on = |switch: *mut u8| read(switch) != 0;
+        Settings {
+            step_height: read(numbers.step_height()),
+            max_slope_cos: read(slopes.max_slope_cos()),
+            idle_max_slope_cos: read(slopes.idle_max_slope_cos()),
+            on_ground_max_vertical_speed: read(numbers.on_ground_max_vertical_speed()),
+            additional_down_speed: read(numbers.additional_down_speed()),
+            min_walk_speed: read(numbers.min_walk_speed()),
+            wall_slide: on(switches.wall_slide()),
+            wall_slide_bouncing_factor: read(wall_bounce.factor()),
+            wall_full_slide_dot: read(numbers.wall_full_slide_dot()),
+            move_step_margin: read(numbers.move_step_margin()),
+            stand_move_complex_test: on(switches.stand_move_complex_test()),
+            crouch_move_complex_test: on(zeroed.crouch_move_complex_test()),
+            prevent_slope_acceleration: on(switches.prevent_slope_acceleration()),
+            impassable_slope_side_slide: on(switches.impassable_slope_side_slide()),
+            impassable_slope_down_slide: on(switches.impassable_slope_down_slide()),
+            impassable_slope_down_slide_offset: read(zeroed.impassable_slope_down_slide_offset()),
+            slope_slide_bouncing_factor: read(numbers.slope_slide_bouncing_factor()),
+            slide_coefficient: read(numbers.slide_coefficient()),
+            already_sliding_on_slope_dp: read(numbers.already_sliding_on_slope_dp()),
+            ground_normal_via_ray_offset: read(numbers.ground_normal_via_ray_offset()),
+            max_vertical_speed_to_can_jump: read(numbers.max_vertical_speed_to_can_jump()),
+            low_ceiling_slide: on(switches.low_ceiling_slide()),
+            low_ceiling_slide_bouncing_factor: read(numbers.low_ceiling_slide_bouncing_factor()),
+            wall_normal: if on(switches.wall_normal_via_ray()) {
+                WallNormal::Rays { offset: read(numbers.wall_normal_via_ray_offset()) }
+            } else {
+                WallNormal::Contact
+            },
+            round_shapes_max_radius: read(numbers.round_shapes_max_radius()),
+            blocking_ceiling_normal_max_dot: read(numbers.blocking_ceiling_normal_max_dot()),
+            blocking_ceiling_slide_acceleration: read(numbers.blocking_ceiling_slide_acceleration()),
+            blocking_ceiling_slide_slowdown: read(numbers.blocking_ceiling_slide_slowdown()),
+        }
+    }
+}
 
 /// A live controller's memory. The match's thread alone reads and writes it.
 #[derive(Clone, Copy)]

@@ -3,6 +3,80 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2027-01-02 — The walk's console settings are read from the game
+
+Written, built and native-tested on `fix/physics-settings-read` (draft #5180). Not played, not on main, not released.
+
+The controller's step and `on_ground` (parts 1c and 1h, patches 473 and 478, live since revision 118) took the `cc_`
+console variables as numbers written into `crates/physics`: 23 fields of `Settings::LIVE`, the wall normal's way, and six
+literals in the step. All were equal to what the game's `startup.cfg` sets, so no game computed anything else. But the
+file is one of `resources.db`, and a content patch that changed one of its `cc_` lines would have changed nothing.
+
+Now `vostok::controller::settings` reads the 29 words the original's code read them from (`fields_026g.tsv`,
+`walk_settings` and the four rows after it) where a physics world is made, into the world, and a step is handed the
+world's by reference. The words are written by the exe's static initializers and by `startup.cfg`'s commands as
+the game starts (`game::on_configs_loaded` 0x1EA210), and by nothing after: `console_commands::execute` takes a variable
+of their kind (1) from that file alone (0xEBAA7; the console and `user.cfg` pass 2). Both worlds the
+game makes (the lobby's, a match's) are made after those commands, so the world's values are what the original read at
+each use. A walker in no world is asked nothing but whether it stands, and reads the words then.
+
+They were read at every call first. Counted under Unicorn on the walk check's bodies (16 bodies, 32 steps each), that
+cost a step 154 instructions more than revision 118's exe (of some 38,700, the middle step) and `on_ground` 108 more
+(of 205). Read once, a step costs 8 more in the middle and `on_ground` 6. #5161 works on the same step: who merges
+second rebases.
+
+Read in the original for this:
+
+- `cc_wall_normal_via_ray` (0xA71FA7, on): the move sweep's callback 0x895F0 reads it at 0x897F3. On, a hit more head-on
+  than `cc_wall_full_slide_dot` is looked at again by 0x89B80's rays; off, the contact's own horizontal normal stays. The
+  client had `WallNormal::Rays`, the first. `FaceMadeHorizontal`, which `Settings::LIVE` had, is neither: the bots' first
+  stand-in, reached only by `mapdata`'s own tests (the bots walk and their maps are built with `Rays`).
+- `cc_wall_normal_via_ray_offset` (0xA7AAF8): 0x89B80, at 0x89DCC, 0x89F24 and 0x8A013. Was `WALL_RAY_OFFSET`.
+- `cc_round_shapes_max_radius` (0xA7AB04): 0x8487F in `get_normal_via_ray_test`. Was `SMALL_ROUND_M`.
+- `cc_blocking_ceiling_normal_max_dot` (0xA7AB28): 0x7BB5E, 0x7BD80, 0x7E8FA. `..._slide_acceleration` (0xA7AB2C):
+  0x7BBAC. `..._slide_slowdown` (0xA7AB30): 0x7E9E5. Were the literals 0.5, 0.1 and 0.1 of the step.
+- `cc_slope_slide_full_dot` (0x21E51E0): no code of the exe has its address but its initializer (0x84D880, the cosine
+  of 80 degrees) and its registration (0x84D8DA). Nothing to port.
+- `max_angular_velocity`: a console variable of its own class, one object at 0x2247B98 made by 0x1E8F60, the value
+  inside it. Its `execute` 0x1E8FC0 writes the value in radians a second to 0xAA7280 and a multiple of it to 0xAA727C;
+  no code has either address but that function. No reader, native or Rust, and no Rust constant.
+
+Checks, on the original and the exe of this branch (the code of `be8320a7ef`, sha256
+`35f2748d64571110838484943b27a4eea0fd0768dcdfe026164207ec1c7d62d9`), each by `tools/port check <name> <exe>`:
+
+| Check | Rows | Differ |
+|---|---|---|
+| `walk_step` | 8,000 bodies with the file's settings, 256,000 steps; 2,000 with settings of their own, 64,000 steps; `on_ground` after each | 0 |
+| `physics_tick` | 41,408 ticks of free flight, 433,200 body ticks in reverse order, 115,200 steps of enemies who meet | 0 |
+| `world_questions` | 2,400 worlds: 96,000 rays, 28,800 rays through, 24,000 blasts, 57,600 sensors, 38,400 pushes | rays 0; 1 blast, 2 sensors and the pushes as the plan's table of 1e says |
+| `world_contents` | 96,000 operations, 576,000 sensor lists | none but what the plan's table of 1f says (1,090 in the original's lists and in no box, 21 woken) |
+| `world_things` | 20,000 lives, 2,695 of them walkers; 178 of 178 turned sums told | 0 |
+| `gone` | 1,526 functions | none reached |
+
+`walk_step --settings` on the original: each of the 29 variables, held at the file's value where a body asks for
+another, is told from the original (the fewest: 2 bodies of 485 for `cc_low_ceiling_slide_bouncing_factor`, 3 of 502 for
+`cc_impassable_slope_down_slide_offset`, 4 of 488 for `cc_round_shapes_max_radius`). Against revision 118's own exe
+(sha256 `78d4a53b...2dd23`, the numbers written in) the same check passes all 8,000 bodies with the file's settings
+and fails 887 of the 2,000 with their own.
+
+One difference came out of the new rows, now in the plan's table: with another `cc_move_step_margin` than 0.04 the
+original's move cylinder has Bullet's first margin on a body's first sweep (10 of 2,000 bodies parted there). The check
+gives the original's cylinder the console's margin when a body is made.
+
+`crates/physics` 48 tests pass. Of `mapdata`'s 452 library tests the first 301 passed before the run was stopped at
+40 minutes on a loaded machine (`controller::` 49 and the `grid::` modules this touches among them); `grid::wall_give_back`
+4 and `motion::` 27 passed on their own; the rest of `grid::tests` and what follows it were not run. Clippy with
+`-D warnings` is clean on `physics` and `mapdata`, all targets. `built-keys.tsv` is recorded again (SRC_GRID
+`9fadc434...` to `063c99a0...`, no `*_ALGO` moved): the same numbers reach the same code.
+
+The server has no game and its game data no `startup.cfg` (its size and sum alone), so the bots keep the file's numbers
+as the server's copy (`mapdata::controller::tick::LIVE`, `RAYS`). Reading them would take the file in the game data
+(`resources_db::server::is_read`), a reader of its `cc_` lines with each variable's least and most, as the game's setter
+keeps a value within them, and settings handed to the grid's builders and named in the maps' keys, with the 16 maps built
+again.
+
+Not run: a game; the bots' gate; the match server's tests; `tools/check`.
+
 ## Physics and collision in #5104
 
 2026-12-29. Integrated the eight parts of the Rust physics world with

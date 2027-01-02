@@ -8995,8 +8995,14 @@ over what it stands on.
 
 **What is different.** The nine caches (257 answers each, about 180 KB a body) are not kept. A key held where the sweep starts
 and ends, not what stood there, and a cache was emptied only when its body went, so after a door or a box had moved the
-original could walk on an answer from before. The step's settings are the `cc_` console variables as the
-game's `startup.cfg` sets them, fixed: changing one in a console does nothing now.
+original could walk on an answer from before.
+
+**Its settings** are the game's `cc_` console variables, which `startup.cfg` sets as the game starts (its commands are run with
+kind 1, and only they may set a variable of that kind: the console and `user.cfg` pass 2, `console_commands::execute`
+0xEBAA7). Where a physics world is made (the lobby's, a match's: both after those commands), `vostok::controller::settings`
+reads the 29 words the original's code read them from (`fields_026g.tsv`, `walk_settings` and the rows after it) into
+the world, and a step is handed the world's by reference, so a `cc_` line a content patch changes is followed as the
+original followed it, and a step pays nothing for it. The crate holds no number of theirs. `cc_slope_slide_full_dot`, which the file also sets, no code of the exe reads.
 
 `tools/check walk-step` runs the whole step of both exes natively: bodies made by the game's own constructor, in made-up
 yards of slopes, stairs, walls, corners, low ceilings, round things, piles and meshes, 32 steps each, walking, sprinting,
@@ -9004,6 +9010,18 @@ crouching, jumping, falling and landing, in whole ticks and in parts of 1 ms and
 be the original's, bit for bit, and every landing told with the same speed and the same body. `--turns` checks the check: each
 conditional jump of the original's step is turned the other way, one at a time, and must be told. On eight seeds, 64,000 lives
 and 2 million steps, every one is the original's, bit for bit.
+
+The check sets the console variables in both exes' words before a body and its world are made (the built exe's world is
+made anew for every body): for 8,000 bodies as `startup.cfg` has them, for 2,000 more to other values, each body its own,
+and asks `on_ground` after every step. `--settings` checks that too: the
+original is run with one variable held at the file's value whatever a body asks for, as a step with that number written
+into it would be, and must be told from the original, for each of the 29.
+
+One difference shows only with another `cc_move_step_margin` than 0.04: the original sets the console's margin on the move
+test's cylinder, which still has the 0.04 it was made with, and takes the difference off its size, so a body's first move
+by the complex test is by a cylinder of another size than its later ones. That margin is in no saved world. Rust's
+cylinder is the console's from the first, and the check gives the original's the same when a body is made
+(`MOVE_MARGIN`); with `startup.cfg`'s 0.040 both are the same bits.
 
 One difference, only with broken numbers: for a sweep that starts or ends 10^19 m away, the original can report a point
 that its call before left in the simplex solver. The check compares with the original made to clear that memory before

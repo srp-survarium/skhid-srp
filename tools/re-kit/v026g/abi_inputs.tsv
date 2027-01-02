@@ -578,6 +578,10 @@ va	name	location	role	basis
 0x0007ab30	vostok::network_core::mutable_buffer::resize	stack+4	requested_used_size	observed
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	ESI	the mutable_buffer {allocator, begin, capacity, size}; a null allocator: the assert "mutable buffer overflow" (0x9E3398), then a read through the null allocator (0x7ABF1)	observed
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	EDI	the new capacity (resize: the size asked, or the capacity doubled past it)	observed
+0x00089b80	vostok::physics::character_move_sweep_callback::get_head_on_wall_normal	ECX	the contact's horizontal normal, unit (16 bytes)	observed
+0x00089b80	vostok::physics::character_move_sweep_callback::get_head_on_wall_normal	entry ESP+4	the callback	observed
+0x00089b80	vostok::physics::character_move_sweep_callback::get_head_on_wall_normal	entry ESP+8	the normal to write (16 bytes)	observed
+0x00089b80	vostok::physics::character_move_sweep_callback::get_head_on_wall_normal	entry ESP+12	the sweep's result, a LocalConvexResult	observed
 0x0008a900	btCompoundShape::getAabb	ECX	the shape	observed
 0x0008a900	btCompoundShape::getAabb	entry ESP+4	its place, a btTransform	observed
 0x0008a900	btCompoundShape::getAabb	entry ESP+8	the lowest corner, out	observed
@@ -2453,6 +2457,8 @@ va	name	location	role	basis
 0x001e8340	vostok::render::sphere_occluder_geometry::draw_bounds	ECX	the sphere geometry (manager +1E4h, saved at 0x1D7AE4, supplied at 0x1D7DC7)	observed
 0x001e8340	vostok::render::sphere_occluder_geometry::draw_bounds	entry ESP+4	the sphere count to draw (manager +1CCh, pushed at 0x1D7DCB)	observed
 0x001e8410	vostok::render::effect_hiz_occlusion::compile	entry ESP+4	effect compiler object	observed
+0x001e8fc0	survarium::max_angular_velocity_command::execute	ECX	the console variable	observed
+0x001e8fc0	survarium::max_angular_velocity_command::execute	entry ESP+4	the command's arguments, a C string	observed
 0x001ec250	survarium::game::on_config_loaded	ECX	game receiver	inferred
 0x001ec250	survarium::game::on_config_loaded	stack+4	query results	inferred
 0x001ec250	survarium::game::on_config_loaded	stack+8	Boolean flag forwarded to script loader	inferred

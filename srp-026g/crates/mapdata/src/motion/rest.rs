@@ -295,7 +295,7 @@ mod tests {
     #[test]
     fn a_body_the_slot_keeps_is_a_jam_and_one_that_slides_down_it_is_a_fall() {
         let world = Collision::build(&slot());
-        let s = Settings::LIVE;
+        let s = crate::controller::tick::LIVE;
         let step = 0.8;
         let seen = |y: f32, room: f32| held_seen(&world, &s, Vec3::new(0.0, y, 0.0), room, step);
         let (hold, wedge) = seen(1.15, 0.05);

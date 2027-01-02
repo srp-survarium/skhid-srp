@@ -141,7 +141,7 @@ pub struct Surface {
 #[repr(u8)]
 pub enum WalkerBehaviour {
     /// Ground where the slope is at most 55° (PROVEN): the down sweep's callback 0x84420 takes such a face's normal against
-    /// `cc_max_slope_cos` 0.57358 (`startup.cfg`; [`super::Settings::LIVE`]).
+    /// `cc_max_slope_angle_cos` ([`super::Settings::max_slope_cos`]; 0.57358 in the game's `startup.cfg`).
     #[default]
     BySlope = 0,
     /// Always ground (`walk` faces: stairs, steep paths).
@@ -160,8 +160,9 @@ impl WalkerBehaviour {
     }
 }
 
-/// A sphere, a capsule or a cylinder under 0.8 m of radius (0xA7AB04; a sphere's radius times its scaling, a capsule's
-/// radius, a cylinder's with its margin, `getRadius` 0xA9BC0), which the down sweep's second look at steep ground
+/// A sphere, a capsule or a cylinder under `cc_round_shapes_max_radius` of radius (0xA7AB04, 0.8 m in the game's
+/// `startup.cfg`; a sphere's radius times its scaling, a capsule's radius, a cylinder's with its margin, `getRadius`
+/// 0xA9BC0), which the down sweep's second look at steep ground
 /// (0x84810) treats on its own. `upright`: how far the shape's own y axis is along the world's up, the absolute value
 /// of `up . (M up)` with `M` the shape's world rotation sent through a quaternion (0x84190, 0x848C7..0x8496C).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -171,14 +172,12 @@ pub enum SmallRound {
     Cylinder { upright: f32 },
 }
 
-/// 0xA7AB04: a round primitive under this radius is a small one.
-const SMALL_ROUND_M: f32 = f32::from_bits(0x3F4C_CCCD);
-
 impl SmallRound {
-    /// What a primitive that was met is to the second look, `rotation` its own as 0x84190 and `setRotation` 0x72A50 make
+    /// What a primitive that was met is to the second look, `max_radius` the game's
+    /// ([`super::Settings::round_shapes_max_radius`]) and `rotation` its own as 0x84190 and `setRotation` 0x72A50 make
     /// it: for a whole object [`crate::motion::through_quaternion`] of its basis, for a compound's child
     /// [`crate::motion::child_hit_rotation`].
-    pub fn of(met: &ConvexShape, rotation: impl FnOnce() -> [[f32; 3]; 3]) -> Option<SmallRound> {
+    pub fn of(met: &ConvexShape, max_radius: f32, rotation: impl FnOnce() -> [[f32; 3]; 3]) -> Option<SmallRound> {
         let radius = match *met {
             ConvexShape::Box { .. } => return None,
             // 0x84875: the implicit x times the scaling's.
@@ -188,8 +187,8 @@ impl SmallRound {
             // 0x8484C: `getRadius` (vtable +54h, 0xA9BC0), the half extent with the margin.
             ConvexShape::CylinderY { implicit, margin } => implicit[0] + margin,
         };
-        // 0x8487F..0x8488A: `comiss 0.8, radius; jna`.
-        let small = SMALL_ROUND_M > radius;
+        // 0x8487F..0x8488A: `comiss [0xA7AB04], radius; jna`.
+        let small = max_radius > radius;
         if !small {
             return None;
         }

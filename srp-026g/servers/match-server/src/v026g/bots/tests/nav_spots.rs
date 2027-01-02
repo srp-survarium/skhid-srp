@@ -15,7 +15,7 @@
 use std::collections::{BinaryHeap, HashMap};
 
 use mapdata::controller::Collision;
-use mapdata::controller::tick::{Controller, Settings};
+use mapdata::controller::tick::{Controller, LIVE};
 use mapdata::{MapData, NodeId, Vec3, WalkGrid};
 
 use crate::v026g::bots::tuning::Tuning;
@@ -79,7 +79,7 @@ fn flat(a: Vec3, b: Vec3) -> f32 {
 
 /// The walk from `from` toward `to`, steered at it every tick: whether the feet come within reach of it, and where they ended.
 fn walk(world: &Collision, from: Vec3, to: Vec3) -> (bool, Vec3) {
-    let s = Settings::LIVE;
+    let s = LIVE;
     let mut body = Controller::standing_at(from);
     let ticks = ((flat(from, to) / 3.0 + 2.0) * 2.0 / DT) as usize;
     let near = |feet: Vec3| flat(feet, to) <= NEAR_M && (feet.y - to.y).abs() <= NEAR_Y_M;
