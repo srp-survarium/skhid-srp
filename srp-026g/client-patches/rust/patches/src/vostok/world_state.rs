@@ -213,9 +213,10 @@ impl<'t> Loading<'t> {
             let (entry, from) = (self.world.place(place), self.state.players().at(place));
             let (mut world, mut own) = (reader_of(from.world()), reader_of(from.own()));
             let (world, own) = (world.handle(), own.handle());
-            let [kit, next_kit] = RuleReader::from_raw(self.world.thread, Some(world))
-                .parse(|from| Some([from.u8()?, from.u8()?]))
-                .expect("state: a place's kits");
+            // Its two kits come first, a byte each (`save_players`).
+            assert!(read(world.size()) >= 2, "state: a place's kits");
+            let [kit, next_kit] = world.cursor().cast::<[u8; 2]>().read();
+            world.set_cursor(world.cursor().add(2));
             entry.next_kit().write(next_kit);
             let is_another = read(entry.kit()) != kit;
             entry.is_another_kit().write(is_another.into());

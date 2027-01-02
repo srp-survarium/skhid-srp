@@ -11,9 +11,11 @@ message reader, with GetCurrentThreadId a stub and every other import a
 failure; the packet calls (match_client's begin 0x279FE0 and send 0x27A2A0,
 the buffer write 0x7AC10) are stubs that record what is sent:
 
-- `world_hash.serialized` (hash() after its serialize, 0x3251DC): for worlds
-  of 20 000 and 0xF000 bytes, the registers after the span and every byte of
-  the made-up memory are the original's;
+- `world_hash.serialized` (hash() after its serialize, 0x3251DC), run on to
+  where hash() has the sum of the bytes (0x32522C; the build sums them its
+  own way there, patch 523): for worlds of 20 000 and 0xF000 bytes, the sum
+  (zlib's CRC-32 before its last inversion), the registers hash() goes on
+  with and every byte of the made-up memory are the original's;
 - `upload_request.case` (the dispatcher's case 0xF6, 0x27A4F4):
   - a request of one byte (srp's 0), of 1 and a tick the ring does not hold,
     of 1 and a held tick with the packet pool too full for its chunks, of
@@ -28,6 +30,7 @@ the buffer write 0x7AC10) are stubs that record what is sent:
 """
 import struct
 import sys
+import zlib
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
@@ -37,6 +40,7 @@ import patch_026g as base
 
 ENGINE_TSV = "engine_026g.tsv"
 HASHED, REQUEST = (0x3251DC, 5), (0x27A4F4, 7)
+SUMMED = 0x32522C                       # hash() with the sum in EBX, which it inverts and keeps; EDI 0 from its start on
 REQUEST_HOOK, DONE = 0x27A505, 0x27A5AB
 BEGIN, SEND, APPEND = 0x279FE0, 0x27A2A0, 0x7AC10
 THREAD_SLOT = 0x870118
@@ -147,8 +151,11 @@ class Run:
         self.word(FRAME - 0x10, BODY)
         self.word(FRAME - 0x0C, MAX_BODY)
         self.word(FRAME - 0x08, len(body))
-        begin, span = HASHED
-        return self.run(begin, (begin + span,), {UC_X86_REG_ESI: ITEM, UC_X86_REG_EBP: FRAME})
+        begin, _ = HASHED
+        at, after, memory = self.run(begin, (SUMMED,), {UC_X86_REG_ESI: ITEM, UC_X86_REG_EBP: FRAME, UC_X86_REG_EDI: 0})
+        assert at == SUMMED and after[UC_X86_REG_EBX] == zlib.crc32(body) ^ 0xFFFFFFFF, "the sum of a world's bytes"
+        # what hash() goes on with: it takes EAX, ECX and EDX anew
+        return at, {reg: after[reg] for reg in KEPT}, memory
 
     def request(self, payload, state=2, used=0):
         self.word(CLIENT + 0x1F1C64, state)

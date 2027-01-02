@@ -1248,6 +1248,8 @@ survarium::usable_slot	size	0x4	size	a pointer
 survarium::usable_object	vtable	0x0	u32	its vtable as a usable object (the collision geometry subscriber's: +20h cast_to_usable, +30h can_use, +34h use_info, +44h get_transform)
 survarium::usable_distance	value	0x0	f32	usable_objects_detection_distance's value (2.0 in the image)
 survarium::image	usable_distance	0xA710D8	obj<survarium::usable_distance>	usable_objects_detection_distance: detect_usable_object's ray reaches this far (fld at 0x2D84E9), a use's tick allows this far (0x300830)
+survarium::hit_mark_settings	amount	0x0	f32	hit_mark_damage_amount_koef's value: what a hit's pain is multiplied by for the mark on the shooter's sight (1.0 in the image and in startup.cfg)
+survarium::image	hit_mark_settings	0xA799A0	obj<survarium::hit_mark_settings>	hit_mark_damage_amount_koef: player::generate_hit_event reads it at each hit (movss xmm0,[0A799A0h] at 0x1F3D35, its only reader); its console variable is made at 0x851B8F
 survarium::image	mt_allocator	0xA8001C	obj<vostok::memory::pthreads3_allocator>	the global multithreaded allocator (vtable 0x9E6000: call_realloc +14h, call_free +18h), the allocator of detect_usable_object's two vectors
 survarium::image	usable_cast	0x2DD730	u32	the cast detect_usable_object hands query_objects_by_type (mov eax,[ecx] / jmp [eax+20h]: cast_to_usable)
 survarium::image	hits_deallocate	0x9E2E60	u32	"vostok::detail::std_allocator<struct vostok::physics::closest_ray_result>::deallocate": the function name detect_usable_object frees its hits with (0x2D8682)
@@ -5031,6 +5033,9 @@ vostok::animation::event_channels	room	0xE118	u8	the channels' room, 0A00h bytes
 vostok::mutable_buffer	capacity	0x8	u32	how many bytes it has room for (0x7AB39)
 vostok::mutable_buffer	size_bytes	0x10	size	{allocator, begin, capacity, size}
 vostok::writer_packet	begin	0x4	ptr<u8>	its bytes (0x2DB0E2)
+vostok::writer_packet	capacity	0x8	u32	how many bytes it has room for: a writer's resize stays within it or grows the packet (mutable_buffer::resize 0x7AB39)
+vostok::image	writer_switches	0x1F1D32C	obj<vostok::writer_switches>	the three bytes every buffer_writer::w<T> asks (w<unsigned char> 0x1F3DF4, 0x1F3DFC, 0x1F3E98): the dump of a world's names (-debug_hash_mismatch), its second half, and the log of each value, which the game never sets
+vostok::writer_switches	all	0x0	u32	the three and the byte beside them (patch 405 tests the first and the third as one word, serialize_writers_026g.asm)
 survarium::core_world	presence	0x12280	obj<survarium::presence_list>	who was in the world from when on, the last times it changed (on_player_entered_match 0x2D1EF4, deserialize 0x2D277D)
 survarium::presence_list	count	0x0	u32	its entries (insert_before 0x2D4854)
 survarium::presence_list	first	0x4	ptr<survarium::presence>	the oldest (0x2D1EF4)

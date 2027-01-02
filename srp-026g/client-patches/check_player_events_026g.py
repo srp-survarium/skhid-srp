@@ -20,6 +20,8 @@ from check_carried_026g import thing
 from check_match_statistics_026g import CORE, OPTIONS, PLACES, ROSTER
 
 HIT, KILLED, FIRED, LIMB, RELIEF = 0x1F3C70, 0x2DA170, 0x2D7800, 0x2D7610, 0x2DBCA0
+#: the console setting hit_mark_damage_amount_koef, in the exe's data: 1.0 there, and whatever the game's settings say
+HIT_MARK_WEIGHT = 0xA799A0
 #: the people, each a client's player: what of them the simulation has, and what the client has
 PEOPLE, PERSON = CORE + statistics.MINE, 0x10000
 PEOPLE_COUNT = 3
@@ -325,6 +327,8 @@ class Match(statistics.Match):
     def is_hit(self):
         rng = self.rng
         self.now += rng.choice((0, 50, 50, 1950, 2050))
+        # how much a hit's pain counts on the shooter's sight is a setting the game reads at each hit: any value
+        self.program.write(HIT_MARK_WEIGHT, struct.unpack("<I", struct.pack("<f", rng.choice((1.0, 1.0, 0.5, 2.0, 0.0, -1.0))))[0])
         victim, bullet = rng.choice(self.here), rng.choice((0, *self.shots, *self.shots))
         self.program.call(HIT, self.now, self.by_whom(victim, bullet), 0xEE00 | victim.place, rng.uniform(0, 60),
                           rng.choice((0.0, 1e-6, 1e-7, -1.0, -1e-7, rng.uniform(0, 60),
@@ -378,6 +382,8 @@ def of_a_match(rng):
 
 CHECK = Check(
     kinds=((of_a_match, 1),),
+    # every word of a player is compared: when they killed somebody last is their stamina's, which its tick reads (0x329827)
+    own={},
     ported=((0x1F3C70, 0x1F3D82), (0x2D7610, 0x2D7647), (0x2DBCA0, 0x2DBCC2), (0x2D7800, 0x2D78AE), (0x2D9F40, 0x2DA170),
             (0x2DA170, 0x2DA477)),
     entry=HIT,

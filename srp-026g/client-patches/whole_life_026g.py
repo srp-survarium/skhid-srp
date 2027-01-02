@@ -48,6 +48,9 @@ CLIPS_COPIED, EVENT_NEW, EVENT_FILE = 0x395AF0, 0x2D43B0, 0x2D0A60
 IMPORTS = {0x870114: "b801000000c20400", 0x8700CC: "c20400", 0x870158: "b801000000c20400"}
 #: a world's writer of a yes or no, which is told last what it is called, and the last that the game itself has of a player
 WRITES_BOOL, LAST = 0x80FA0, b"m_respawn_disabled"
+#: the first of the writers' switches (-debug_hash_mismatch: the dump of a world's names, with the second, which stays off):
+#: with it on every value of a world goes through the game's writer of its kind with its name, and is the same bytes
+NAMED = 0x1F1D32C
 #: what is before the numbers of the objects in a player's hands and on the way there, as nothing here has effects: a word for
 #: each thing they own, whose count is in their profile, and how they are
 A_THING, COUNTED, HOW_THEY_ARE = 4, 0x1564, 3 + 4 * 4
@@ -260,11 +263,22 @@ class Life:
             if bytes(emu.mem_read(self.read(emu.reg_read(UC_X86_REG_ESP) + 20), len(LAST))) == LAST:
                 ends.append(self.read(packet + 12) + 1)
 
+        def save(named):
+            """What a world has of them: as a game writes it, or with every value by the game's writer with its name."""
+            self.poke(packet + 12, 0)
+            self.emu.mem_write(NAMED, bytes([named]))
+            with nullcontext() if living else self.dead():
+                self.of_player(SAVE, writer, 0, self.put(bytes(0x10)), kept, in_physics=False)
+            self.emu.mem_write(NAMED, b"\0")
+            return bytes(self.emu.mem_read(saved, self.read(packet + 12)))
+
+        # Where the game's own part ends is where its last value is written, which only the named way tells: a game writes
+        # its values straight to the packet's end. Both ways are to give the same bytes.
         hook = self.emu.hook_add(UC_HOOK_CODE, written, begin=WRITES_BOOL, end=WRITES_BOOL)
-        with nullcontext() if living else self.dead():
-            self.of_player(SAVE, writer, 0, self.put(bytes(0x10)), kept, in_physics=False)
+        named = save(True)
         self.emu.hook_del(hook)
-        made, (end,) = bytes(self.emu.mem_read(saved, self.read(packet + 12))), ends
+        made, (end,) = save(False), ends
+        assert made == named, "a world's values by their names are other bytes than a game writes"
         things = self.read(self.read(self.player + quiet_player.PROFILE) + COUNTED, 1)
         return State(made[:self.taken_guns], made[self.taken_guns:end], made[end:], A_THING * things + HOW_THEY_ARE)
 

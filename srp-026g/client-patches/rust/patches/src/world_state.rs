@@ -3,8 +3,9 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::Context;
+use crate::vostok::exact_world::Hashed;
 use crate::vostok::side;
+use crate::vostok::{Context, Flow, Reg, WorldStateOnHashExit, crc32};
 use crate::vostok::world_state::{self, Loading, State};
 use crate::vostok::world_step::MatchWorld;
 use crate::{artefact_keeper, bullet_manager, sync_log};
@@ -36,4 +37,13 @@ pub fn on_load(ctx: &mut Context<'_>) {
     from.bodies(came);
     artefact_keeper::on_world_loaded(&from.world);
     from.end();
+}
+
+/// The hash of a state the world kept, which every game of a match sends to be compared: the game has written the state's
+/// bytes for it (0x324BE0) and sums them a byte at a step (0x325213). Here they are summed eight at a step, or folded where
+/// the processor can: the same 32 bits for every input (`crc32::update`), which the game inverts and keeps in the state.
+pub fn on_hash(ctx: &mut Context<'_>) -> Flow<WorldStateOnHashExit> {
+    let Some(sum) = Hashed::at(ctx).map(|hashed| crc32::update(u32::MAX, hashed.body)) else { return Flow::Continue };
+    ctx.set_reg(Reg::Ebx, sum);
+    Flow::Exit(WorldStateOnHashExit::Summed)
 }

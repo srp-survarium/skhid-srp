@@ -2,20 +2,24 @@
 """Run patch 210, the sync log (rust/patches/src/sync_log.rs, vostok/desync.rs;
 ../docs/notes/sync-log.md), in the default build beside the original exe.
 
-    python check_sync_log_026g.py <original survarium.exe>
+    python check_sync_log_026g.py <original survarium.exe> [--patched <built exe of this tree>]
 
-Requires Python `unicorn`. Its four sites run from their entry to the end of
-their span (the hook, then the game's own displaced instructions), and a
-player's input and tick, which are Rust, whole (quiet_player_026g.py), on a
+Requires Python `unicorn`. Its three sites run from their entry to the end of
+their span (the hook, then the game's own displaced instructions); a world's
+load (game_world_core::deserialize 0x2D2770, Rust in the build: patch 523,
+which tells the log of each load before all else) runs from its start as far
+as it says that the world is being loaded (core +18FE0h), its first act in
+both exes; and a player's input and tick, which are Rust, run whole
+(quiet_player_026g.py): on a
 made-up player (place 2), world core and history item, with kernel32's
 GetEnvironmentVariableA, CreateFileA, WriteFile and CloseHandle stubs that
 record the switch's reads and the lines, plus a fixed clock for the frame
 and a fixed thread id. Every other import is a failure.
 
-- `sync.world_load` (game_world_core::deserialize's entry 0x2D2770) and the
-  minimap's: after each, the registers and every byte of the made-up memory are
-  the original's, the log on or off (it only reads); after an input that asks
-  for nothing (0x2D86E0, called by player::set_input) the memory is;
+- the minimap's sites and the frame's: after each, the registers and every byte
+  of the made-up memory are the original's, the log on or off (it only
+  reads); after a load as far as it goes here, and after an input that asks
+  for nothing (0x2D86E0, called by player::set_input), the memory is;
 - SKHID_SYNC_LOG unset: the switch is read once, and nothing is written;
 - SKHID_SYNC_LOG=on: an input applied at 334697 ms is a line (its place, time,
   the player's last tick, set_input's caller, live or replay); one at 334700
@@ -30,7 +34,7 @@ and a fixed thread id. Every other import is a failure.
 import struct
 import sys
 
-from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_PROT_ALL
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
                                UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
@@ -41,6 +45,7 @@ import quiet_player_026g as quiet_player
 ENVIRONMENT, CREATE_FILE, WRITE_FILE, CLOSE_HANDLE, THREAD_SLOT = 0x8701B4, 0x870048, 0x870108, 0x870040, 0x870118
 ENGINE_TSV = "engine_026g.tsv"
 LOAD = (0x2D2770, 8)
+IS_LOADING = 0x18FE0          # the core's: a world is being loaded
 FRAME = (0x1F7C3C, 5)
 MINIMAP_TEST, MINIMAP_LISTED = (0x239505, 6), (0x23951B, 6)
 SET_INPUT_CALLED, SET_INPUT_CALLER = 0x1F3731, 0x2D1F2A
@@ -104,7 +109,7 @@ class Run:
         def load(*_):
             self.loads += 1
 
-        for at, _ in (LOAD, MINIMAP_TEST, MINIMAP_LISTED, FRAME):
+        for at, _ in (MINIMAP_TEST, MINIMAP_LISTED, FRAME):
             entry = (at + 5 + self.read(at + 1)) & 0xFFFFFFFF
             saving = entry + hooks_026g.save_call(bytes(self.emu.mem_read(entry, 96)))
             self.emu.hook_add(UC_HOOK_CODE, save, begin=saving, end=saving)
@@ -207,14 +212,38 @@ class Run:
         return self.whole(quiet_player.TICK, [RETURNED, now], RETURNED)
 
     def load(self, caller, time):
+        """A world's load, called from `caller`, as far as it says that the world is being loaded: the made-up memory
+        then, and the lines it wrote."""
         self.word(ITEM + 0xC0BB0, time)
-        return self.site(LOAD, [caller, CORE, ITEM, 8], {})
+        emu = self.emu
+        self.lines = []
+        emu.mem_write(SP, b"".join(struct.pack("<I", word) for word in (caller, CORE, ITEM, 8)))
+        for reg in REGS:
+            emu.reg_write(reg, 0x5A5A5A5A)
+        emu.reg_write(UC_X86_REG_EBP, 0x0019FF00)
+        emu.reg_write(UC_X86_REG_ESP, SP)
+        emu.reg_write(UC_X86_REG_EFLAGS, 0xAD7)
+        said = []
+
+        def says(emu, *_):
+            said.append(True)
+            emu.emu_stop()
+
+        hook = emu.hook_add(UC_HOOK_MEM_WRITE, says, begin=CORE + IS_LOADING, end=CORE + IS_LOADING)
+        emu.emu_start(LOAD[0], 0, count=2_000_000)
+        emu.hook_del(hook)
+        assert said and not self.forbidden, (said, self.forbidden)
+        self.emu.mem_write(CORE + IS_LOADING, b"\0")
+        return {}, self.memory(), [line.rstrip("\r\n") for line in self.lines]
 
 
 def main():
     original = open(sys.argv[1], "rb").read()
-    code = open(base.default_bin("section"), "rb").read()
-    built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
+    if sys.argv[2:3] == ["--patched"]:
+        built = open(sys.argv[3], "rb").read()
+    else:
+        code = open(base.default_bin("section"), "rb").read()
+        built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
     failed = 0
 
     def case(what, ok, detail=""):
@@ -250,11 +279,11 @@ def main():
              want == got_off == got_on and want_memory == off_memory == on_memory)
         case(f"{what}: off, nothing written", not off_lines, off_lines)
         written.append(on_lines)
-    # All four shared sites must still run their neighbours when the log is off.
-    # In particular side_state always reads the load time, sync_log only when on.
-    case("one gate test per call of a site", off.tests == on.tests == 5, (off.tests, on.tests))
-    case("only shared entries save while off", off.saves == 4 and on.saves == 5, (off.saves, on.saves))
-    case("both loads reach side_state", off.loads == 2 and on.loads == 4, (off.loads, on.loads))
+    # The three sites must still run their neighbours when the log is off. A load is no site any more: it tells the
+    # side's state and the log of itself (its kind and the loaded state's time, read once for each), whatever the switch.
+    case("one gate test per call of a site", off.tests == on.tests == 3, (off.tests, on.tests))
+    case("only shared entries save while off", off.saves == 2 and on.saves == 3, (off.saves, on.saves))
+    case("both loads tell the side's state and the log", off.loads == on.loads == 4, (off.loads, on.loads))
     case("off: the switch read once", off.environment == 1, off.environment)
     case("on: the switch read once", on.environment == 1, on.environment)
 

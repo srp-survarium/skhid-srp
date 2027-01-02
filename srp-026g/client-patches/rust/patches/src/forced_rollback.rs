@@ -20,7 +20,7 @@ use crate::vostok::memory_profile::environment;
 use crate::vostok::exact_world::Hashed;
 use crate::vostok::files::{self, File, Path};
 use crate::vostok::replay_read::{self, KeyFrameTest, ReadUntil};
-use crate::vostok::{Context, Flow, ForcedRollbackOnMoveToCursorExit, GameCell, NoExit, Thread};
+use crate::vostok::{Context, Flow, ForcedRollbackOnHashedExit, ForcedRollbackOnMoveToCursorExit, GameCell, NoExit, Thread};
 
 const VARIABLE: &[u8] = b"SKHID_FORCED_ROLLBACK\0";
 const TICK_MS: u32 = 50;
@@ -200,7 +200,7 @@ fn dump_name(time: u32, into: &mut [u8; 32]) -> Option<Path<'_>> {
 }
 
 /// `world_hash.serialized` (after patch 211's copy): a tick of the window written out.
-pub fn on_hashed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+pub fn on_hashed(ctx: &mut Context<'_>) -> Flow<ForcedRollbackOnHashedExit> {
     let Dump::Window { from, to } = DUMP.get(ctx.thread()) else { return Flow::Continue };
     let Some(hashed) = Hashed::at(ctx) else { return Flow::Continue };
     if !hashed.time.is_multiple_of(TICK_MS) || hashed.time < from || hashed.time > to {

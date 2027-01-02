@@ -1,6 +1,8 @@
 //! The world's seven tick lists: at every step it calls what is in the first, then in the second and so on (atomic_tick
 //! 0x2D1E20), the things of a list in the order they came into the world.
 
+use core::mem::MaybeUninit;
+
 use engine_math::GameTime;
 use game_core::order;
 
@@ -45,16 +47,26 @@ const MOST: usize = 1024;
 pub(super) unsafe fn call(world: raw::CoreWorld, list: usize, step: Step) {
     // SAFETY: the caller's; a node is called with its own object.
     unsafe {
-        let first = world.ticks().at(list).head();
-        let mut nodes = [None; MOST];
-        let mut count = 0;
-        for node in core::iter::successors(first, |node| node.next()) {
-            *nodes.get_mut(count).expect("ticks: a list with too many") = Some((read(node.order()), node));
+        let Some(first) = world.ticks().at(list).head() else { return };
+        // Room for the most a list may have, of which only what the list has is written. (Laid out whole as nothing, it
+        // was nine tenths of a step of a world in which little goes on: 21,000 of 23,350 instructions, seven lists.)
+        let mut room = [const { MaybeUninit::<(u32, raw::TickDelegate)>::uninit() }; MOST];
+        let (mut count, mut in_order, mut last) = (0, true, 0);
+        for node in core::iter::successors(Some(first), |node| node.next()) {
+            let order = read(node.order());
+            // Things come into a list in the order of their numbers, mostly: then there is nothing to sort.
+            in_order &= count == 0 || last < order;
+            last = order;
+            room.get_mut(count).expect("ticks: a list with too many").write((order, node));
             count += 1;
         }
-        let nodes = &mut nodes[..count];
-        order::sort(nodes, |one, other| one.map(|(order, _)| order) < other.map(|(order, _)| order));
-        for (_, node) in nodes.iter().flatten() {
+        // SAFETY: the first `count` of the room were written just above, and the room outlives the calls.
+        let nodes = core::slice::from_raw_parts_mut(room.as_mut_ptr().cast::<(u32, raw::TickDelegate)>(), count);
+        // No two have the same number then, so that a sort would leave them as they are.
+        if !in_order {
+            order::sort(nodes, |one, other| one.0 < other.0);
+        }
+        for &(_, node) in nodes.iter() {
             let called = core::ptr::NonNull::new(read(node.function()) as *mut core::ffi::c_void).expect("ticks: a node's function");
             raw::engine_called_each_step(called, read(node.object()), step.elapsed, step.end.0, step.is_whole.into());
         }

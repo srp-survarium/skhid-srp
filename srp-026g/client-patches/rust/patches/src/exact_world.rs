@@ -24,7 +24,7 @@
 use srp_validate::messages::UploadRequest;
 
 use crate::vostok::exact_world::{Hashed, Request};
-use crate::vostok::{Context, ExactWorldOnRequestExit, Flow, Lock, NoExit};
+use crate::vostok::{Context, ExactWorldOnHashedExit, ExactWorldOnRequestExit, Flow, Lock};
 
 /// The ring's bytes: 640 KiB, about 32 worlds of a full match (20 KB
 /// each), ten of the largest a game can make (0xF000, world_frame's
@@ -134,8 +134,8 @@ impl Ring {
 
 static RING: Lock<Ring> = Lock::new(Ring::EMPTY);
 
-/// hash() serialized a world: keep it.
-pub fn on_hashed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+/// hash() serialized a world: keep it. (The site's way out is patch 523's, which sums the bytes.)
+pub fn on_hashed(ctx: &mut Context<'_>) -> Flow<ExactWorldOnHashedExit> {
     if let Some(hashed) = Hashed::at(ctx) {
         RING.with(ctx.thread(), |ring| ring.put(hashed.time, hashed.body));
     }
