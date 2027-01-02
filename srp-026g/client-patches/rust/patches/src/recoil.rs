@@ -138,6 +138,10 @@ pub fn shoot(thread: &Thread, mut shooting: Shooting<'_>) {
 
 /// A weapon's tick: nothing for one not fired since its reset.
 pub fn tick(thread: &Thread, ticking: Ticking) {
+    // most ticks: its values are not looked up
+    if !ticking.has_fired() {
+        return;
+    }
     let (rule, streak) = rule(thread, ticking.weapon(), ticking.kick());
     if let Some(mut fired) = ticking.fired(streak) {
         fired.tick(&rule, ticking.from, ticking.now);

@@ -61,11 +61,21 @@ impl<'t> Player<'t> {
     fn modifiers(self) -> Option<raw::PlayerParamsModifiersContainer> {
         kit_modifiers(self.at)
     }
+    /// The same kit is asked many times a tick (how fast its player goes, what hits do to that, each drug), and a parse
+    /// looks at sixteen ranks: the last one parsed is kept with what it came to.
     fn skills(self) -> Skills {
+        let Some(modifiers) = self.modifiers() else { return Skills::default() };
         // SAFETY: generated modifier fields belong to the live current kit.
-        self.modifiers()
-            .and_then(|m| unsafe { Skills::parse(*m.medical_ranks(), *m.combo_ranks()) })
-            .unwrap_or_default()
+        let (medical, combo): (f32, f32) = unsafe { (*modifiers.medical_ranks(), *modifiers.combo_ranks()) };
+        let ranks = (medical.to_bits(), combo.to_bits());
+        if let Some((of, skills)) = PARSED.get(self.thread)
+            && of == ranks
+        {
+            return skills;
+        }
+        let skills = Skills::parse(medical, combo).unwrap_or_default();
+        PARSED.set(self.thread, Some((ranks, skills)));
+        skills
     }
     /// The pain relief of its drugs in use, each source told apart.
     pub(super) fn relieved(self) -> Relieved {
@@ -344,6 +354,8 @@ enum Dose {
     Applying,
 }
 static DOSE: GameCell<Dose> = GameCell::new(Dose::Idle);
+/// The ranks last parsed, by their two floats' bits, and the skills they are: what a parse is of and nothing else.
+static PARSED: GameCell<Option<((u32, u32), Skills)>> = GameCell::new(None);
 /// Whether the hit dealt now is an overdose's.
 pub fn dose_in_flight(thread: &Thread) -> bool {
     DOSE.get(thread) == Dose::Applying

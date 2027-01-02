@@ -213,6 +213,12 @@ impl Ticking {
         self.calculator.fired(streak)
     }
 
+    /// Whether it has fired since its reset: there is a recoil to go back from.
+    pub fn has_fired(&self) -> bool {
+        // SAFETY: the live calculator's own field.
+        unsafe { read(self.calculator.this.last_shot()) != u32::MAX }
+    }
+
     pub fn finish(self, fired: Fired) {
         self.calculator.set(fired);
     }

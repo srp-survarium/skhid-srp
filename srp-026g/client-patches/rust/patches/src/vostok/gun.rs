@@ -305,19 +305,22 @@ impl<'t> InHand<'t> {
 
     /// It does what it does, or goes on to the next thing.
     fn go_on(&self) {
-        let action = self.action();
-        if action.lets_go()
+        // Only a throw may hold a gun to what it does, and only a shot, a load and a throw go on by themselves: what the
+        // others are made of is not looked at.
+        let mut doing = self.doing();
+        if (doing != Doing::Throw || self.action().lets_go())
             && let Some(next) = self.next(self)
         {
             // SAFETY: `of`'s contract.
-            let next = unsafe {
+            let state = unsafe {
                 self.weapon.state_changed().write(1);
-                states(self.weapon).find(|&state| doing(state) == Some(next))
+                states(self.weapon).find(|&state| read(state.id()) == next as u32)
             };
-            self.turn_to(Some(next.expect("gun: one of its states")));
+            self.turn_to(Some(state.expect("gun: one of its states")));
+            doing = next;
+        }
+        if matches!(doing, Doing::Fire | Doing::Reload | Doing::Throw) {
             self.action().go_on();
-        } else {
-            action.go_on();
         }
     }
 
@@ -543,9 +546,9 @@ pub fn can_sprint(ctx: &mut Context<'_>) {
 }
 
 pub fn can_jump(ctx: &mut Context<'_>) {
-    // SAFETY: as for can_sprint.
-    let hands = unsafe { InHand::of(site::gun_can_jump::weapon(ctx), ctx.thread()) };
-    let answer = hands.can_jump();
+    // SAFETY: as for can_sprint; what a gun does says it alone, whoever has it.
+    let doing = unsafe { doing(site::gun_can_jump::weapon(ctx).and_then(|weapon| weapon.state()).expect("gun: what it does")) };
+    let answer = matches!(doing.expect("gun: one of what it does in a match"), Doing::Idle | Doing::Reload | Doing::Chamber);
     ctx.set_reg(Reg::Eax, u32::from(answer));
 }
 

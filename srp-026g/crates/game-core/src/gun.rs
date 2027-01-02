@@ -419,35 +419,36 @@ impl User {
 pub trait Rule: Facts {
     /// What it goes on to do now, if not what it does.
     fn next(&self, body: &impl Body) -> Option<Doing> {
-        let doing = self.doing();
-        doing.next().iter().copied().find(|&next| self.may(doing, next, body))
+        // how its user moves is asked by most of what may come next: once
+        let (doing, jumps) = (self.doing(), self.jumps());
+        doing.next().iter().copied().find(|&next| self.may(doing, next, jumps, body))
     }
 
     #[doc(hidden)]
-    fn may(&self, doing: Doing, next: Doing, body: &impl Body) -> bool {
+    fn may(&self, doing: Doing, next: Doing, jumps: bool, body: &impl Body) -> bool {
         use Doing::*;
         match (doing, next) {
             (_, Show) => !self.puts_away() && self.done(),
-            (Show | Fire, Hide) => self.is_put_away() && self.done(),
-            (_, Hide) => self.is_put_away(),
+            (Show | Fire, Hide) => self.is_put_away(jumps) && self.done(),
+            (_, Hide) => self.is_put_away(jumps),
             (_, Chamber) if !self.make().has_chamber => false,
-            (Idle | Throw, Chamber) => self.chambers(body),
+            (Idle | Throw, Chamber) => self.chambers(jumps, body),
             // a new magazine has put a round there
             (Reload, Chamber) if self.make().chambers_itself => false,
-            (_, Chamber) => self.chambers(body) && self.done(),
-            (Idle | Throw, Fire) => self.fires(),
-            (_, Fire) => self.fires() && self.done(),
-            (Idle, Reload) => (self.is_to_load() || self.mechanism().pumped) && self.loads(body),
-            (Chamber, Reload) => (self.is_to_load() || self.mechanism().pumped) && self.loads(body) && self.done(),
-            (_, Reload) => self.loads(body) && (self.is_to_load() || self.rounds().all() == 0) && self.done(),
+            (_, Chamber) => self.chambers(jumps, body) && self.done(),
+            (Idle | Throw, Fire) => self.fires(jumps),
+            (_, Fire) => self.fires(jumps) && self.done(),
+            (Idle, Reload) => (self.is_to_load() || self.mechanism().pumped) && self.loads(jumps, body),
+            (Chamber, Reload) => (self.is_to_load() || self.mechanism().pumped) && self.loads(jumps, body) && self.done(),
+            (_, Reload) => self.loads(jumps, body) && (self.is_to_load() || self.rounds().all() == 0) && self.done(),
             (Hide, Idle) => !self.alive(),
             (Show, Idle) => self.done() || !self.alive(),
-            (Reload | Chamber, Idle) => self.done() || self.jumps() || !self.alive(),
+            (Reload | Chamber, Idle) => self.done() || jumps || !self.alive(),
             (Throw, Idle) => true,
             (_, Idle) => self.done(),
             // whether it can at all is asked last: that is looked up, and a key asks for it seldom
-            (_, Throw) => !self.jumps() && self.at_hand() && self.throws_with(body) && self.broken_arms() < BOTH,
-            (_, Strike) => self.keys().strike && !self.jumps() && !self.aimed() && self.strikes(),
+            (_, Throw) => !jumps && self.at_hand() && self.throws_with(body) && self.broken_arms() < BOTH,
+            (_, Strike) => self.keys().strike && !jumps && !self.aimed() && self.strikes(),
         }
     }
 
@@ -467,21 +468,21 @@ pub trait Rule: Facts {
     }
 
     #[doc(hidden)]
-    fn is_put_away(&self) -> bool {
-        self.alive() && !self.jumps() && self.at_hand() && self.puts_away() && !self.raised()
+    fn is_put_away(&self, jumps: bool) -> bool {
+        self.alive() && !jumps && self.at_hand() && self.puts_away() && !self.raised()
     }
 
     #[doc(hidden)]
-    fn chambers(&self, body: &impl Body) -> bool {
-        self.alive() && !self.jumps() && !self.is_to_jump(body) && {
+    fn chambers(&self, jumps: bool, body: &impl Body) -> bool {
+        self.alive() && !jumps && !self.to_jump(jumps, body) && {
             let rounds = self.rounds();
             !rounds.chambered && rounds.loaded > 0 && self.choice().settled()
         }
     }
 
     #[doc(hidden)]
-    fn fires(&self) -> bool {
-        self.held() && !self.jumps() && self.at_hand() && self.keys().fire && {
+    fn fires(&self, jumps: bool) -> bool {
+        self.held() && !jumps && self.at_hand() && self.keys().fire && {
             let rounds = self.rounds();
             let has_round = if self.make().has_chamber { rounds.chambered } else { rounds.loaded > 0 };
             has_round && self.choice().settled() && !self.mechanism().spent
@@ -495,12 +496,12 @@ pub trait Rule: Facts {
     }
 
     #[doc(hidden)]
-    fn loads(&self, body: &impl Body) -> bool {
+    fn loads(&self, jumps: bool, body: &impl Body) -> bool {
         self.held()
             && self.alive()
-            && !self.jumps()
-            && !self.is_to_jump(body)
-            && !self.is_to_sprint(body)
+            && !jumps
+            && !self.to_jump(jumps, body)
+            && !self.to_sprint(jumps, body)
             && (self.mechanism().pumped || self.takes_rounds())
     }
 
@@ -516,13 +517,13 @@ pub trait Rule: Facts {
 
     /// Their legs are to jump, and the gun does not let them yet.
     #[doc(hidden)]
-    fn is_to_jump(&self, body: &impl Body) -> bool {
-        !self.jumps() && self.stance() != Stance::Crouching && body.tries_to_jump()
+    fn to_jump(&self, jumps: bool, body: &impl Body) -> bool {
+        !jumps && self.stance() != Stance::Crouching && body.tries_to_jump()
     }
 
     #[doc(hidden)]
-    fn is_to_sprint(&self, body: &impl Body) -> bool {
-        !self.jumps() && body.tries_to_sprint() && !self.arms_sprint()
+    fn to_sprint(&self, jumps: bool, body: &impl Body) -> bool {
+        !jumps && body.tries_to_sprint() && !self.arms_sprint()
     }
 
     #[doc(hidden)]
@@ -558,8 +559,9 @@ pub trait Rule: Facts {
 
     /// Whether what it does now lets its user go on to what they wait for, or stops them: `before` what it did till now.
     fn lets_go(&self, before: Doing, body: &impl Body) -> bool {
-        (self.is_to_sprint(body) && self.can_sprint())
-            || (self.is_to_jump(body) && self.can_jump())
+        let jumps = self.jumps();
+        (self.to_sprint(jumps, body) && self.can_sprint())
+            || (self.to_jump(jumps, body) && self.can_jump())
             || (self.is_to_aim() && self.can_aim())
             || (self.aimed() && !self.can_aim())
             || (before == Doing::Strike && self.doing() != Doing::Strike)
