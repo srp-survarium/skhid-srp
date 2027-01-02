@@ -62,9 +62,9 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2a | The match: a player's modifiers and stamina | **built**, native-tested, not played (patches 479, 480). On #5148's exe: `check_player_numbers_026g.py`: 20,000 rows, none differs, 104 of 104 turned sums, products and branches told |
 | 2b | The match: a gun's spread, its sway with the breath, its saved recoil | **built**, native-tested, not played (patches 481, 482, more of 274). On #5148's exe: `check_gun_numbers_026g.py`: 20,000 rows, none differs, 109 of 109 told |
 | 2c | The match: a gun: what it does and goes on to, how it is loaded, what its user may do meanwhile | **built**, native-tested, not played (patch 483). On #5148's exe: `check_gun_026g.py`: 20,000 rows, none differs, 192 of 192 told |
-| 2d | The match: a gun's life: given to somebody, taken up, shown, shot, saved, loaded, put away | **built**, not played (patch 484). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
-| 2e | The match: what a gun does: shown, loaded, chambered, shot, struck with, thrown past | **written**, built into #5148's exe (patch 485); its check has not run there, and had not passed before |
-| 2f | The match: how a player stands, moves and jumps, and how fast | **written**, built into #5148's exe (patch 486); its check has not run there, and had not passed before |
+| 2d | The match: a gun's life: given to somebody, taken up, shown, shot, saved, loaded, put away | **built**, native-tested, not played (patch 484). On #5148's exe: `check_gun_life_026g.py`: 20,000 rows, none differs, 216 of 216 told |
+| 2e | The match: what a gun does: shown, loaded, chambered, shot, struck with, thrown past | **built**, native-tested, not played (patch 485). On #5148's exe: `check_gun_states_026g.py`: 20,000 rows, none differs, 131 of 131 told |
+| 2f | The match: how a player stands, moves and jumps, and how fast | **built**, native-tested, not played (patch 486). On #5148's exe: `check_posture_026g.py`: 20,000 rows, none differs, 218 of 218 told |
 | 2g | The match: a body, what a hit does to it, and what is worn against that | **built**, not played (patches 490 to 492). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
 | 2h | The match: bullets and blasts | **built**, not played (patches 495, 496 and 524). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
 | 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 501 to 504 and 526). The original's bits on its own branch (2026-12-24); on #5148's exe its check has not run |
@@ -474,7 +474,9 @@ In this order, because each uses the ones before:
 - What hangs on the tick's length (rule 7): nothing here. A shot has its own time.
 - Proof: `check_gun_life_026g.py`. A gun is given to somebody and taken up; they do this and that, shoot, sprint and die; it is
   saved and loaded; it is put away. What the game's own parts are told is written down and compared too, in its order. Of 240
-  changed sums, products and branches of the original 217 are noticed; the other 23 change nothing, each with its reason there.
+  changed sums, products and branches of the original 216 are noticed; the other 24 change nothing, each with its reason there.
+  Where the original takes a world's rounds it is given patch 115's bound, which we ship there and which is a rule of the
+  port's type: more rounds than the gun takes are as many as it takes.
   The older checks that called into the middle of these functions call a whole shot, save or load now (`gun_user_026g.py`).
 
 **2e, what a gun does: how** (2026-12-24).
@@ -493,8 +495,9 @@ In this order, because each uses the ones before:
   a burst looks at the trigger once a tick. At another tick these pauses would be other ones.
 - Proof: `check_gun_states_026g.py`. A gun is told to do one thing after another; its clips tell it that they are over, that
   they shoot, or that they are another's; its user lets go of keys, chooses another grenade, dies; a world has it in the
-  middle of that, and it goes on from there. Nine older checks had called into the middle of these functions, and have a
-  whole gun do it now.
+  middle of that, and it goes on from there, also with the 255 rounds that a shot with none left leaves in it. All 131
+  changed sums, products and branches of the original are noticed; 39 others change nothing, each with its reason there.
+  Nine older checks had called into the middle of these functions, and have a whole gun do it now.
 
 **2f, how a player stands and moves: how** (2026-12-24).
 
@@ -513,7 +516,8 @@ In this order, because each uses the ones before:
   whole ticks but for what its clip ends. The speeds are per second. A hit is felt for a time, whatever the tick.
 - Proof: `check_posture_026g.py`. A player with a gun or a battery runs, sprints, crouches, jumps out of every way to go, tires,
   breaks legs, is hit, loses the ground and dies; the clips tell of steps and of a jump's parts, on time or not; a world has
-  them in the middle of that. Other rows ask how fast they go every way and what the last hits do.
+  them in the middle of that. Other rows ask how fast they go every way and what the last hits do. All 218 changed sums,
+  products and branches of the original are noticed, but for those that change nothing, each with its reason there.
 
 **2g, a body and what hits it: how** (2026-12-24).
 
